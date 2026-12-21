@@ -25,8 +25,8 @@ def agents_dir():
     return paths.private_dir(folder) if override else folder
 
 
-def plist_path():
-    return agents_dir() / (LABEL + '.plist')
+def plist_path(label=LABEL):
+    return agents_dir() / (label + '.plist')
 
 
 def domain():
@@ -51,31 +51,36 @@ def job():
     }
 
 
-def install():
-    path = plist_path()
+def install(plan=None):
+    """Write the plist for a job and load it. The weekly job is the default; other jobs pass their own plan."""
+    plan = plan or job()
+    path = plist_path(plan['Label'])
     agents_dir().mkdir(mode=0o700, parents=True, exist_ok=True)
     with path.open('wb') as handle:
-        plistlib.dump(job(), handle, fmt=plistlib.FMT_XML)
+        plistlib.dump(plan, handle, fmt=plistlib.FMT_XML)
     path.chmod(0o600)
-    _launch('bootout', domain() + '/' + LABEL, ignore=True)
+    _launch('bootout', domain() + '/' + plan['Label'], ignore=True)
     _launch('bootstrap', domain(), str(path), ignore=False)
     return path
 
 
-def uninstall():
-    path = plist_path()
-    _launch('bootout', domain() + '/' + LABEL, ignore=True)
+def uninstall(label=LABEL):
+    path = plist_path(label)
+    _launch('bootout', domain() + '/' + label, ignore=True)
     if path.exists() and not path.is_symlink():
         path.unlink()
     return path
+
+
+def loaded(label=LABEL):
+    return _launch('print', domain() + '/' + label, ignore=True).returncode == 0
 
 
 def status_lines():
     path = plist_path()
     if not path.is_file():
         return ['Schedule: not installed. Run: python3 family.py schedule install']
-    loaded = _launch('print', domain() + '/' + LABEL, ignore=True)
-    state = 'loaded' if loaded.returncode == 0 else 'plist saved, not loaded'
+    state = 'loaded' if loaded() else 'plist saved, not loaded'
     return [
         'Schedule: ' + state + '.',
         'Mondays at 9:00 AM local. If the Mac is asleep, it runs at the next wake.',
