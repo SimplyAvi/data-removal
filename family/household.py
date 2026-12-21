@@ -1,0 +1,203 @@
+"""The household record: who may be written for, and where their folder is."""
+
+import json
+import re
+import shutil
+from datetime import date
+from pathlib import Path
+
+from . import paths
+from .errors import HouseholdError
+
+MAILBOX_MODE = 'privacy-mailbox'
+EMAIL = re.compile(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+GMAIL = {'gmail.com', 'googlemail.com'}
+
+
+def today():
+    return date.today().isoformat()
+
+
+def load():
+    root = paths.data_root()
+    file = root / 'household.json'
+    if not file.exists():
+        return {'version': 1, 'mailbox_mode': MAILBOX_MODE, 'people': []}, file
+    try:
+        data = json.loads(file.read_text(encoding='utf-8'))
+    except ValueError as problem:
+        raise HouseholdError('household.json cannot be read. Nothing was changed.') from problem
+    if not isinstance(data, dict) or not isinstance(data.get('people'), list):
+        raise HouseholdError('household.json is not a household record. Nothing was changed.')
+    data.setdefault('mailbox_mode', MAILBOX_MODE)
+    data.setdefault('version', 1)
+    return data, file
+
+
+def save(data, file):
+    paths.private_file(file, json.dumps(data, indent=1, ensure_ascii=False) + '\n')
+
+
+def captain(data):
+    return next((person for person in data['people'] if person.get('role') == 'captain'), None)
+
+
+def find(data, name):
+    want = ' '.join(str(name).split()).casefold()
+    matches = [person for person in data['people'] if person['name'].casefold() == want or person['slug'] == want]
+    if not matches:
+        raise HouseholdError('No household member named ' + str(name) + '. "status" lists them.')
+    if len(matches) > 1:
+        raise HouseholdError('More than one person matches ' + str(name) + '. Use the full name.')
+    return matches[0]
+
+
+def eligible(data):
+    """The operator runs for themselves. Everyone else needs a recorded signature.
+
+    policy.md section 8 allows use for yourself or a person who asked you to act
+    for them. A missing signature means that ask is not on record, so run skips them.
+    """
+    chosen = []
+    operator = captain(data)
+    if operator:
+        chosen.append(operator)
+    for person in data['people']:
+        if person.get('role') == 'captain':
+            continue
+        if person.get('signed_on'):
+            chosen.append(person)
+    return chosen
+
+
+def slug_for(name, taken):
+    chars = []
+    for character in name.casefold():
+        if character.isascii() and character.isalnum():
+            chars.append(character)
+        elif chars and chars[-1] != '-':
+            chars.append('-')
+    base = ''.join(chars).strip('-')[:40] or 'person'
+    slug, number = base, 2
+    while slug in taken:
+        suffix = '-' + str(number)
+        slug = base[:40 - len(suffix)] + suffix
+        number += 1
+    return slug
+
+
+def person_home(slug):
+    return paths.private_dir(paths.data_root() / 'people' / slug)
+
+
+def check_emails(emails, mailbox):
+    cleaned = []
+    for raw in emails:
+        address = raw.strip()
+        if not address:
+            continue
+        if not EMAIL.fullmatch(address):
+            raise HouseholdError('That does not look like an email address: ' + address)
+        if address.casefold() in (item.casefold() for item in cleaned):
+            continue
+        cleaned.append(address)
+    if not cleaned:
+        raise HouseholdError('Enter at least one email brokers may already know.')
+    if not EMAIL.fullmatch(mailbox):
+        raise HouseholdError('The privacy mailbox does not look like an email address.')
+    domain = mailbox.split('@', 1)[1].casefold()
+    if domain not in GMAIL:
+        raise HouseholdError('The privacy mailbox is a free Gmail address, ending in gmail.com.')
+    if mailbox.casefold() in (item.casefold() for item in cleaned):
+        raise HouseholdError('The privacy mailbox has to be different from the emails brokers may know.')
+    return cleaned
+
+
+def add_or_edit(data, *, name, emails, city, state, mailbox, you, child, guardian):
+    name = ' '.join(name.split())
+    city = ' '.join(city.split())
+    state = ' '.join(state.split())
+    mailbox = mailbox.strip()
+    guardian = ' '.join(guardian.split())
+    if not any(character.isalpha() for character in name):
+        raise HouseholdError('Enter the full legal name.')
+    if not city or not state:
+        raise HouseholdError('Enter the city and the state.')
+    emails = check_emails(emails, mailbox)
+    if child and not guardian:
+        raise HouseholdError('A parent or guardian signs for a child. Enter the guardian’s name.')
+    if child and you:
+        raise HouseholdError('The person running the tool is not entered as a child.')
+    existing = next((person for person in data['people'] if person['name'].casefold() == name.casefold()), None)
+    operator = captain(data)
+    if you and operator and (not existing or existing.get('role') != 'captain'):
+        raise HouseholdError('A captain is already set up: ' + operator['name'] + '.')
+    if not you and not operator and not existing:
+        raise HouseholdError('Set yourself up first, then add family members.')
+    place = place_for_state(state)
+    if existing:
+        person = existing
+        person.update(name=name, emails=emails, city=city, state=state, place=place, mailbox=mailbox,
+                      child=bool(child), guardian=guardian if child else '')
+        if you:
+            person['role'] = 'captain'
+    else:
+        slug = slug_for(name, {person['slug'] for person in data['people']})
+        person = {
+            'slug': slug, 'name': name, 'emails': emails, 'city': city, 'state': state, 'place': place,
+            'mailbox': mailbox, 'role': 'captain' if you else 'member', 'child': bool(child),
+            'guardian': guardian if child else '', 'signed_on': None, 'signed_file': None,
+            'checklist': {}, 'added': today(),
+        }
+        data['people'].append(person)
+    person['home'] = str(person_home(person['slug']))
+    person['updated'] = today()
+    return person
+
+
+def place_for_state(state_name):
+    from fuck_data_brokers import coverage, laws
+    code = coverage.state_code(state_name)
+    if not code:
+        raise HouseholdError('Enter a US state or DC, such as California or CA.')
+    key = coverage.STATES[code]
+    if key in laws.US_PLACES:
+        return key
+    return 'us_other'
+
+
+def record_signature(person, source, when=None):
+    source = Path(source)
+    if not source.is_file() or source.is_symlink():
+        raise HouseholdError('Give the path of the signed scan, a real file.')
+    when = when or today()
+    folder = paths.private_dir(Path(person['home']) / 'authorization')
+    suffix = source.suffix.lower() if source.suffix else '.bin'
+    if not re.fullmatch(r'\.[a-z0-9]{1,8}', suffix):
+        suffix = '.bin'
+    target = folder / ('signed-' + when + suffix)
+    number = 2
+    while target.exists():
+        target = folder / ('signed-' + when + '-' + str(number) + suffix)
+        number += 1
+    shutil.copyfile(source, target)
+    target.chmod(0o600)
+    person['signed_on'] = when
+    person['signed_file'] = str(target)
+    return target
+
+
+def status_lines(data):
+    if not data['people']:
+        return ['No one is set up yet. Run: python3 family.py setup']
+    rows = ['Mailbox: a new free privacy mailbox per person.', '']
+    for person in data['people']:
+        signed = 'signed ' + person['signed_on'] if person.get('signed_on') else 'form waiting'
+        role = 'you' if person.get('role') == 'captain' else ('child' if person.get('child') else 'family')
+        rows.append(person['name'] + ' (' + role + ', ' + signed + ')')
+        rows.append('  ' + person.get('city', '') + ', ' + person.get('state', ''))
+        rows.append('  mailbox ' + person.get('mailbox', ''))
+        rows.append('  emails brokers may know: ' + ', '.join(person.get('emails') or []))
+        if person.get('child'):
+            rows.append('  guardian ' + person.get('guardian', ''))
+    return rows

@@ -1,0 +1,219 @@
+"""Household commands. Family details and mailbox passwords are typed here, not stored in the project."""
+
+import argparse
+import getpass
+import sys
+
+from . import checklist, form, household, report, schedule, upstream
+from .errors import HouseholdError
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(
+        prog='family.py',
+        description='Run data-broker removal for yourself and each family member who has signed a form.',
+        epilog='Records stay in ~/FamilyDataRemoval (mode 0700), not in this project. '
+               'Set FAMILY_DATA_HOME to use another full path.')
+    sub = parser.add_subparsers(dest='command')
+
+    setup = sub.add_parser('setup', help='add or edit a person, then run the letters tool’s setup and optout-all once')
+    setup.add_argument('--name', default='')
+    setup.add_argument('--emails', default='', help='emails brokers may already know, separated by commas')
+    setup.add_argument('--city', default='')
+    setup.add_argument('--state', default='')
+    setup.add_argument('--mailbox', default='', help='the new free Gmail address for this person’s requests')
+    who = setup.add_mutually_exclusive_group()
+    who.add_argument('--you', action='store_true', help='this person is you, the one running the tool')
+    who.add_argument('--member', action='store_true', help='this person is a family member')
+    setup.add_argument('--child', action='store_true', help='under 18; a parent or guardian signs')
+    setup.add_argument('--guardian', default='')
+
+    forms = sub.add_parser('form', help='write a printable authorization form')
+    forms.add_argument('name', nargs='?', default='')
+    forms.add_argument('--all', action='store_true')
+
+    signed = sub.add_parser('signed', help='copy a signed scan into that person’s folder and record the date')
+    signed.add_argument('name')
+    signed.add_argument('file')
+
+    sub.add_parser('status', help='list each person and whether their form is signed')
+    sub.add_parser('run', help='letters-tool auto --send --inbox for you and each signed person only')
+
+    sched = sub.add_parser('schedule', help='install, status, or uninstall the Monday 9 AM job')
+    sched.add_argument('action', choices=['install', 'status', 'uninstall'])
+
+    sub.add_parser('report', help='write this quarter’s local HTML report')
+
+    check = sub.add_parser('checklist', help='17 free anti-scam steps for one person')
+    check.add_argument('name')
+    check.add_argument('--done', default='', help='mark a step done, by its id')
+    check.add_argument('--undo', default='', help='clear a step')
+
+    args = parser.parse_args(argv)
+    if not args.command:
+        parser.print_help()
+        return 2
+    try:
+        return {
+            'setup': cmd_setup, 'form': cmd_form, 'signed': cmd_signed, 'status': cmd_status,
+            'run': cmd_run, 'schedule': cmd_schedule, 'report': cmd_report, 'checklist': cmd_checklist,
+        }[args.command](args) or 0
+    except HouseholdError as problem:
+        print(problem, file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        print('\nStopped. Nothing further was sent.', file=sys.stderr)
+        return 130
+
+
+def cmd_setup(args):
+    data, file = household.load()
+    name = args.name or _ask('Full legal name')
+    emails = args.emails or _ask('Emails brokers may already know, separated by commas')
+    city = args.city or _ask('City')
+    state = args.state or _ask('State')
+    mailbox = args.mailbox or _ask('New free Gmail address for these requests only')
+    if args.you:
+        you = True
+    elif args.member:
+        you = False
+    else:
+        default = 'n' if household.captain(data) else 'y'
+        you = _yes(_ask('Is this you, the person running the tool? (y/n)', default))
+    child = args.child or (not args.you and not args.member and _yes(_ask('Is this person under 18? (y/n)', 'n')))
+    guardian = args.guardian
+    if child and not guardian:
+        guardian = _ask('Parent or guardian’s full legal name')
+    person = household.add_or_edit(
+        data, name=name, emails=_split_emails(emails), city=city, state=state, mailbox=mailbox,
+        you=you, child=child, guardian=guardian)
+    password = _secret('App password for ' + person['mailbox'] + ' (not shown): ')
+    if not password:
+        raise HouseholdError('No app password entered. Nothing was saved.')
+    household.save(data, file)
+    print('Saved ' + person['name'] + ' in ' + person['home'] + '.')
+    print('The app password is not written to the household file. The letters tool stores it in the Keychain.')
+    upstream.setup_person(person, password)
+    print('Setup finished for ' + person['name'] + '. First opt-out batch was run once.')
+    return 0
+
+
+def cmd_form(args):
+    data, _file = household.load()
+    if not data['people']:
+        raise HouseholdError('Set someone up first: python3 family.py setup')
+    if args.all:
+        written = form.write_all(data)
+    elif args.name:
+        written = [form.write(household.find(data, args.name), household.captain(data))]
+    else:
+        raise HouseholdError('Name the person, or use form --all.')
+    if not written:
+        raise HouseholdError('No forms written.')
+    print('Open this file and print it:')
+    for path in written:
+        print(path)
+    return 0
+
+
+def cmd_signed(args):
+    data, file = household.load()
+    person = household.find(data, args.name)
+    target = household.record_signature(person, args.file)
+    household.save(data, file)
+    print('Recorded the signed form for ' + person['name'] + ' on ' + person['signed_on'] + '.')
+    print(target)
+    return 0
+
+
+def cmd_status(args):
+    data, _file = household.load()
+    print('\n'.join(household.status_lines(data)))
+    return 0
+
+
+def cmd_run(args):
+    data, _file = household.load()
+    chosen = household.eligible(data)
+    if not chosen:
+        raise HouseholdError('No one can run yet. Set yourself up, and record a signed form for each relative.')
+    failed = 0
+    ran = {person['slug'] for person in chosen}
+    for person in data['people']:
+        if person['slug'] not in ran:
+            print('Skipped ' + person['name'] + ': no signed form.')
+    for person in chosen:
+        print('Running for ' + person['name'] + '.')
+        try:
+            upstream.auto(person)
+        except HouseholdError as problem:
+            failed += 1
+            print(problem, file=sys.stderr)
+    return 1 if failed else 0
+
+
+def cmd_schedule(args):
+    if args.action == 'install':
+        path = schedule.install()
+        print('Installed the Monday 9:00 AM job.')
+        print(path)
+    elif args.action == 'uninstall':
+        schedule.uninstall()
+        print('Removed the Monday 9:00 AM job.')
+    else:
+        print('\n'.join(schedule.status_lines()))
+    return 0
+
+
+def cmd_report(args):
+    data, _file = household.load()
+    path = report.write(data)
+    print(path)
+    return 0
+
+
+def cmd_checklist(args):
+    data, file = household.load()
+    person = household.find(data, args.name)
+    if args.done and args.undo:
+        raise HouseholdError('Use --done or --undo, not both.')
+    if args.done or args.undo:
+        checklist.mark(person, args.done or args.undo, done=bool(args.done), today=household.today())
+        household.save(data, file)
+    extra = _more_lines(person)
+    print('\n'.join(checklist.lines_for(person, extra)))
+    return 0
+
+
+def _more_lines(person):
+    state_file = __import__('pathlib').Path(person['home']) / 'state.json'
+    if not state_file.is_file():
+        return []
+    try:
+        import json
+        from fuck_data_brokers import errors, person as upstream_person
+        state = json.loads(state_file.read_text(encoding='utf-8'))
+        return upstream_person.more(state) if isinstance(state, dict) and state.get('profile') else []
+    except (ValueError, OSError, KeyError, errors.Oops):
+        return []
+
+
+def _ask(label, default=''):
+    suffix = ' [' + default + ']' if default else ''
+    answer = input(label + suffix + ': ').strip()
+    return answer or default
+
+
+def _yes(answer):
+    return answer.strip().casefold() in ('y', 'yes')
+
+
+def _split_emails(text):
+    return [part.strip() for part in text.split(',') if part.strip()]
+
+
+def _secret(prompt):
+    if sys.stdin.isatty():
+        return getpass.getpass(prompt)
+    # A pipe has no echo. A terminal prompt is the path that hides the password.
+    return input()
