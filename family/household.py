@@ -87,7 +87,7 @@ def slug_for(name, taken):
 
 
 def person_home(slug):
-    return paths.private_dir(paths.data_root() / 'people' / slug)
+    return paths.private_dir(paths.private_dir(paths.data_root() / 'people') / slug)
 
 
 def check_emails(emails, mailbox):

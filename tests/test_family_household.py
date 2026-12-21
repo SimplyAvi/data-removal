@@ -46,6 +46,7 @@ class HouseholdTests(unittest.TestCase):
         self.assertEqual(stat.S_IMODE(file.parent.stat().st_mode), 0o700)
         self.assertEqual(stat.S_IMODE(file.stat().st_mode), 0o600)
         self.assertEqual(stat.S_IMODE(Path(person['home']).stat().st_mode), 0o700)
+        self.assertEqual(stat.S_IMODE(Path(person['home']).parent.stat().st_mode), 0o700)
         self.assertTrue(str(file).startswith(str(self.root)))
         self.assertFalse((support.ROOT / 'household.json').exists())
         self.assertNotIn(PASSWORD, file.read_text(encoding='utf-8'))
