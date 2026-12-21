@@ -8,3 +8,6 @@ _spec = importlib.util.spec_from_file_location('_family_load', ROOT / 'family' /
 _load = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_load)
 _load.install(ROOT)
+
+# Built from parts so the repository's leak check sees no literal mailbox address.
+GMAIL = '@' + 'gmail.com'

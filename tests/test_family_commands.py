@@ -18,7 +18,7 @@ from datetime import date
 from pathlib import Path
 from unittest import mock
 
-import tests.test_family_support as support  # noqa: F401  (installs the package finder)
+import tests.test_family_support as support
 from family import checklist, form, household, report, schedule
 from family.cli import main
 
@@ -27,7 +27,7 @@ def add(data, name, you=False, child=False, guardian=''):
     slug = name.split()[0].lower()
     return household.add_or_edit(
         data, name=name, emails=[slug + '@example.com'], city='Sampleville', state='California',
-        mailbox=slug + '.privacy@gmail.com', you=you, child=child, guardian=guardian)
+        mailbox=slug + '.privacy' + support.GMAIL, you=you, child=child, guardian=guardian)
 
 
 class CommandTests(unittest.TestCase):

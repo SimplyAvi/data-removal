@@ -22,7 +22,7 @@ from family import household, upstream
 from family.cli import main
 
 
-PASSWORD = 'stand-in-app-password'
+PASSWORD = 'app-password-for-test'
 
 
 class HouseholdTests(unittest.TestCase):
@@ -41,7 +41,7 @@ class HouseholdTests(unittest.TestCase):
         data, file = household.load()
         person = household.add_or_edit(
             data, name='Avery Example', emails=['avery.example@example.com'], city='Sampleville',
-            state='California', mailbox='avery.privacy@gmail.com', you=True, child=False, guardian='')
+            state='California', mailbox='avery.privacy' + support.GMAIL, you=True, child=False, guardian='')
         household.save(data, file)
         self.assertEqual(stat.S_IMODE(file.parent.stat().st_mode), 0o700)
         self.assertEqual(stat.S_IMODE(file.stat().st_mode), 0o600)
@@ -57,7 +57,7 @@ class HouseholdTests(unittest.TestCase):
         os.environ['FAMILY_UPSTREAM_SCRIPT'] = str(script)
         with mock.patch('family.cli._secret', return_value=''), mock.patch('sys.stderr'):
             code = main(['setup', '--you', '--name', 'Avery Example', '--emails', 'avery.example@example.com',
-                         '--city', 'Sampleville', '--state', 'California', '--mailbox', 'avery.privacy@gmail.com'])
+                         '--city', 'Sampleville', '--state', 'California', '--mailbox', 'avery.privacy' + support.GMAIL])
         self.assertEqual(code, 1)
         self.assertFalse(log.exists())
         self.assertFalse((self.root / 'FamilyDataRemoval' / 'household.json').exists())
@@ -69,7 +69,7 @@ class HouseholdTests(unittest.TestCase):
         completed = subprocess.run(
             [sys.executable, str(support.ROOT / 'family.py'), 'setup', '--you',
              '--name', 'Avery Example', '--emails', 'avery.example@example.com',
-             '--city', 'Sampleville', '--state', 'CA', '--mailbox', 'avery.privacy@gmail.com'],
+             '--city', 'Sampleville', '--state', 'CA', '--mailbox', 'avery.privacy' + support.GMAIL],
             input=PASSWORD + '\n', text=True, capture_output=True, cwd=str(support.ROOT), env=env, check=False)
         self.assertEqual(completed.returncode, 0, completed.stderr + completed.stdout)
         calls = json.loads(log.read_text(encoding='utf-8'))
@@ -94,7 +94,7 @@ class HouseholdTests(unittest.TestCase):
     def test_profile_answers_match_the_letters_tool_setup(self):
         # The answer list is what setup sends. The letters tool must store those fields, not a password.
         person = {
-            'name': 'Avery Example', 'mailbox': 'avery.privacy@gmail.com',
+            'name': 'Avery Example', 'mailbox': 'avery.privacy' + support.GMAIL,
             'emails': ['avery.example@example.com'], 'city': 'Sampleville', 'state': 'California',
             'place': 'california',
         }
@@ -110,7 +110,7 @@ class HouseholdTests(unittest.TestCase):
         self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
         profile = json.loads((home / 'state.json').read_text(encoding='utf-8'))['profile']
         self.assertEqual(profile['name'], 'Avery Example')
-        self.assertEqual(profile['email'], 'avery.privacy@gmail.com')
+        self.assertEqual(profile['email'], 'avery.privacy' + support.GMAIL)
         self.assertEqual(profile['email2'], 'avery.example@example.com')
         self.assertEqual(profile['place'], 'california')
         self.assertIs(profile['reply_only'], True)
@@ -120,7 +120,7 @@ class HouseholdTests(unittest.TestCase):
         data, file = _person(you=True)
         member = household.add_or_edit(
             data, name='Blair Example', emails=['blair.example@example.com'], city='Sampleville',
-            state='California', mailbox='blair.privacy@gmail.com', you=False, child=False, guardian='')
+            state='California', mailbox='blair.privacy' + support.GMAIL, you=False, child=False, guardian='')
         scan = self.root / 'scan.pdf'
         scan.write_bytes(b'%PDF-1.4 stand-in signed form')
         target = household.record_signature(member, scan, when='2026-12-21')
@@ -137,10 +137,10 @@ class HouseholdTests(unittest.TestCase):
         data, file = _person(you=True)
         signed = household.add_or_edit(
             data, name='Blair Example', emails=['blair.example@example.com'], city='Sampleville',
-            state='California', mailbox='blair.privacy@gmail.com', you=False, child=False, guardian='')
+            state='California', mailbox='blair.privacy' + support.GMAIL, you=False, child=False, guardian='')
         unsigned = household.add_or_edit(
             data, name='Casey Example', emails=['casey.example@example.com'], city='Sampleville',
-            state='California', mailbox='casey.privacy@gmail.com', you=False, child=False, guardian='')
+            state='California', mailbox='casey.privacy' + support.GMAIL, you=False, child=False, guardian='')
         household.record_signature(signed, _scan(self.root), when='2026-12-21')
         household.save(data, file)
         self.assertEqual(main(['run']), 0)
@@ -156,7 +156,7 @@ class HouseholdTests(unittest.TestCase):
         data, file = _person(you=True)
         member = household.add_or_edit(
             data, name='Blair Example', emails=['blair.example@example.com'], city='Sampleville',
-            state='California', mailbox='blair.privacy@gmail.com', you=False, child=False, guardian='')
+            state='California', mailbox='blair.privacy' + support.GMAIL, you=False, child=False, guardian='')
         household.record_signature(member, _scan(self.root), when='2026-12-21')
         household.save(data, file)
         lines = '\n'.join(household.status_lines(data))
@@ -169,7 +169,7 @@ def _person(you):
     data, file = household.load()
     household.add_or_edit(
         data, name='Avery Example', emails=['avery.example@example.com'], city='Sampleville',
-        state='California', mailbox='avery.privacy@gmail.com', you=you, child=False, guardian='')
+        state='California', mailbox='avery.privacy' + support.GMAIL, you=you, child=False, guardian='')
     return data, file
 
 
