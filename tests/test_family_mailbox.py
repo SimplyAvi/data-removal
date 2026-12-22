@@ -126,19 +126,40 @@ class AnyProviderTests(MailboxCase):
         self.assertEqual(upstream.profile_lines(dict(person, mailbox_private=True))[2:4], ['avery.example@example.com', 'y'])
         self.assertEqual(upstream.profile_lines(dict(person, mailbox_private=False))[2:4], ['avery.example@example.com', 'n'])
 
-    def test_the_member_is_asked_once_whether_the_mailbox_is_privacy_only_and_the_answer_is_kept(self):
-        with mock.patch('family.cli._ask', side_effect=lambda label, default='': 'y' if 'used only' in label else default):
-            self.assertEqual(self.setup('--you', '--name', 'Avery Example', '--emails', 'avery.example@example.com',
-                                        '--mailbox', 'avery.new' + YAHOO, '--privacy-only') , 0)
-        data, _file = household.load()
-        self.assertIs(data['people'][0]['mailbox_private'], True)
+    def run_setup_asking(self, answer):
         asked = []
-        with mock.patch('family.cli._ask', side_effect=lambda label, default='': asked.append(label) or default):
-            self.assertEqual(self.setup('--you', '--name', 'Avery Example', '--emails', 'avery.example@example.com',
-                                        '--mailbox', 'avery.new' + YAHOO, '--no-privacy-only'), 0)
-        self.assertEqual(asked, [])
+
+        def ask(label, default=''):
+            asked.append((label, default))
+            return answer if 'used only for these requests' in label else default
+
+        with mock.patch('family.cli._ask', side_effect=ask), mock.patch('family.cli._secret', return_value=PASSWORD):
+            code = main(['setup', '--city', 'Sampleville', '--state', 'California', '--you', '--name', 'Avery Example',
+                         '--emails', 'avery.example@example.com', '--mailbox', 'avery.new' + YAHOO])
+        self.assertEqual(code, 0)
+        return [item for item in asked if 'used only for these requests' in item[0]]
+
+    def test_the_member_is_asked_once_whether_the_mailbox_is_privacy_only_and_defaults_to_no(self):
+        asked = self.run_setup_asking('')
+        self.assertEqual(len(asked), 1)
+        self.assertEqual(asked[0][1], 'n')
         data, _file = household.load()
         self.assertIs(data['people'][0]['mailbox_private'], False)
+
+    def test_a_yes_to_the_privacy_question_is_kept(self):
+        self.assertEqual(len(self.run_setup_asking('y')), 1)
+        data, _file = household.load()
+        self.assertIs(data['people'][0]['mailbox_private'], True)
+
+    def test_the_flags_answer_the_question_without_asking(self):
+        self.assertEqual(self.setup('--you', '--name', 'Avery Example', '--emails', 'avery.example@example.com',
+                                    '--mailbox', 'avery.new' + YAHOO, '--no-privacy-only'), 0)
+        data, _file = household.load()
+        self.assertIs(data['people'][0]['mailbox_private'], False)
+        self.assertEqual(self.setup('--you', '--name', 'Avery Example', '--emails', 'avery.example@example.com',
+                                    '--mailbox', 'avery.new' + YAHOO, '--privacy-only'), 0)
+        data, _file = household.load()
+        self.assertIs(data['people'][0]['mailbox_private'], True)
 
 
 class SharedMailboxTests(MailboxCase):
@@ -153,7 +174,9 @@ class SharedMailboxTests(MailboxCase):
         member, relative = data['people']
         self.assertEqual(relative['mailbox'], 'avery.mail' + YAHOO)
         self.assertEqual(relative['mailbox_owner'], 'Avery Example')
+        self.assertIs(relative['mailbox_private'], True)
         self.assertEqual(member['mailbox_owner'], '')
+        self.assertEqual(upstream.profile_lines(dict(relative, place='california'))[2:4], ['blair.example@example.com', 'y'])
         calls = self.calls()
         self.assertEqual([call['sender'] for call in calls], ['', '', '', 'Avery Example', 'Avery Example', 'Avery Example'])
         self.assertEqual(calls[3]['stdin'].split('\n')[1], 'avery.mail' + YAHOO)

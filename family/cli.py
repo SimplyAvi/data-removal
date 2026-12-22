@@ -25,9 +25,11 @@ def main(argv=None):
                        'A relative uses yours, so leave it out for them')
     setup.add_argument('--smtp-server', default='', help='sending server, such as smtp.example.com, for a provider the letters tool does not know')
     setup.add_argument('--graph-client-id', default='', help='client ID of your own Microsoft app registration, for Outlook.com, Hotmail and Live')
-    setup.add_argument('--privacy-only', action=argparse.BooleanOptionalAction, default=None,
+    # Two flags on one destination, not BooleanOptionalAction: that needs Python 3.9 and the project supports 3.8.
+    setup.add_argument('--privacy-only', dest='privacy_only', action='store_true', default=None,
                        help='your mailbox is new and used only for these requests, so brokers are not given it to search by. '
                             'Asked when you set yourself up, default no')
+    setup.add_argument('--no-privacy-only', dest='privacy_only', action='store_false', help='your mailbox may be used to find you')
     who = setup.add_mutually_exclusive_group()
     who.add_argument('--you', action='store_true', help='this person is you, the one running the tool')
     who.add_argument('--member', action='store_true', help='this person is a family member')
