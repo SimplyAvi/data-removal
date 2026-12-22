@@ -9,11 +9,6 @@ from pathlib import Path
 from . import paths
 from .errors import HouseholdError
 
-HOUSEHOLD_MAILBOX = 'household-mailbox'
-OWN_MAILBOX = 'own-mailbox'
-PRIVACY_MAILBOX = 'privacy-mailbox'
-MAILBOX_MODES = (HOUSEHOLD_MAILBOX, OWN_MAILBOX, PRIVACY_MAILBOX)
-MAILBOX_MODE = HOUSEHOLD_MAILBOX
 EMAIL = re.compile(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
 
 
@@ -25,14 +20,13 @@ def load():
     root = paths.data_root()
     file = root / 'household.json'
     if not file.exists():
-        return {'version': 1, 'mailbox_mode': MAILBOX_MODE, 'people': []}, file
+        return {'version': 1, 'people': []}, file
     try:
         data = json.loads(file.read_text(encoding='utf-8'))
     except ValueError as problem:
         raise HouseholdError('household.json cannot be read. Nothing was changed.') from problem
     if not isinstance(data, dict) or not isinstance(data.get('people'), list):
         raise HouseholdError('household.json is not a household record. Nothing was changed.')
-    data.setdefault('mailbox_mode', MAILBOX_MODE)
     data.setdefault('version', 1)
     return data, file
 
@@ -125,9 +119,8 @@ def add_or_edit(data, *, name, emails, city, state, mailbox, you, child, guardia
     if not city or not state:
         raise HouseholdError('Enter the city and the state.')
     operator = captain(data)
-    mode = data['mailbox_mode']
     owner = ''
-    if not you and mode == HOUSEHOLD_MAILBOX:
+    if not you:
         if not operator:
             raise HouseholdError('Set yourself up first, then add family members.')
         # The member who runs the tool sends for every relative, so a relative never has a mailbox of their own.
@@ -135,7 +128,7 @@ def add_or_edit(data, *, name, emails, city, state, mailbox, you, child, guardia
         owner = operator['name']
         smtp_server = operator.get('smtp_server', '')
         graph_client_id = operator.get('graph_client_id', '')
-    emails = check_emails(emails, mailbox, allow_same=bool(you) and mode != PRIVACY_MAILBOX)
+    emails = check_emails(emails, mailbox, allow_same=bool(you))
     if child and not guardian:
         raise HouseholdError('A parent or guardian signs for a child. Enter the guardian’s name.')
     if child and you:
@@ -201,11 +194,6 @@ def record_signature(person, source, when=None):
 
 
 def mailbox_line(data):
-    mode = data['mailbox_mode']
-    if mode == OWN_MAILBOX:
-        return 'Mailbox: each person uses their own address, at any provider.'
-    if mode == PRIVACY_MAILBOX:
-        return 'Mailbox: a new mailbox per person, at any provider.'
     operator = captain(data)
     whose = operator['mailbox'] if operator else 'the member who runs the tool'
     return 'Mailbox: ' + whose + ' sends for everyone, at any provider. Each relative’s letter says so, with their signed permission.'

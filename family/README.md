@@ -11,10 +11,6 @@
 
 ## Whose mailbox sends
 
-Pick once, when you set yourself up, with `--mailbox-mode`:
+Your mailbox sends for every relative. A relative gets no mailbox of their own, and setup does not ask for one. Their letter stays their own first-person request, plus one sentence saying you send it for them with their signed permission and that replies go to your address. Setup asks for your app password again when it adds a relative, because each person's folder keeps its own saved copy. If you change your mailbox later, setup names the relatives still on the old one; run `setup --member` again for each.
 
-- `household-mailbox` (default). Your mailbox sends for every relative. A relative gets no mailbox of their own, and setup does not ask for one. Their letter stays their own first-person request, plus one sentence saying you send it for them with their signed permission and that replies go to your address. Setup asks for your app password again when it adds a relative, because each person's folder keeps its own saved copy.
-- `own-mailbox`. Each person has their own address and app password. Letters are unchanged.
-- `privacy-mailbox`. Each person gets a new mailbox, at any provider.
-
-In `household-mailbox` mode relatives share one inbox. A broker's reply that only matches by the broker's mail domain, without the request reference, is listed as needing a person under each relative who wrote to that broker. It is not assigned to anyone.
+Relatives share one inbox. A broker's reply that only matches by the broker's mail domain, without the request reference, is listed as needing a person under each relative who wrote to that broker. It is not assigned to anyone.

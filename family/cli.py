@@ -22,12 +22,9 @@ def main(argv=None):
     setup.add_argument('--city', default='')
     setup.add_argument('--state', default='')
     setup.add_argument('--mailbox', default='', help='the mailbox the requests are sent from, at any provider. '
-                       'A relative added in the default mode uses yours, so leave it out for them')
+                       'A relative uses yours, so leave it out for them')
     setup.add_argument('--smtp-server', default='', help='sending server, such as smtp.example.com, for a provider the letters tool does not know')
     setup.add_argument('--graph-client-id', default='', help='client ID of your own Microsoft app registration, for Outlook.com, Hotmail and Live')
-    setup.add_argument('--mailbox-mode', choices=household.MAILBOX_MODES, default='',
-                       help='household-mailbox (default): your mailbox sends for each relative. own-mailbox: each person '
-                            'has their own address and app password. privacy-mailbox: a new mailbox per person. Chosen when you set yourself up')
     who = setup.add_mutually_exclusive_group()
     who.add_argument('--you', action='store_true', help='this person is you, the one running the tool')
     who.add_argument('--member', action='store_true', help='this person is a family member')
@@ -74,7 +71,6 @@ def main(argv=None):
 
 def cmd_setup(args):
     data, file = household.load()
-    mode = _mode(data, args)
     name = args.name or _ask('Full legal name')
     if args.you:
         you = True
@@ -86,7 +82,7 @@ def cmd_setup(args):
     emails = args.emails or _ask('Emails brokers may already know, separated by commas')
     city = args.city or _ask('City')
     state = args.state or _ask('State')
-    shared = not you and mode == household.HOUSEHOLD_MAILBOX
+    shared = not you
     operator = household.captain(data)
     if shared and args.mailbox:
         raise HouseholdError('A relative uses your mailbox, so leave --mailbox out for them.')
@@ -94,12 +90,8 @@ def cmd_setup(args):
         raise HouseholdError('Set yourself up first, then add family members.')
     if shared:
         mailbox = operator['mailbox']
-    elif mode == household.PRIVACY_MAILBOX:
-        mailbox = args.mailbox or _ask('New mailbox for these requests only, at any provider')
-    elif you:
-        mailbox = args.mailbox or _ask('Your mailbox address, at any provider')
     else:
-        mailbox = args.mailbox or _ask('This person’s own mailbox address, at any provider')
+        mailbox = args.mailbox or _ask('Your mailbox address, at any provider')
     child = args.child or (not args.you and not args.member and not you and _yes(_ask('Is this person under 18? (y/n)', 'n')))
     guardian = args.guardian
     if child and not guardian:
@@ -110,7 +102,6 @@ def cmd_setup(args):
         smtp_server = _ask('Sending (SMTP) server for ' + mailbox + ', such as smtp.example.com')
     if kind == 'graph' and not shared and not client_id:
         client_id = _ask('Client ID of your own Microsoft app registration (Azure portal)')
-    data['mailbox_mode'] = mode
     person = household.add_or_edit(
         data, name=name, emails=_split_emails(emails), city=city, state=state, mailbox=mailbox,
         you=you, child=child, guardian=guardian, smtp_server=smtp_server, graph_client_id=client_id)
@@ -121,6 +112,7 @@ def cmd_setup(args):
         if not password:
             raise HouseholdError('No app password entered. Nothing was saved.')
     household.save(data, file)
+    stale = [other['name'] for other in data['people'] if other.get('mailbox_owner') and other['mailbox'] != operator_mailbox(data)]
     print('Saved ' + person['name'] + ' in ' + person['home'] + '.')
     if kind == 'graph':
         print('Outlook.com, Hotmail and Live use Microsoft sign-in, so no app password is saved. Follow the sign-in steps shown.')
@@ -128,18 +120,14 @@ def cmd_setup(args):
         print('The app password is not written to the household file. The letters tool stores it in the Keychain.')
     upstream.setup_person(person, password)
     print('Setup finished for ' + person['name'] + '. First opt-out batch was run once.')
+    if stale:
+        print('These relatives still send from the old mailbox. Run setup --member again for each: ' + ', '.join(stale) + '.')
     return 0
 
 
-def _mode(data, args):
-    """The mailbox mode is fixed once relatives exist: their letters depend on it."""
-    asked = args.mailbox_mode
-    current = data['mailbox_mode']
-    if not asked or asked == current:
-        return current
-    if len(data['people']) > 1 or (data['people'] and household.captain(data) is None):
-        raise HouseholdError('The mailbox mode is ' + current + ' and cannot change once relatives are added.')
-    return asked
+def operator_mailbox(data):
+    operator = household.captain(data)
+    return operator['mailbox'] if operator else ''
 
 
 def cmd_form(args):

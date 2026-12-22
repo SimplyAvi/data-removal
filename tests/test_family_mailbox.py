@@ -102,7 +102,6 @@ class AnyProviderTests(MailboxCase):
                           '--mailbox', 'avery.mail' + OUTLOOK, '--graph-client-id', 'client-id-for-test', password='')
         self.assertEqual(code, 0)
         calls = self.calls()
-        # Streamed, so the stand-in records nothing for this step; the others are still run in order.
         self.assertEqual([call['argv'] for call in calls], [['setup'], ['setup', '--mail', 'graph', '--remember'], ['optout-all']])
         self.assertNotIn(PASSWORD, json.dumps(calls))
         self.assertEqual(calls[1]['stdin'].split('\n')[:2], ['client-id-for-test', ''])
@@ -156,24 +155,13 @@ class SharedMailboxTests(MailboxCase):
                               '--mailbox', 'blair.mail' + AOL)
         self.assertEqual(code, 1)
 
-    def test_own_mailbox_mode_asks_each_person_for_their_own_address_and_sends_no_sentence(self):
-        self.assertEqual(self.setup('--mailbox-mode', 'own-mailbox', '--you', '--name', 'Avery Example',
-                                    '--emails', 'avery.example@example.com', '--mailbox', 'avery.mail' + YAHOO), 0)
-        self.assertEqual(self.setup('--member', '--name', 'Blair Example', '--emails', 'blair.example@example.com',
-                                    '--mailbox', 'blair.mail' + AOL), 0)
-        data, _file = household.load()
-        self.assertEqual(data['people'][1]['mailbox'], 'blair.mail' + AOL)
-        self.assertEqual({call['sender'] for call in self.calls()}, {''})
-
-    def test_privacy_mailbox_mode_keeps_one_new_mailbox_per_person_at_any_provider(self):
-        self.assertEqual(self.setup('--mailbox-mode', 'privacy-mailbox', '--you', '--name', 'Avery Example',
-                                    '--emails', 'avery.example@example.com', '--mailbox', 'avery.privacy' + AOL), 0)
-        self.assertEqual(self.setup('--member', '--name', 'Blair Example', '--emails', 'blair.example@example.com',
-                                    '--mailbox', 'blair.privacy' + YAHOO), 0)
-        data, _file = household.load()
-        self.assertEqual([person['mailbox'] for person in data['people']], ['avery.privacy' + AOL, 'blair.privacy' + YAHOO])
-        with mock.patch('sys.stderr'):
-            self.assertEqual(main(['setup', '--mailbox-mode', 'own-mailbox', '--member', '--name', 'Casey Example']), 1)
+    def test_changing_the_members_mailbox_names_the_relatives_still_on_the_old_one(self):
+        self.add_member_and_relative()
+        with mock.patch('sys.stdout') as out:
+            self.assertEqual(self.setup('--you', '--name', 'Avery Example', '--emails', 'avery.example@example.com',
+                                        '--mailbox', 'avery.new' + AOL), 0)
+        printed = ''.join(call.args[0] for call in out.write.call_args_list)
+        self.assertIn('Run setup --member again for each: Blair Example', printed)
 
 
 class LetterTests(unittest.TestCase):
