@@ -67,6 +67,11 @@ def state_of(title, text, url):
     return 'read'
 
 
+# Playwright's words when the page it is reading sends itself on to another, as a site's first page does
+# when it moves to its check page. Reading again once the new page settles gets the page the site meant.
+NAVIGATING = re.compile(r'execution context was destroyed|page is navigating', re.I)
+READ_TRIES = 3
+
 SCRIPTS = re.compile(r'<script\b.*?</script\s*>|<noscript\b.*?</noscript\s*>', re.I | re.S)
 SHOT_HEIGHT = 6000
 
@@ -204,10 +209,16 @@ class Session:
         page.on('response', seen)
 
     def _look(self, page, visit):
-        visit.title = page.title()
-        visit.final_url = page.url
-        visit.text = page.inner_text('body') if page.query_selector('body') else ''
-        return state_of(visit.title, visit.text, visit.final_url)
+        for attempt in range(1, READ_TRIES + 1):
+            try:
+                visit.title = page.title()
+                visit.final_url = page.url
+                visit.text = page.inner_text('body') if page.query_selector('body') else ''
+                return state_of(visit.title, visit.text, visit.final_url)
+            except Exception as problem:
+                if attempt == READ_TRIES or not NAVIGATING.search(str(problem)):
+                    raise
+                self._settle(page)
 
     def _visit(self, url, *, site, pattern, card='', firsts=(), lasts=()):
         visit = Visit(url)
