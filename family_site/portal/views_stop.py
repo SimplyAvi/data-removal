@@ -46,7 +46,8 @@ def _page(request, slug, contact_form=None):
         'recent': logged[:8], 'latest': latest, 'latest_reasons': [contacts.SCAM_FLAGS[flag] for flag in (latest.scam_reasons.split(',') if latest and latest.scam_reasons else [])],
         'latest_blocking': contacts.block_steps(latest.number if latest else ''),
         'due': [item for item in logged if item.follow_up_on and item.follow_up_on <= today and item.outcome in stopsend.TAKEN and not item.answer],
-        'still_coming': [item for item in logged if item.answer == 'still_coming'],
+        'still_coming': [item for item in logged if item.answer == 'still_coming'
+                         and not any(other.company.lower() == item.company.lower() and other.pk > item.pk for other in logged)],
         'answered': (lambda asked: {'stopped': sum(1 for item in asked if item.answer == 'stopped'), 'asked': len(asked)})(
             [item for item in logged if item.outcome in stopsend.TAKEN and item.answer]),
         'report_sites': contacts.REPORT_SITES, 'stamp': contacts.STAMP, 'cannot_write': not stop.permission_current(person),

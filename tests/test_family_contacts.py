@@ -50,7 +50,6 @@ class RequestTests(unittest.TestCase):
             self.assertIn(words, body)
 
     def test_the_request_carries_no_other_email_or_name_of_the_person(self):
-        # The captain chose to send a company only name, phone and place, so another email or alias must not go out.
         body = contacts.request_body(self.PERSON, 'Brightline Home Services', 'call', '2026-12-20')
         self.assertNotIn('maria.known@example.com', body)
         self.assertNotIn('Maria K Rivera', body)

@@ -264,6 +264,29 @@ class BrokerLetterTests(ContactCase):
         self.assertEqual(record.outcome, 'broker_form')
         self.assertEqual(record.detail, "AllPeople takes requests only on its own web form. The sheet is waiting on the person's forms page.")
 
+    def edit_requests(self, **changes):
+        path = Path(self.person('Sam Rivera')['home']) / 'state.json'
+        state = json.loads(path.read_text())
+        for request in state['requests'].values():
+            request.update(changes)
+        path.write_text(json.dumps(state))
+
+    def test_a_form_that_demands_id_is_not_called_waiting_on_the_forms_page(self):
+        self.tool('Sam Rivera')
+        self.log(page=self.own_page, company='AllPeople')
+        self.edit_requests(state='id_wall')
+        self.log(page=self.own_page, company='AllPeople')
+        self.assertEqual(self.last().outcome, 'nothing')
+        self.assertEqual(self.last().detail, 'Nothing went out: AllPeople, their only form demands ID. See the history page.')
+
+    def test_a_submitted_form_is_recorded_as_submitted_on_its_date(self):
+        self.tool('Sam Rivera')
+        self.log(page=self.own_page, company='AllPeople')
+        self.edit_requests(state='sent', sent_at=1765972800)
+        self.log(page=self.own_page, company='AllPeople')
+        self.assertEqual(self.last().outcome, 'broker_already')
+        self.assertEqual(self.last().detail, "AllPeople's web form was submitted on 2025-12-17. Its answer is on the history page.")
+
     def test_an_earlier_bounced_letter_is_not_called_delivered(self):
         self.tool('Sam Rivera')
         self.log(page=self.own_page, company='Wiland, Inc.')
@@ -373,7 +396,7 @@ class StopRequestTests(ContactCase):
 
 
 class FollowUpAnswerTests(ContactCase):
-    """The captain chose Stopped and Still coming buttons that record the answer on each due follow-up."""
+    """The managing member answers each due follow-up with Stopped or Still coming, and the site records it."""
 
     def due_request(self):
         self.log(page=self.own_page, company='Brightline Home Services', email='optout@brightline.example')
@@ -402,6 +425,13 @@ class FollowUpAnswerTests(ContactCase):
         self.assertNotIn('value="stopped"', page)
         self.assertIn('Still coming. Log the next one below', page)
         self.assertIn('0 of 1 answered request stopped.', page)
+
+    def test_a_still_coming_item_leaves_the_list_once_a_newer_contact_from_that_company_is_logged(self):
+        record = self.due_request()
+        self.answer(record, 'still_coming')
+        self.log(page=self.own_page, company='BRIGHTLINE HOME SERVICES', kind='text')
+        self.assertNotIn('Still coming. Log the next one below', self.sam.get(self.own_page).content.decode())
+        self.assertEqual(Contact.objects.get(pk=record.pk).answer, 'still_coming')
 
     def test_only_the_member_who_manages_the_person_can_answer_and_only_with_a_known_answer(self):
         record = self.due_request()

@@ -15,7 +15,7 @@ import sys
 
 from launch import sender  # also puts the tool's source on the path
 
-from fuck_data_brokers import errors, regions, roster, storage, tracker
+from fuck_data_brokers import errors, records, regions, roster, storage, tracker
 
 
 def _asked(state, key):
@@ -37,8 +37,11 @@ def look(state, key):
         # Written but never sent (a held first batch, or a send that failed): it goes now, so it is not "already sent".
         return dict(base, result='not_started' if tracker.needs_letters_warning(state) else 'draft', ref=earlier['ref'])
     if earlier:
-        return dict(base, result='already', ref=earlier['ref'], sent_at=earlier.get('sent_at') or 0, state=earlier.get('state', ''),
-                    form=bool(earlier.get('via') == 'form' or earlier.get('state') in ('form', 'form_blocked', 'form_followup')))
+        sent_at, request_state = earlier.get('sent_at') or 0, earlier.get('state', '')
+        # A form the person still has to fill in shows on the forms page; one they marked as demanding ID or not working does not.
+        form = 'waiting' if records.form_waiting(earlier) else 'submitted' if earlier.get('via') == 'form' and sent_at and request_state not in ('id_wall', 'form_blocked') else ''
+        return dict(base, result='already', ref=earlier['ref'], sent_at=sent_at, state=request_state, form=form,
+                    state_words=tracker.STATE_WORDS.get(request_state, request_state))
     if tracker.needs_letters_warning(state):
         return dict(base, result='not_started')
     if key in state.get('skip', []):

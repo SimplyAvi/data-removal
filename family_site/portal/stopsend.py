@@ -101,15 +101,18 @@ def _broker_route(contact, person, key, today):
     if result == 'already':
         when = date.fromtimestamp(seen['sent_at']).isoformat() if seen.get('sent_at') else ''
         contact.ref = seen.get('ref', '')
-        if seen.get('form'):
+        if seen.get('form') == 'waiting':
             contact.outcome = 'broker_form'
-            if when:
-                contact.detail = seen['broker'] + ' takes requests only on its own web form, and it was submitted on ' + when + '. Its answer is on the history page.'
-            else:
-                contact.detail = seen['broker'] + ' takes requests only on its own web form. The sheet is waiting on the person\'s forms page.'
+            contact.detail = seen['broker'] + ' takes requests only on its own web form. The sheet is waiting on the person\'s forms page.'
+        elif seen.get('form') == 'submitted':
+            contact.outcome = 'broker_already'
+            contact.detail = seen['broker'] + '\'s web form was submitted on ' + (when or 'an earlier day') + '. Its answer is on the history page.'
         elif seen.get('state') == 'bounced':
             contact.outcome = 'nothing'
             contact.detail = 'Nothing went out: the earlier letter to ' + seen['broker'] + ' was refused by its address, so it never arrived. See the history page.'
+        elif seen.get('state') in ('id_wall', 'form_blocked'):
+            contact.outcome = 'nothing'
+            contact.detail = 'Nothing went out: ' + seen['broker'] + ', ' + seen.get('state_words', seen['state']) + '. See the history page.'
         else:
             contact.outcome = 'broker_already'
             contact.detail = seen['broker'] + ' already has this person\'s letter, from ' + (when or 'an earlier day') + '. Its answer is on the history page.'

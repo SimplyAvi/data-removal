@@ -93,7 +93,7 @@ class Contact(models.Model):
 
     WORDS = {
         'scam': 'Looks like a scam, nothing written', 'broker_letter': 'The broker\'s letter was sent', 'broker_form': 'The broker\'s form sheet is ready',
-        'broker_already': 'The broker already has a letter', 'email': 'Stop request emailed', 'letter': 'Printable stop letter ready',
+        'broker_already': 'The broker already has the request', 'email': 'Stop request emailed', 'letter': 'Printable stop letter ready',
         'repeat': 'Already asked, not sent again', 'waiting': 'Waiting for a signature', 'nothing': 'Nothing written',
     }
 

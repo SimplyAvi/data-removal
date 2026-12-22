@@ -14,6 +14,7 @@ import json
 import os
 import re
 import socket
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -376,6 +377,36 @@ class Simulation:
         follow_up = (today + timedelta(days=30)).strftime('%B %-d, %Y')
         self.check('  history shows the request with a follow-up 30 days on', 'Brightline Home Services' in history and follow_up in history, follow_up)
 
+        self.check('  it carries only the name, phone number and place, not her other email or name',
+                   'Name: Maria Rivera' in sent[0]['body'] and '.known@' not in sent[0]['body'] and 'Mari Rivera' not in sent[0]['body'])
+
+        self.say('A due follow-up is answered with Stopped or Still coming')
+
+        def back_date(company, slug):
+            # Thirty days going by, done in the site's database because the simulation cannot wait.
+            with sqlite3.connect(str(self.home / 'site' / 'db.sqlite3')) as db:
+                db.execute('update portal_contact set follow_up_on = ? where company = ? and person_slug = ?',
+                           ((today - timedelta(days=1)).isoformat(), company, slug))
+
+        def answer_url(page, wanted):
+            return re.search(r'action="(/people/[^"]+/answer/)"[^>]*>.{0,600}?value="' + wanted + '"', page.text, re.S)
+        back_date('Brightline Home Services', 'maria-rivera')
+        page = sam.get('/people/maria-rivera/stop/')
+        found = answer_url(page, 'stopped')
+        self.check('  Maria\'s due Brightline request offers Stopped and Still coming', bool(found) and 'value="still_coming"' in page.text)
+        answer_path = found.group(1) if found else ''
+        if found:
+            reply = sam.post(answer_path, {'answer': 'stopped'})
+            self.check('  pressing Stopped takes it off the list and counts it', 'value="stopped"' not in reply.text and '1 of 1 answered request stopped.' in reply.text)
+        log(sam, 'sam-rivera', kind='letter', company='Cedar Mailers', postal='4 Elm Street, Springfield')
+        back_date('Cedar Mailers', 'sam-rivera')
+        found = answer_url(sam.get('/people/sam-rivera/stop/'), 'still_coming')
+        if found:
+            reply = sam.post(found.group(1), {'answer': 'still_coming'})
+            self.check('  pressing Still coming moves it to that list', 'Still coming. Log the next one below' in reply.text and 'Cedar Mailers' in reply.text)
+        else:
+            self.check('  Sam\'s due Cedar Mailers request offers Still coming', False)
+
         self.say('A postal address gets a printable letter')
         before = len(self.mail.messages)
         reply = log(sam, 'sam-rivera', kind='letter', company='Valley Mortgage Offers', postal='9 Mill Road, Springfield')
@@ -392,6 +423,7 @@ class Simulation:
         self.say('Who may log')
         viewer = self.sign_in('maria.rivera.view@example.com')
         self.check('  a viewer cannot log for themselves', viewer.post('/people/maria-rivera/stop/contact/', {'kind': 'call'}).status == 404)
+        self.check('  a viewer cannot answer a follow-up', bool(answer_path) and viewer.post(answer_path, {'answer': 'stopped'}).status == 404)
         self.check('  another household\'s member cannot log for Maria', members['Dana Cole'].post('/people/maria-rivera/stop/contact/', {'kind': 'call'}).status == 404)
 
 
