@@ -107,6 +107,19 @@ def form_submitted(request, slug):
 
 
 @ready
+@require_POST
+def form_problem(request, slug):
+    person = _managed(request, slug)
+    try:
+        said = company_forms.mark(person, request.POST.get('ref', '').strip(), request.POST.get('problem', ''))
+    except hh.HouseholdError as problem:
+        messages.error(request, str(problem))
+    else:
+        messages.success(request, said)
+    return redirect('forms', slug=slug)
+
+
+@ready
 @require_http_methods(['GET', 'POST'])
 def edit_details(request, slug):
     person = _managed(request, slug)

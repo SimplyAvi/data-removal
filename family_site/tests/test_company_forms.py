@@ -4,10 +4,14 @@ Intent: the family site lists each household member's forms waiting and records 
 member's own letters folder, so nobody needs the terminal for it. The letters tool's own output and forms
 page say to run its sent, which looks in the tool's default folder.
 
+Intent, asked next: a member marks a waiting form as demanding ID or not working from the same forms page, and the
+mark lands in that person's own folder, as the letters tool's noid and formproblem do. The page used to say to leave
+a form that demands ID waiting, so it stayed listed and counted with no way to close it.
+
 The form is real: the real letters tool writes a Verizon form request in the relative's folder, as the
-checklist's carrier step does, and the site's button runs the real letters tool's sent. The household itself,
-and a signed relative's first letters, are made through the site with the stand-in letters tool, which writes
-no Keychain entry.
+checklist's carrier step does, and the site's buttons run the real letters tool's sent, noid and formproblem.
+The household itself, and a signed relative's first letters, are made through the site with the stand-in
+letters tool, which writes no Keychain entry.
 """
 
 import contextlib
@@ -56,10 +60,8 @@ class FormsCase(SiteCase):
         self.addCleanup(patch.stop)
         os.environ.pop('FAMILY_UPSTREAM_SCRIPT')
         self.maria = self.person('Maria Rivera')
-        home, extra = Path(self.maria['home']), upstream.sender_env(self.maria)
-        with contextlib.redirect_stdout(io.StringIO()):
-            upstream.run(home, ['setup'], upstream.profile_lines(self.maria), extra_env=extra)
-            upstream.run(home, ['telecom', CARRIER, '--phone', PHONE], [], extra_env=extra)
+        self.tool('setup', lines=upstream.profile_lines(self.maria))
+        self.tool('telecom', CARRIER, '--phone', PHONE)
         [self.form] = [request for request in self.requests().values() if request.get('via') == 'form']
 
     def upload_signed_form(self):
@@ -72,6 +74,23 @@ class FormsCase(SiteCase):
         reply = client.get(path)
         self.assertEqual(reply.status_code, 200, path)
         return reply.content.decode()
+
+    def tool(self, *argv, lines=()):
+        """The real letters tool in Maria's own folder, through the family launcher, as the site runs it."""
+        with contextlib.redirect_stdout(io.StringIO()):
+            upstream.run(Path(self.maria['home']), list(argv), list(lines), extra_env=upstream.sender_env(self.maria))
+
+    def press(self, page, ref, label):
+        """Press one form's button as a browser does: that form's fields, sent where the button points."""
+        [(action, fields)] = [found for found in re.findall(r'<form method="post" action="([^"]+)">(.*?)</form>', page, re.S)
+                              if 'name="ref" value="' + ref + '"' in found[1]]
+        attributes = dict(re.findall(r'(\w+)="([^"]*)"', re.search(r'<button([^>]*)>' + re.escape(label) + '</button>', fields).group(1)))
+        data = {'ref': ref}
+        if 'name' in attributes:
+            data[attributes['name']] = attributes['value']
+        reply = self.sam.post(html.unescape(attributes.get('formaction', action)), data, follow=True)
+        self.assertEqual(reply.status_code, 200)
+        return html.unescape(reply.content.decode())
 
 
 class RecordAFormJourneyTests(FormsCase):
@@ -107,6 +126,72 @@ class RecordAFormJourneyTests(FormsCase):
         self.assertFalse((self.account / '.fuck_data_brokers').exists(), 'the letters tool used its default folder')
 
 
+class MarkAFormJourneyTests(FormsCase):
+    def test_a_member_marks_a_form_that_demands_id_and_one_that_does_not_work_in_her_own_folder(self):
+        self.tool('telecom', 'AT&T', '--phone', PHONE)
+        [at_t] = [ref for ref, request in self.requests().items() if request.get('via') == 'form' and ref != self.form['ref']]
+        household = self.text(self.sam, '/')
+        forms_page = re.search(r'<a href="([^"]+)">2 forms to fill in</a>', household).group(1)
+        page = self.text(self.sam, forms_page)
+        self.assertIn('If a form demands a photo of ID, do not send one: press <strong>It demands ID</strong>.', page)
+
+        mail.outbox.clear()
+        after = self.press(page, self.form['ref'], 'It demands ID')
+        self.assertEqual(self.requests()[self.form['ref']]['state'], 'id_wall')
+        self.assertIn('Recorded that the ' + CARRIER + ' form demands ID for Maria. ' + CARRIER + ' takes requests only through that form, so this '
+                      'counts as a refusal. A complaint can go to the California Privacy Protection Agency. File at '
+                      'https://cppa.ca.gov/webapplications/complaint', after)
+        self.assertNotIn('reference ' + self.form['ref'], after)
+
+        after = self.press(after, at_t, 'It does not work')
+        self.assertEqual(self.requests()[at_t]['state'], 'form_blocked')
+        self.assertIn("Recorded that the AT&T form does not work for Maria. The request is on hold, because there is no email thread "
+                      "with AT&T to follow up on. Look on AT&T's privacy page for another way to ask.", after)
+        self.assertIn('No forms wait for Maria.', after)
+        self.assertNotIn('form to fill in', self.text(self.sam, '/'))
+        history = html.unescape(self.text(self.sam, '/people/maria-rivera/history/'))
+        self.assertIn('their only form demands ID', history)
+        self.assertIn('on hold, no email follow-up', history)
+        self.assertEqual(mail.outbox, [])
+        self.assertFalse((self.account / '.fuck_data_brokers').exists(), 'the letters tool used its default folder')
+
+
+class EmailedCompanyFormTests(FormsCase):
+    """A company already written to by email that answers "use our form" puts the request on the forms page, as the
+    weekly run's inbox reading does. Then the letters tool writes a letter instead of a refusal or a hold."""
+
+    def asked_for_their_form(self, company):
+        self.tool('letters', '--match', company, '--limit', '1', lines=['y', 'y'])
+        [ref] = [ref for ref, request in self.requests().items() if request['state'] == 'draft' and request.get('via') != 'form']
+        reply = self.root / (ref + '.txt')
+        reply.write_text('Thank you for contacting ' + company + '. To process your request, please submit it through our online form '
+                         'at our privacy center. We cannot process requests sent by email.\n', encoding='utf-8')
+        self.tool('sent', ref)
+        self.tool('reply', ref, str(reply))
+        self.assertEqual(self.requests()[ref]['state'], 'form')
+        return ref
+
+    def test_each_mark_writes_a_letter_that_waits_to_be_sent(self):
+        acxiom, equifax = self.asked_for_their_form('Acxiom'), self.asked_for_their_form('Equifax Information')
+        page = self.text(self.sam, '/people/maria-rivera/forms/')
+        mail.outbox.clear()
+
+        after = self.press(page, acxiom, 'It demands ID')
+        self.assertIn('Recorded that the Acxiom LLC form demands ID for Maria. A letter to Acxiom LLC that declines to send ID is '
+                      'written and waits to be sent.', after)
+        after = self.press(after, equifax, 'It does not work')
+        self.assertIn('Recorded that the Equifax Information Services LLC form does not work for Maria. A letter to Equifax '
+                      'Information Services LLC that says their form does not work is written and waits to be sent.', after)
+
+        queued = json.loads((Path(self.maria['home']) / 'state.json').read_text(encoding='utf-8'))['mail']
+        self.assertEqual(sorted((item['ref'], item['label']) for item in queued),
+                         sorted([(acxiom, 'answer-wants_id'), (equifax, 'answer-form_broken')]))
+        self.assertIn('reference ' + self.form['ref'], after)
+        self.assertNotIn('reference ' + acxiom, after)
+        self.assertNotIn('reference ' + equifax, after)
+        self.assertEqual(mail.outbox, [])
+
+
 class WhoCanRecordTests(FormsCase):
     def test_another_household_and_a_viewer_can_neither_see_nor_record_the_form(self):
         with mock.patch.dict(os.environ, {'FAMILY_UPSTREAM_SCRIPT': str(HERE / 'letters.py')}):
@@ -116,6 +201,9 @@ class WhoCanRecordTests(FormsCase):
         for client in (dana, viewer):
             self.assertEqual(client.get('/people/maria-rivera/forms/').status_code, 404)
             self.assertEqual(client.post('/people/maria-rivera/forms/submitted/', {'ref': self.form['ref']}).status_code, 404)
+            for problem in ('id', 'broken'):
+                reply = client.post('/people/maria-rivera/forms/problem/', {'ref': self.form['ref'], 'problem': problem})
+                self.assertEqual(reply.status_code, 404)
         self.assertNotIn('form to fill in', self.text(viewer, '/'))
         self.assertEqual(self.requests()[self.form['ref']]['state'], 'draft')
 
@@ -136,6 +224,9 @@ class UnsignedRelativeTests(FormsCase):
 
         reply = self.sam.post('/people/maria-rivera/forms/submitted/', {'ref': self.form['ref']}, follow=True)
         self.assertIn("Nothing was recorded. Maria's signed form is not recorded yet", html.unescape(reply.content.decode()))
+        for problem in ('id', 'broken'):
+            reply = self.sam.post('/people/maria-rivera/forms/problem/', {'ref': self.form['ref'], 'problem': problem}, follow=True)
+            self.assertIn("Nothing was recorded. Maria's signed form is not recorded yet", html.unescape(reply.content.decode()))
         self.assertEqual(self.requests()[self.form['ref']]['state'], 'draft')
 
         self.upload_signed_form()

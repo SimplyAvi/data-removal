@@ -21,7 +21,7 @@ The people-search forms give the member's mailbox as each relative's email, so e
 
 ## Forms you submit yourself
 
-Some brokers and phone companies, such as Verizon and AT&T, take requests only through their own form. On the family site, a person's page and the household list show how many forms wait for them, and their forms page lists each one with an I submitted it button that records it in that person's own folder, so its reply clock starts. From Terminal, record it from the project folder instead: `python3 family.py sent blair-example REF`, with the person's name or folder name and the reference beside the form. The letters tool's own `sent`, which its output and forms page name, looks in its default folder and finds nothing. Setup, `run` and `telecom` print this command with the person's name filled in whenever forms wait, except that a relative's setup leaves it to the first run after their signed form.
+Some brokers and phone companies, such as Verizon and AT&T, take requests only through their own form. On the family site, a person's page and the household list show how many forms wait for them, and their forms page lists each one with an I submitted it button that records it in that person's own folder, so its reply clock starts. Its It demands ID and It does not work buttons do what the letters tool's `noid` and `formproblem REF broken` do, in that same folder; they have no `family.py` command. From Terminal, record it from the project folder instead: `python3 family.py sent blair-example REF`, with the person's name or folder name and the reference beside the form. The letters tool's own `sent`, which its output and forms page name, looks in its default folder and finds nothing. Setup, `run` and `telecom` print this command with the person's name filled in whenever forms wait, except that a relative's setup leaves it to the first run after their signed form.
 
 ## A relative's first letters
 
@@ -33,4 +33,4 @@ Each `python3 family.py run` writes up to 20 new letters for each person, to com
 
 ## The website
 
-`python3 family.py site install`, then `site start`, runs the family site on this Mac at 127.0.0.1 only, so setup, relatives, approvals, first letters and recording submitted forms happen in the browser. See `family_site/README.md`.
+`python3 family.py site install`, then `site start`, runs the family site on this Mac at 127.0.0.1 only, so setup, relatives, approvals, first letters and recording or marking forms happen in the browser. See `family_site/README.md`.

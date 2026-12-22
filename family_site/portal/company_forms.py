@@ -1,7 +1,7 @@
-"""The forms waiting in one person's letters folder, and recording one as submitted there.
+"""The forms waiting in one person's letters folder, and recording one as submitted, demanding ID or not working there.
 
-The letters tool's own forms page and its output say to run its sent, which looks in the tool's default folder.
-This reads the person's own folder and runs sent there, through the family launcher, as family.py sent does.
+The letters tool's own forms page and its output say to run its sent, noid and formproblem, which look in the tool's
+default folder. This reads the person's own folder and runs them there, through the family launcher, as family.py sent does.
 """
 
 from datetime import datetime, timezone as tz
@@ -80,8 +80,8 @@ def _details(tool_person, profile, phone):
     return [(label, value) for label, value in rows if value]
 
 
-def record(person, ref):
-    """Record one waiting form as submitted, in this person's own folder. Returns the company and the local day its answer is due."""
+def _run_on_waiting_form(person, ref, argv):
+    """Run one letters-tool command on a form still waiting for this person, in their own folder. Returns the form."""
     first = hh.first_name(person['name'])
     if waits_for_signature(person):
         raise HouseholdError('Nothing was recorded. ' + first + "'s signed form is not recorded yet, and nothing is submitted for "
@@ -89,8 +89,51 @@ def record(person, ref):
     form = next((item for item in waiting(person) if item['ref'] == ref), None)
     if form is None:
         raise HouseholdError('That form is no longer waiting for ' + first + '. Nothing was changed.')
-    jobs.now(lambda: upstream.run(Path(person['home']), ['sent', ref], [], extra_env=upstream.sender_env(person)))
+    jobs.now(lambda: upstream.run(Path(person['home']), argv, [], extra_env=upstream.sender_env(person)))
+    return form
+
+
+def record(person, ref):
+    """Record one waiting form as submitted, in this person's own folder. Returns the company and the local day its answer is due."""
+    form = _run_on_waiting_form(person, ref, ['sent', ref])
     due = _state(person)['requests'][ref].get('due_at')
     if not due:
-        raise HouseholdError('The letters tool did not record the ' + form['company'] + ' form for ' + first + '.')
+        raise HouseholdError('The letters tool did not record the ' + form['company'] + ' form for ' + hh.first_name(person['name']) + '.')
     return form['company'], dateformat.format(timezone.localtime(datetime.fromtimestamp(due, tz.utc)), 'Y-m-d')
+
+
+# What each button runs: the letters tool's noid, or its formproblem with the reason for a form or confirmation link
+# that fails. Its other reasons, declining extra details and resuming a form on hold, have no button.
+PROBLEMS = {
+    'id': (lambda ref: ['noid', ref], 'demands ID', 'declines to send ID'),
+    'broken': (lambda ref: ['formproblem', ref, 'broken'], 'does not work', 'says their form does not work'),
+}
+
+
+def mark(person, ref, problem):
+    """Mark one waiting form as demanding ID or not working, in this person's own folder. Returns what to tell the person.
+
+    The tool decides what follows from the company's record, so the site reads the outcome back from the folder:
+    a refusal to complain about, a request on hold, or a letter written that waits to be sent.
+    """
+    if problem not in PROBLEMS:
+        raise HouseholdError('Choose It demands ID or It does not work. Nothing was changed.')
+    command, what, letter = PROBLEMS[problem]
+    form = _run_on_waiting_form(person, ref, command(ref))
+    first, company = hh.first_name(person['name']), form['company']
+    state = _state(person)
+    request = state['requests'][ref]
+    from fuck_data_brokers import laws, records
+    if records.form_waiting(request):
+        raise HouseholdError('The letters tool did not record the ' + company + ' form for ' + first + '.')
+    said = 'Recorded that the ' + company + ' form ' + what + ' for ' + first + '. '
+    if request['state'] == 'id_wall':
+        regulator, how = laws.REGULATOR[request['law']]
+        return (said + company + ' takes requests only through that form, so this counts as a refusal. '
+                + ('A complaint can go to ' + regulator + '. ' + how if regulator else how))
+    if request['state'] == 'form_blocked':
+        return (said + 'The request is on hold, because there is no email thread with ' + company + ' to follow up on. '
+                'Look on ' + company + "'s privacy page for another way to ask.")
+    if any(item['ref'] == ref for item in records.unsent(state)):
+        return said + 'A letter to ' + company + ' that ' + letter + ' is written and waits to be sent.'
+    return said

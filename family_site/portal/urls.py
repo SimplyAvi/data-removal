@@ -22,6 +22,7 @@ urlpatterns = [
     path('people/<slug:slug>/history/', views_more.history_page, name='history'),
     path('people/<slug:slug>/forms/', views_more.forms_page, name='forms'),
     path('people/<slug:slug>/forms/submitted/', views_more.form_submitted, name='form_submitted'),
+    path('people/<slug:slug>/forms/problem/', views_more.form_problem, name='form_problem'),
     path('people/<slug:slug>/stop/', views_stop.stop_page, name='stop'),
     path('people/<slug:slug>/stop/mark/', views_stop.stop_mark, name='stop_mark'),
     path('people/<slug:slug>/stop/profile/', views_stop.stop_profile, name='stop_profile'),
