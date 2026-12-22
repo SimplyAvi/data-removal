@@ -4,7 +4,7 @@ Every step, old or new, is kept in person['checklist'] as {step id: date done}, 
 `family.py checklist` also reads and writes. The 17 ids in checklist.STEPS and their dates are never touched here.
 
 `who` is the one who does the step: 'site' (the tools do it), 'member' (the member, on the web) or
-'person' (the person, on their own phone). `agent` marks a step that asks a company or a list to act for the
+'person' (the person, on their own phone) or 'terminal' (the operator types a command in Terminal; no screen runs it yet). `agent` marks a step that asks a company or a list to act for the
 person; for a relative it waits until they have signed the permission that names those companies.
 """
 

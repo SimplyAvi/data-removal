@@ -25,7 +25,7 @@ Some brokers and phone companies, such as Verizon and AT&T, take requests only t
 
 ## A relative's first letters
 
-Your own first opt-out batch goes out when you set yourself up. A relative's is only drafted, because each letter says it is sent with their signed permission. Print their form with `python3 family.py form NAME`, and once they sign it, record the scan with `python3 family.py signed NAME FILE`. The next `python3 family.py run`, typed or from the Monday job, sends the drafted batch, names any of their forms that wait, and then carries on as for everyone else. Submit none of their forms before then.
+Your own first opt-out batch goes out when you set yourself up. A relative's is only drafted, because each letter says it is sent with their signed permission. Print their form with `python3 family.py form NAME`, and once they sign it, record the scan with `python3 family.py signed NAME FILE`. Add `--wider` only when the scan shows “Permission wording number: 2”, the form that also covers asking companies to stop marketing calls, texts and mail; without it the scan counts as the earlier, brokers-only permission and those steps keep waiting. The next `python3 family.py run`, typed or from the Monday job, sends the drafted batch, names any of their forms that wait, and then carries on as for everyone else. Submit none of their forms before then.
 
 ## The website
 

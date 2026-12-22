@@ -33,7 +33,7 @@ Some companies take requests only through their own form. The household list and
 
 ## Stop calls, texts and mail
 
-Each person's page links to a Stop calls, texts and mail page: their 17 older steps plus the steps that fit their state, carrier, phone and mail (state do-not-call list, carrier blocker and privacy switches, Truecaller, landline blocking, texts, and the prescreened-offer, catalog, phone-book, coupon and DMAchoice opt-outs, plus California DROP). Each step shows what it stops, its price, its official link and who does it: the site, the member on the web, or the person on their phone. Done writes the date into the same `household.json` checklist that `python3 family.py checklist NAME` reads, so the older 17 dates stay.
+Each person's page links to a Stop calls, texts and mail page: their 17 older steps plus the steps that fit their state, carrier, phone and mail (state do-not-call list, carrier blocker and privacy switches, Truecaller, landline blocking, texts, and the prescreened-offer, catalog, phone-book, coupon and DMAchoice opt-outs, plus California DROP). Each step shows what it stops, its price, its official link and who does it: the site, the member on the web, the person on their phone, or, for two older steps, the operator with a command in Terminal. Done writes the date into the same `household.json` checklist that `python3 family.py checklist NAME` reads, so the older 17 dates stay.
 
 Phone-only steps go to the person as one page, printed or mailed as a link that works for 30 days and shows only those steps. Either the person or the member may mark them.
 

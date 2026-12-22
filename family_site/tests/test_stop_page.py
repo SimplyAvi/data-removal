@@ -138,11 +138,22 @@ class StopPageTests(SiteCase):
         self.assertIn('Truecaller unlisting', printed)
         self.assertNotIn('Catalog Choice', printed)
 
-    def test_the_phone_page_is_mailed_at_most_three_times_a_day_and_a_refused_mail_leaves_no_link(self):
+    def test_the_phone_page_is_mailed_at_most_three_times_a_day(self):
         self.sign_by_link()
         for _ in range(4):
             self.sam.post(self.page + 'phone/send/')
         self.assertEqual(PhoneLink.objects.count(), 3)
+
+    def test_a_refused_phone_page_mail_keeps_no_link_and_does_not_use_up_the_day(self):
+        from unittest import mock
+        from family_site.portal.mail import MailError
+        self.sign_by_link()
+        with mock.patch('family_site.portal.views_stop.notify.phone_page', side_effect=MailError('refused')):
+            for _ in range(4):
+                self.sam.post(self.page + 'phone/send/')
+        self.assertEqual(PhoneLink.objects.count(), 0)
+        self.sam.post(self.page + 'phone/send/')
+        self.assertEqual(PhoneLink.objects.count(), 1)
 
     def test_a_phone_link_that_expired_or_was_never_sent_shows_nothing(self):
         self.sign_by_link()
