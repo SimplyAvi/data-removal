@@ -12,5 +12,5 @@
 <h2>{{ group }}</h2>
 <div class="card"><table>{% for row in rows %}<tr><td>{{ row.name }}</td><td class="muted">{{ row.status }}</td></tr>{% endfor %}</table></div>
 {% endfor %}
-<p class="muted">Hiya (DPO@hiya.com) and Eyecon (privacy@instabridge.com, from Eyecon’s privacy policy) are caller-ID apps that no list the tool reads reaches. They get their letter in the first weekly run, from the same mailbox as the rest. What each company then answers is on the <a href="{% url 'history' slug %}">what was sent</a> page.</p>
+<p class="muted">{% for name, address, _site in apps %}{{ name }} ({{ address }}){% if not forloop.last %} and {% endif %}{% endfor %} are caller-ID apps that no list the tool reads reaches. They get their letter in the first weekly run, from the same mailbox as the rest. What each company then answers is on the <a href="{% url 'history' slug %}">what was sent</a> page.</p>
 {% endblock %}

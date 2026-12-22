@@ -44,7 +44,7 @@ def first_page(request, slug):
     return render(request, 'portal/first.html', {
         'person': person, 'groups': _groups(rows), 'total': len(rows), 'on_list': sum(1 for row in rows if row['on_list']),
         'written': sum(1 for row in rows if row['written']), 'pace': pace, 'limit': priority.PACES[pace],
-        'paces': sorted(priority.PACES), 'can_set': request.user.profile.role == Profile.OPERATOR, 'slug': slug,
+        'apps': priority.CALLER_ID_APPS, 'can_set': request.user.profile.role == Profile.OPERATOR, 'slug': slug,
     })
 
 

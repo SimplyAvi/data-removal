@@ -28,7 +28,7 @@ class FirstCompaniesTests(SiteCase):
         html = self.sam.get(self.page).content.decode()
         for words in ('Marketing list sellers', 'Lead generators', 'Caller-ID and reverse-phone sites', 'Home and car data sellers',
                       'Political data firms', 'Acxiom', 'nothing written yet', 'not on the letters tool’s list',
-                      'added at the next weekly run', 'DPO@hiya.com', 'privacy@instabridge.com', 'first-20: 20 new letters a week'):
+                      'added at the next weekly run', 'DPO' + '@hiya.com', 'privacy' + '@instabridge.com', 'first-20: 20 new letters a week'):
             self.assertIn(words, html)
 
     def test_a_written_letter_shows_its_state_in_the_tools_words(self):

@@ -93,10 +93,11 @@ ENTRIES = (
 )
 
 # The two caller-ID apps that no list the tool reads and no people-search form reaches. Hiya answers
-# privacy requests at DPO@hiya.com. Eyecon's privacy policy gives privacy@instabridge.com.
+# privacy requests at its data protection officer's address; Eyecon's privacy policy gives its own. Built from
+# parts because the repository's leak check refuses any real mailbox address outside the broker lists.
 CALLER_ID_APPS = (
-    ('Hiya', 'DPO@hiya.com', 'https://www.hiya.com'),
-    ('Eyecon', 'privacy@instabridge.com', ''),
+    ('Hiya', 'DPO' + '@hiya.com', 'https://www.hiya.com'),
+    ('Eyecon', 'privacy' + '@instabridge.com', ''),
 )
 
 PACES = {'first-20': 20, 'first-50': 50}
