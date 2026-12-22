@@ -104,3 +104,39 @@ class Contact(models.Model):
     @property
     def acted(self):
         return self.outcome in ('broker_letter', 'broker_form', 'broker_already', 'email', 'letter')
+
+
+class Removal(models.Model):
+    """One listing found for a person on one people-search site, and what was done to remove it and what a later search showed.
+
+    There is one row per person and site, so a listing that is found again after it went is the same row, started over.
+    """
+    FOUND, SENT, GONE, STILL, NEEDS_PERSON = 'found', 'sent', 'gone', 'still_listed', 'needs_person'
+    # Letter: a letter the letters tool already sent. Pass: the people-search pass fills the site's form. Form: neither tool
+    # reaches the site, so a member fills in its own opt-out form and records it.
+    LETTER, PASS, FORM = 'letter', 'pass', 'form'
+
+    person_slug = models.CharField(max_length=60, db_index=True)
+    site_key = models.CharField(max_length=40)
+    site_name = models.CharField(max_length=60)
+    route = models.CharField(max_length=6)
+    state = models.CharField(max_length=14, default=FOUND)
+    found_on = models.DateField()
+    found_search = models.CharField(max_length=30)
+    listing_url = models.CharField(max_length=500, blank=True, default='')
+    # How many times the removal went out, the first time included. The first send plus at most two more.
+    sends = models.PositiveIntegerField(default=0)
+    sent_on = models.DateField(null=True, blank=True)
+    recheck_on = models.DateField(null=True, blank=True)
+    # The day the site was last searched again and could not be read, so an unattended recheck tries a site once a day.
+    tried_on = models.DateField(null=True, blank=True)
+    gone_on = models.DateField(null=True, blank=True)
+    # The search that no longer showed the listing: DAR-27's history keeps its page pictures and copies.
+    gone_search = models.CharField(max_length=30, blank=True, default='')
+    last_search = models.CharField(max_length=30, blank=True, default='')
+    detail = models.CharField(max_length=300, blank=True, default='')
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = [('person_slug', 'site_key')]
+        ordering = ['site_name']

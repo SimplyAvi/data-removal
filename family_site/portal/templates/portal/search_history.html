@@ -7,7 +7,7 @@
 {% elif may_search %}<form method="post" action="{% url 'start_search' person.slug %}">{% csrf_token %}<button>Search the brokers now</button></form>{% endif %}
 {% for item in searches %}
 <div class="card"><div class="row"><a href="{% url 'search' person.slug item.record.id %}"><strong>{{ item.record.started|when }}</strong></a>
-<span class="pill">{% if item.state == 'done' %}Finished{% elif item.state == 'running' %}Running{% else %}Stopped{% endif %}</span></div>
+<span class="pill">{% if item.record.purpose == 'recheck' %}Recheck · {% endif %}{% if item.state == 'done' %}Finished{% elif item.state == 'running' %}Running{% else %}Stopped{% endif %}</span></div>
 <p>{% if item.summary.listed %}<span class="bad">Listed on {{ item.summary.listed|join:", " }}.</span>{% elif item.state == 'done' %}Not found listed on any site searched.{% endif %}
 <span class="muted">Not listed on {{ item.summary.not_listed|length }}{% if item.summary.others %} · only others with the same name on {{ item.summary.others|length }}{% endif %} · could not tell on {{ item.summary.unclear|length }}{% if item.record.by %} · started by {{ item.record.by }}{% endif %}.</span></p>
 {% if item.state == 'stopped' %}<p class="muted">Stopped before it finished{% if item.record.why %}: {{ item.record.why }}{% else %}.{% endif %}</p>{% endif %}

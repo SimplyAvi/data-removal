@@ -5,7 +5,7 @@ from datetime import datetime
 from django import template
 from django.utils import formats, timezone
 
-from .. import brokers, searches
+from .. import brokers, removals, searches
 from ..models import Job
 
 register = template.Library()
@@ -31,4 +31,15 @@ def search_card(person, manage):
         'running': Job.objects.filter(person_slug=person['slug'], kind='broker_search', state='running').first(),
         'may_search': manage and (person.get('alone') or person.get('signed_on')),
         'past': person.get('past_addresses') or [],
+    }
+
+
+@register.inclusion_tag('portal/removals_card.html', takes_context=True)
+def removals_card(context, person, manage):
+    shown = removals.rows(person)
+    return {
+        'request': context['request'], 'csrf_token': context['csrf_token'], 'person': person, 'manage': manage, 'rows': shown,
+        'counts': removals.counts(person['slug']), 'due': [item for item in shown if item['due']],
+        'may_search': manage and (person.get('alone') or person.get('signed_on')),
+        'max_resends': removals.MAX_RESENDS, 'days': removals.RECHECK_DAYS,
     }

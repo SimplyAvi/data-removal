@@ -76,6 +76,25 @@ On a person's page, Search the brokers now looks the person up on the people-sea
 
 The search needs the site to run on this Mac with someone at it, because checks are answered in the Chrome window. Its tests point Chrome at stand-in sites on this Mac (`family_site/standins/brokers.py`) with made-up people, so nothing is looked up for real.
 
+## From found to gone
+
+Each site the broker search finds a person listed on gets a removal and a proof of how it ended. The person's page shows them under Removing the listings, with four counts: found, removal sent, gone and still listed. A site where the search could not tell, or showed only other people with the same name, is not a listing.
+
+Each listing shows its route:
+
+- **A letter already sent.** The letters tool has sent that company a letter (Whitepages answers to "Whitepages, Inc" there). That letter is the removal, and its day starts the clock. A letter that bounced or turned into a form does not count.
+- **The people-search pass's form.** The pass fills in Spokeo, Whitepages, FastPeopleSearch, TruePeopleSearch, USPhonebook and SearchPeopleFree. Until it has, the listing waits for the pass's next run, or a member can press Send it through the pass now, which runs the pass for that site. The pass's own record of a success starts the clock.
+- **A form sheet**, for a site neither tool reaches (FastBackgroundCheck and Radaris). It names the site's own opt-out link, the details to give and the listing. After filling the form in, a member presses I submitted it, as on the forms page, and the removal counts as sent that day. Radaris refuses automated reads, so its link was not opened by a program.
+
+Thirty days after a removal goes out, the site searches that site again. The served site looks once an hour and tries a site once a day, opening the same Chrome window as the broker search, so someone has to be at the Mac to answer a site's check; a member can also press Search again on the person's page. The recheck is a normal search of only the sites that are due, so its pictures and page copies sit in Every broker search, marked Recheck. Any finished search also counts as a recheck for the sites it covers once their thirty days are up.
+
+- A listing no longer shown is **gone**, with the day and a link to the search that proved it and its saved page. A site that shows only other people with the same name counts as not showing them. A site that could not be read is never marked gone and is tried again.
+- A listing still shown is **still listed**, and its removal goes out again: a letter route writes the company again, naming the first day and the listing; a pass route runs the pass for that site; a form route waits for the member to fill the form in again. That happens at most twice. The next recheck after the second resend marks it **needs a person**, and nothing more is sent.
+- A letter route with no email address for the company needs a person at once. A removal that could not go out (a wrong mailbox password, a pass that stopped) is not counted as sent, and is tried again at the next recheck.
+- A listing found again after it was gone starts over.
+
+The pass tool has no way to name one person, so a pass resend runs that site for everyone in the household's pass configuration. Set `FAMILY_RECHECK_EVERY=0` to turn the hourly look off.
+
 ## Tests
 
 ```
@@ -84,7 +103,7 @@ python3 -m unittest                                                       # the 
 ~/FamilyDataRemoval/site-venv/bin/python -m family_site.simulate --out <folder>           # made-up households, stand-in mail
 ```
 
-The simulation drives the real server over HTTP with a stand-in mail server (TLS, with the certificate checked) and a stand-in letters tool that sends nothing for the first letters. The stop-sender step also runs the real letters tool in two people's folders, and its broker letter and stop requests are mailed to the stand-in server. The broker search journey test (`family_site/tests/test_broker_search_journey.py`) starts the same simulation, then uses the site in a headless Chrome as a person would, against the stand-in people-search sites; it is skipped where Google Chrome or the site's packages are missing.
+The simulation drives the real server over HTTP with a stand-in mail server (TLS, with the certificate checked) and a stand-in letters tool that sends nothing for the first letters. The stop-sender step also runs the real letters tool in two people's folders, and its broker letter and stop requests are mailed to the stand-in server. The broker search journey test (`family_site/tests/test_broker_search_journey.py`) starts the same simulation, then uses the site in a headless Chrome as a person would, against the stand-in people-search sites; it is skipped where Google Chrome or the site's packages are missing. The removal journey (`family_site/tests/test_removal_journey.py`) walks found to gone and still listed to needs a person the same way; set `FAMILY_JOURNEY_VIDEO` to a folder to record it.
 
 ## Where to host it (prices checked December 2026)
 

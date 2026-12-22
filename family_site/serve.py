@@ -33,7 +33,9 @@ def main(argv=None):
         return 0
     from waitress import serve
     from family_site.wsgi import application
+    from family_site.portal import removals
     from django.conf import settings
+    removals.start_loop()
     serve(application, host=HOST, port=settings.PORT, threads=4, ident='family-site')
     return 0
 
