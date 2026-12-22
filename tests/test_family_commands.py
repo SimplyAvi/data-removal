@@ -12,7 +12,6 @@ import os
 import plistlib
 import stat
 import tempfile
-import textwrap
 import unittest
 from datetime import date
 from pathlib import Path
