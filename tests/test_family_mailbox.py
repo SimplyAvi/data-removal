@@ -147,6 +147,16 @@ class SharedMailboxTests(MailboxCase):
         self.assertIn('Requests are sent by Avery Example from avery.mail' + YAHOO, page)
         self.assertNotIn('Gmail', page + '\n'.join(household.status_lines(data)))
 
+    def test_a_relative_added_with_another_mailbox_still_takes_the_members(self):
+        data, _file = household.load()
+        household.add_or_edit(
+            data, name='Avery Example', emails=['avery.example@example.com'], city='Sampleville', state='California',
+            mailbox='avery.mail' + AOL, you=True, child=False, guardian='')
+        relative = household.add_or_edit(
+            data, name='Blair Example', emails=['blair.example@example.com'], city='Sampleville', state='California',
+            mailbox='blair.mail' + YAHOO, you=False, child=False, guardian='')
+        self.assertEqual(relative['mailbox'], 'avery.mail' + AOL)
+
     def test_a_relative_cannot_name_a_mailbox_of_their_own_in_the_default_mode(self):
         self.assertEqual(self.setup('--you', '--name', 'Avery Example', '--emails', 'avery.example@example.com',
                                     '--mailbox', 'avery.mail' + YAHOO), 0)
