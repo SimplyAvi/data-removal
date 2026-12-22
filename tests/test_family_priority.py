@@ -9,14 +9,13 @@ forms reach. The two addresses are the ones the request gave.
 import importlib.util
 import json
 import os
-import shlex
 import unittest
 from pathlib import Path
 
 import tests.test_family_support as support
 from family import household, priority
 from tests.test_family_first_batch import PERMISSION, REF, HouseholdJourney
-from tests.test_family_new_letters import NewLettersJourneyTests, pointed
+from tests.test_family_new_letters import NewLettersJourneyTests
 
 _spec = importlib.util.spec_from_file_location('_family_launch_under_test', support.ROOT / 'family' / 'launch.py')
 launch = importlib.util.module_from_spec(_spec)
