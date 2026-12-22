@@ -140,7 +140,7 @@ class FirstBatchJourneyTests(unittest.TestCase):
         self.assertEqual(self.sent(), own)
 
         out = self.typed('run')
-        self.assertIn('Sent the first opt-out batch for Blair Example', out)
+        self.assertIn('Ran the first opt-out batch for Blair Example', out)
         self.assertEqual(self.sent(), dict(own, **batch))
         for message in self.mail.messages:
             if REF.search(message['subject']).group(1) in batch:
@@ -148,7 +148,7 @@ class FirstBatchJourneyTests(unittest.TestCase):
                 self.assertIn(PERMISSION, ' '.join(message['body'].split()))
 
         out = self.typed('run')
-        self.assertNotIn('Sent the first opt-out batch', out, 'every run would batch newly listed companies for Blair')
+        self.assertNotIn('Ran the first opt-out batch', out, 'run kept the batch held after sending it')
 
 
 class HeldAnswerTests(unittest.TestCase):

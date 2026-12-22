@@ -260,7 +260,7 @@ def cmd_run(args):
                 print(problem, file=sys.stderr)
             else:
                 _hold_first_batch(person['slug'], False)
-                print('Sent the first opt-out batch for ' + person['name'] + ', held until their signed form was recorded.')
+                print('Ran the first opt-out batch for ' + person['name'] + ', held until their signed form was recorded.')
         try:
             upstream.auto(person)
             _forms_pointer(person, upstream.waiting(person)['forms'])
