@@ -27,7 +27,7 @@ from family import form, household, upstream
 from family_site.portal.models import Contact
 from family_site.standins.smtp import StandInMail
 
-from .support import SiteCase
+from .support import SiteCase, SiteThreadedCase
 
 ROOT = Path(__file__).resolve().parents[2]
 PASSWORD = '-'.join(['made', 'up', 'test', 'pass'])  # built from parts so the repository leak check sees no saved password
@@ -44,8 +44,7 @@ def days_ago(count):
     return (date.fromisoformat(household.today()) - timedelta(days=count)).isoformat()
 
 
-@unittest.skipUnless(shutil.which('openssl'), 'openssl is needed to make the stand-in certificate')
-class ContactCase(SiteCase):
+class ContactMixin:
     def setUp(self):
         super().setUp()
         folder = tempfile.TemporaryDirectory()
@@ -103,6 +102,16 @@ class ContactCase(SiteCase):
         return Contact.objects.order_by('-id').first()
 
 
+@unittest.skipUnless(shutil.which('openssl'), 'openssl is needed to make the stand-in certificate')
+class ContactCase(ContactMixin, SiteCase):
+    pass
+
+
+@unittest.skipUnless(shutil.which('openssl'), 'openssl is needed to make the stand-in certificate')
+class ContactThreadedCase(ContactMixin, SiteThreadedCase):
+    pass
+
+
 class LogAndCountTests(ContactCase):
     def test_the_page_counts_contacts_per_month_by_kind_and_shows_the_change(self):
         with mock.patch('family.household.today', return_value='2026-12-22'):
@@ -136,6 +145,31 @@ class LogAndCountTests(ContactCase):
         self.assertEqual(self.log(client=dana).status_code, 404)
         self.assertEqual(Client().post(self.page + 'contact/', {}).status_code, 302)
         self.assertEqual(Contact.objects.count(), 0)
+
+
+class RaceTests(ContactThreadedCase):
+    def test_two_logs_at_the_same_moment_send_one_stop_request(self):
+        import threading
+        from family_site.portal import mail as site_mail, stopsend
+        person = dict(self.person('Sam Rivera'), alone=True)
+        real, gate = site_mail.send_as, threading.Barrier(2, timeout=5)
+        fields = {'kind': 'call', 'happened_on': date.fromisoformat(household.today()), 'company': 'Brightline Home Services', 'number': '',
+                  'email': 'optout@brightline.example', 'postal': '', 'note': '', 'scam': []}
+
+        def slow_send(*args):
+            try:
+                gate.wait(timeout=0.5)  # a second thread that got past the 30-day check would arrive here too
+            except threading.BrokenBarrierError:
+                pass
+            return real(*args)
+        with mock.patch.object(site_mail, 'send_as', slow_send):
+            threads = [threading.Thread(target=stopsend.handle, args=(None, person, dict(fields))) for _ in range(2)]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join(20)
+        self.assertEqual(len(self.server.mail_to('optout@brightline.example')), 1)
+        self.assertEqual(sorted(Contact.objects.values_list('outcome', flat=True)), ['email', 'repeat'])
 
 
 class ScamTests(ContactCase):
@@ -192,12 +226,41 @@ class BrokerLetterTests(ContactCase):
         self.assertEqual(self.last().outcome, 'broker_already')
         self.assertEqual(len(self.server.messages), before)
 
+    def draft(self, name, key):
+        """A first letter the letters tool wrote and has not sent, as a held first batch or a failed send leaves it."""
+        home = Path(self.person(name)['home'])
+        code = ('from fuck_data_brokers import storage, tracker\nstate = storage.load()\n'
+                'tracker.prepare(state, 1, match=state["brokers"][%r]["name"].lower(), keys={%r})\nstorage.save(state)\n' % (key, key))
+        done = subprocess.run([sys.executable, '-c', code], env=dict(os.environ, FDB_HOME=str(home), PYTHONPATH=str(ROOT / 'src')), cwd=str(ROOT),
+                              capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return json.loads((home / 'state.json').read_text())
+
     def test_only_that_brokers_letter_goes_and_other_drafts_stay_unsent(self):
         self.tool('Sam Rivera')
-        home = Path(self.person('Sam Rivera')['home'])
+        self.draft('Sam Rivera', ACXIOM)
         self.log(page=self.own_page, company='Wiland, Inc.')
-        state = json.loads((home / 'state.json').read_text())
-        self.assertEqual({r['broker'] for r in state['requests'].values()}, {WILAND})
+        self.assertEqual([m['to'] for m in self.server.messages], [[shipped_brokers()[WILAND]['email']]])
+        state = json.loads((Path(self.person('Sam Rivera')['home']) / 'state.json').read_text())
+        self.assertEqual({r['broker']: r['state'] for r in state['requests'].values()}, {WILAND: 'sent', ACXIOM: 'draft'})
+
+    def test_a_broker_whose_letter_is_written_but_unsent_gets_it_now(self):
+        self.tool('Sam Rivera')
+        self.draft('Sam Rivera', WILAND)
+        self.log(page=self.own_page, company='Wiland, Inc.')
+        self.assertEqual(self.last().outcome, 'broker_letter')
+        self.assertEqual(len(self.server.mail_to(shipped_brokers()[WILAND]['email'])), 1)
+        state = json.loads((Path(self.person('Sam Rivera')['home']) / 'state.json').read_text())
+        self.assertEqual([(r['state'], bool(r['sent_at'])) for r in state['requests'].values()], [('sent', True)])
+
+    def test_a_broker_address_the_server_refuses_is_not_recorded_as_sent(self):
+        self.tool('Sam Rivera')
+        self.server.refused_recipients.add(shipped_brokers()[WILAND]['email'])
+        self.log(page=self.own_page, company='Wiland, Inc.')
+        record = self.last()
+        self.assertEqual((record.outcome, record.sent_on, record.follow_up_on), ('nothing', None, None))
+        self.assertEqual(record.detail, "Nothing went out: Wiland, Inc.'s address did not take the letter; its form sheet is on the person's forms page.")
+        self.assertEqual(self.server.messages, [])
 
     def test_a_refused_mail_server_records_nothing_as_sent(self):
         self.tool('Sam Rivera')

@@ -6,6 +6,7 @@ happens, the contact itself is kept, so the monthly counts include it.
 """
 
 import re
+import threading
 from datetime import date, timedelta
 
 from family import contacts, report, sender, stop
@@ -18,6 +19,8 @@ EMAIL = re.compile(r'^[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+$')
 # A form that mails any address is a way to send mail to strangers, so each person's mailbox is held to a few a day.
 REQUESTS_PER_DAY = 5
 TAKEN = {'broker_letter', 'email', 'letter', 'broker_form'}
+# The 30-day repeat and the daily cap read rows that another post may be writing; one at a time keeps two posts from both passing them.
+_ONE_AT_A_TIME = threading.Lock()
 
 
 def _today():
@@ -42,6 +45,11 @@ def _permission_sentence(person):
 
 def handle(user, person, fields):
     """Keep the contact and do what it calls for. `fields` are the cleaned form values. Returns the saved Contact."""
+    with _ONE_AT_A_TIME:
+        return _handle(user, person, fields)
+
+
+def _handle(user, person, fields):
     today = _today()
     contact = Contact(person_slug=person['slug'], kind=fields['kind'], happened_on=fields['happened_on'], company=contacts.clean_line(fields['company']),
                       number=fields['number'], email=fields['email'], postal=fields['postal'], note=fields['note'], created_by=user)
@@ -92,8 +100,15 @@ def _broker_route(contact, person, key, today):
     result = seen.get('result')
     if result == 'already':
         when = date.fromtimestamp(seen['sent_at']).isoformat() if seen.get('sent_at') else 'earlier'
-        contact.outcome, contact.ref = 'broker_already', seen.get('ref', '')
-        contact.detail = seen['broker'] + ' already has this person\'s letter, from ' + when + '. Its answer is on the history page.'
+        if seen.get('form'):
+            contact.outcome, contact.ref = 'broker_form', seen.get('ref', '')
+            contact.detail = seen['broker'] + ' takes requests only on its own web form, and the sheet was made on ' + when + '. It is on the person\'s forms page.'
+        elif seen.get('state') == 'bounced':
+            contact.outcome, contact.ref = 'broker_already', seen.get('ref', '')
+            contact.detail = seen['broker'] + '\'s address refused the earlier letter, so it has not been delivered. See the history page.'
+        else:
+            contact.outcome, contact.ref = 'broker_already', seen.get('ref', '')
+            contact.detail = seen['broker'] + ' already has this person\'s letter, from ' + when + '. Its answer is on the history page.'
         return True
     if result == 'not_started':
         raise HouseholdError('The first letters have not started for ' + person['name'] + ', so ' + seen['broker'] + ' is not written to yet.')
@@ -106,7 +121,7 @@ def _broker_route(contact, person, key, today):
         contact.outcome, contact.ref = 'broker_form', form['ref']
         contact.detail = seen['broker'] + ' takes requests only on its own web form. The sheet is on the person\'s forms page.'
         return True
-    if result != 'ready':
+    if result not in ('ready', 'draft'):
         return False
     password = mail.connection_for(sender_slug)[2]
     done = hh_run(person, 'send', key, password)
@@ -115,6 +130,12 @@ def _broker_route(contact, person, key, today):
         contact.sent_on, contact.follow_up_on = today, contacts.follow_up_on(today)
         contact.detail = 'Sent ' + seen['broker'] + '\'s letter to ' + seen['email'] + '.'
         return True
+    if done.get('result') == 'bounced':
+        raise HouseholdError(seen['broker'] + '\'s address does not exist, so the letter did not go.')
+    if done.get('result') == 'form':
+        raise HouseholdError(seen['broker'] + '\'s address did not take the letter; its form sheet is on the person\'s forms page.')
+    if done.get('result') == 'not_eligible':
+        return False
     raise HouseholdError(done.get('why') or 'The letter was written but not sent. Run the weekly send, or try again.')
 
 

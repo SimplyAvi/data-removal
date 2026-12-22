@@ -10,7 +10,7 @@ from unittest import mock
 
 from django.core import mail
 from django.core.cache import cache
-from django.test import Client, TestCase, override_settings
+from django.test import Client, TestCase, TransactionTestCase, override_settings
 
 from django.core.mail.backends.base import BaseEmailBackend
 
@@ -34,8 +34,7 @@ def code_in(message):
     return re.search(r'\b(\d{6})\b', message.body).group(1)
 
 
-@override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend', JOBS_INLINE=True)
-class SiteCase(TestCase):
+class SiteMixin:
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
@@ -103,3 +102,17 @@ class SiteCase(TestCase):
                   'approval_email': approval_email}
         fields.update(extra)
         return client.post('/relatives/add/', fields)
+
+
+_SETTINGS = dict(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend', JOBS_INLINE=True)
+
+
+@override_settings(**_SETTINGS)
+class SiteCase(SiteMixin, TestCase):
+    pass
+
+
+# Threads write through their own connections, which a TestCase's open transaction would lock out.
+@override_settings(**_SETTINGS)
+class SiteThreadedCase(SiteMixin, TransactionTestCase):
+    pass

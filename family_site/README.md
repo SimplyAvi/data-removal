@@ -15,8 +15,8 @@ After `site install` and `site start`, nothing else needs Terminal: open the set
 
 | Person | Sees | Can |
 | --- | --- | --- |
-| Operator (the one who ran setup) | everyone | invite members, add relatives, send letters, record or mark forms, answer the new letters warning |
-| Member (invited by the operator) | their household | add relatives, mail approval links, upload scans, fix details, invite a relative to view, send first letters, record or mark forms, answer the new letters warning |
+| Operator (the one who ran setup) | everyone | invite members, add relatives, send letters, record or mark forms, answer the new letters warning, log unwanted contacts and send stop requests |
+| Member (invited by the operator) | their household | add relatives, mail approval links, upload scans, fix details, invite a relative to view, send first letters, record or mark forms, answer the new letters warning, log unwanted contacts and send stop requests |
 | Viewer (invited by a member, optional) | only their own results | read |
 
 There is no sign-up page. An account exists only because someone invited that address. Sign-in codes last 10 minutes, allow 3 tries, and are rate-limited. The site's own mail goes from the operator's mailbox using the letters tool's saved settings (the Keychain entry beside them) and names first names only.
@@ -45,7 +45,7 @@ The permission in `family/form.py` now also covers asking companies to stop mark
 
 ## Unwanted calls, texts and letters
 
-Each person's Stop page opens with Got an unwanted call, text or letter? The member who manages the person picks what came (call, text or letter), the date, the company's name, and optionally the company's number, email or postal address from the call, text or envelope. The site keeps each one and shows counts per month by kind, with the change from the month before, so the household sees whether calls and mail drop. What happens next depends on the contact, in this order:
+Each person's Stop page ends, after its steps, with Got an unwanted call, text or letter? The member who manages the person picks what came (call, text or letter), the date, the company's name, and optionally the company's number, email or postal address from the call, text or envelope. The site keeps each one and shows counts per month by kind, with the change from the month before, so the household sees whether calls and mail drop. What happens next depends on the contact, in this order:
 
 1. **It looks like a scam** (a ticked box, or words in the name or note, for money, gift cards or crypto; a code, password or PIN; a threat; or a claimed government agency). Nothing is written. The page shows how to report it at ReportFraud.ftc.gov and donotcall.gov, and how to block the number.
 2. **The company is on the letters tool's broker list for that person** (same name, ignoring Inc., LLC and punctuation; platforms such as retailers' apps are left out). That broker's first letter is written and sent now, through the letters tool in that person's folder, so the usual letter hook adds the relative's permission sentence. A broker already written to is not written to twice. A broker with only a web form gets its form sheet on the person's forms page. Nothing goes before the person's first letters have started.
@@ -63,7 +63,7 @@ python3 -m unittest                                                       # the 
 ~/FamilyDataRemoval/site-venv/bin/python -m family_site.simulate --out <folder>           # made-up households, stand-in mail
 ```
 
-The simulation drives the real server over HTTP with a stand-in mail server (TLS, with the certificate checked) and a stand-in letters tool that sends nothing.
+The simulation drives the real server over HTTP with a stand-in mail server (TLS, with the certificate checked) and a stand-in letters tool that sends nothing for the first letters. The stop-sender step also runs the real letters tool in two people's folders, and its broker letter and stop requests are mailed to the stand-in server.
 
 ## Where to host it (prices checked December 2026)
 

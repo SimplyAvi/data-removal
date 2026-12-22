@@ -4,6 +4,7 @@ The letters tool has no command for one named broker, so this runs its functions
 person's folder (FDB_HOME), after the same letter hook launch.py adds. It never edits the tool.
 
     python3 family/stop_letter.py look KEY      prints what the tool would do for that broker: JSON, nothing changed
+    python3 family/stop_letter.py form KEY      writes the form sheet for a broker that takes no email
     python3 family/stop_letter.py send KEY      the mailbox password comes on standard input; prints JSON
 
 Only the one first letter is sent. Follow-ups already waiting in the folder are left for the weekly run.
@@ -14,7 +15,7 @@ import sys
 
 from launch import sender  # also puts the tool's source on the path
 
-from fuck_data_brokers import clock, errors, regions, roster, storage, tracker
+from fuck_data_brokers import errors, regions, roster, storage, tracker
 
 
 def _asked(state, key):
@@ -29,11 +30,15 @@ def look(state, key):
     if not broker:
         return {'result': 'unknown'}
     base = {'broker': broker['name'], 'email': broker.get('email', '')}
-    earlier = _asked(state, key)
-    if earlier:
-        return dict(base, result='already', ref=earlier['ref'], sent_at=earlier.get('sent_at') or 0, state=earlier.get('state', ''))
     if not state.get('profile'):
         return dict(base, result='no_profile')
+    earlier = _asked(state, key)
+    if earlier and earlier.get('state') == 'draft' and earlier.get('via') != 'form' and not earlier.get('sent_at'):
+        # Written but never sent (a held first batch, or a send that failed): it goes now, so it is not "already sent".
+        return dict(base, result='not_started' if tracker.needs_letters_warning(state) else 'draft', ref=earlier['ref'])
+    if earlier:
+        return dict(base, result='already', ref=earlier['ref'], sent_at=earlier.get('sent_at') or 0, state=earlier.get('state', ''),
+                    form=bool(earlier.get('via') == 'form' or earlier.get('state') in ('form', 'form_blocked', 'form_followup')))
     if tracker.needs_letters_warning(state):
         return dict(base, result='not_started')
     if key in state.get('skip', []):
@@ -50,13 +55,16 @@ def look(state, key):
 
 def send(state, key, password):
     seen = look(state, key)
-    if seen['result'] != 'ready':
+    if seen['result'] not in ('ready', 'draft'):
         return seen
-    made = tracker.prepare(state, 1, match=state['brokers'][key]['name'].lower(), keys={key})
-    if not made:
-        return dict(seen, result='not_eligible')
-    ref = made[0]['ref']
-    storage.save(state)  # the draft is kept even if the mail server then refuses it
+    if seen['result'] == 'draft':
+        ref = seen['ref']
+    else:
+        made = tracker.prepare(state, 1, match=state['brokers'][key]['name'].lower(), keys={key})
+        if not made:
+            return dict(seen, result='not_eligible')
+        ref = made[0]['ref']
+        storage.save(state)  # the draft is kept even if the mail server then refuses it
     try:
         tracker.send_all(state, 1, password, first_letters=True, first_refs={ref})
     except errors.Oops as problem:
@@ -64,9 +72,11 @@ def send(state, key, password):
     except OSError as problem:
         return dict(seen, result='not_sent', ref=ref, why=str(problem)[:300])
     request = state['requests'][ref]
-    if request.get('state') == 'draft':
+    if request.get('state') in ('bounced', 'form'):  # the server refused the broker's address, so nothing reached them
+        return dict(seen, result=request['state'], ref=ref)
+    if request.get('state') == 'draft' or not request.get('sent_at'):
         return dict(seen, result='not_sent', ref=ref, why='The mail server did not take it.')
-    return dict(seen, result='sent', ref=ref, sent_at=request.get('sent_at') or clock.now(), state=request.get('state', ''))
+    return dict(seen, result='sent', ref=ref, sent_at=request['sent_at'], state=request.get('state', ''))
 
 
 def form_sheet(state, key):

@@ -86,7 +86,8 @@ class BrokerMatchTests(unittest.TestCase):
     def setUpClass(cls):
         shipped = support.ROOT / 'src' / 'fuck_data_brokers' / 'data' / 'brokers.json'
         listed = json.loads(shipped.read_text(encoding='utf-8'))['brokers']
-        cls.brokers = {key: listed[key] for key in ('ca-1222', 'ca-1175', 'tx-20240127')}
+        # The second Wiland listing comes first, so only the same_as skip keeps the match on the first one.
+        cls.brokers = {key: listed[key] for key in ('tx-20240127', 'ca-1222', 'ca-1175')}
 
     def test_the_same_name_without_its_legal_ending_or_punctuation_matches_the_listing(self):
         for name in ('Wiland, Inc.', 'wiland inc', 'WILAND', 'The Wiland Company'):
@@ -97,4 +98,5 @@ class BrokerMatchTests(unittest.TestCase):
         self.assertIsNone(contacts.broker_key('Wiland Windows', self.brokers))
 
     def test_a_second_listing_of_the_same_company_points_at_the_first(self):
-        self.assertEqual(contacts.broker_key('Acxiom LLC', self.brokers), 'ca-1175')
+        self.assertEqual(self.brokers['tx-20240127']['same_as'], 'ca-1222')
+        self.assertEqual(contacts.broker_key('Wiland, Inc.', self.brokers), 'ca-1222')

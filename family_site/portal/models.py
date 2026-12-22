@@ -75,7 +75,6 @@ class Contact(models.Model):
     note = models.CharField(max_length=300, blank=True, default='')
     # Comma-separated reasons it looked like a scam (family.contacts.SCAM_FLAGS); empty when it did not.
     scam_reasons = models.CharField(max_length=60, blank=True, default='')
-    # What the site did: scam, broker_letter, broker_form, broker_already, email, letter, waiting or nothing.
     outcome = models.CharField(max_length=20, default='nothing')
     detail = models.CharField(max_length=300, blank=True, default='')
     ref = models.CharField(max_length=40, blank=True, default='')

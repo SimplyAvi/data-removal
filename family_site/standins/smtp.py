@@ -29,6 +29,7 @@ class StandInMail:
         self.users, self.password = {user, *more_users}, password
         self.messages = []
         self.refused_logins = 0
+        self.refused_recipients = set()  # addresses the server answers with 550, as a real one does for a dead mailbox
         self.lock = threading.Lock()
         outer = self
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -103,7 +104,7 @@ class StandInMail:
                 say('250 ok' if signed_in else '530 log in first')
             elif verb == 'RCPT':
                 recipients.append(text.split(':', 1)[1].strip().strip('<>'))
-                say('250 ok')
+                say('550 5.1.1 no such mailbox' if recipients[-1] in self.refused_recipients else '250 ok')
             elif verb == 'DATA':
                 say('354 go ahead')
                 chunks = []
