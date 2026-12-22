@@ -157,7 +157,7 @@ class SharedMailboxTests(MailboxCase):
             mailbox='blair.mail' + YAHOO, you=False, child=False, guardian='')
         self.assertEqual(relative['mailbox'], 'avery.mail' + AOL)
 
-    def test_a_relative_cannot_name_a_mailbox_of_their_own_in_the_default_mode(self):
+    def test_a_relative_cannot_name_a_mailbox_of_their_own(self):
         self.assertEqual(self.setup('--you', '--name', 'Avery Example', '--emails', 'avery.example@example.com',
                                     '--mailbox', 'avery.mail' + YAHOO), 0)
         with mock.patch('sys.stderr'):
@@ -229,6 +229,13 @@ class LetterTests(unittest.TestCase):
             sender.install(sender.sentence('Avery Example', 'avery.mail' + YAHOO))
             text = templates.search_again_letter(profile, broker, request, ['blair.example@example.com'])[1]
         self.assertNotIn('only for privacy requests', text)
+
+    def test_a_child_is_sent_for_with_the_guardians_permission_wording(self):
+        child = {'name': 'Casey Example', 'mailbox': 'avery.mail' + YAHOO, 'mailbox_owner': 'Avery Example', 'child': True}
+        env = upstream.sender_env(child)
+        self.assertEqual(env['FAMILY_SENDER_FOR'], 'guardian')
+        self.assertIn('parent or guardian', sender.from_env(env))
+        self.assertEqual(upstream.sender_env(dict(child, child=False))['FAMILY_SENDER_FOR'], 'person')
 
     def test_a_childs_letter_names_the_parents_signed_permission(self):
         self.assertIn('the signed permission of my parent or guardian', sender.sentence('Avery Example', 'a@example.com', guardian=True))
