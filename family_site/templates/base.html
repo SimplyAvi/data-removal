@@ -21,6 +21,8 @@
   .row { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; flex-wrap: wrap; }
   .muted { color: var(--muted); } .ok { color: var(--ok); } .bad { color: var(--bad); }
   .pill { display: inline-block; border: 1px solid var(--line); border-radius: 999px; padding: 0 0.6rem; font-size: 0.85rem; }
+  /* When a long row wraps, its badge starts the new line; this keeps it on the right, where the rows that fit show it. */
+  .row > .pill { margin-left: auto; }
   label { display: block; font-weight: 600; margin-top: 0.8rem; }
   input[type=text], input[type=email], input[type=password], input[type=file], input:not([type]), select { width: 100%; padding: 0.5rem 0.6rem; font: inherit; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); }
   input[type=checkbox] { margin-right: 0.4rem; }
