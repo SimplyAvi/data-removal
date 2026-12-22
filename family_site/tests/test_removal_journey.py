@@ -10,10 +10,12 @@ the searches the way real ones do: FastBackgroundCheck lists her at first and st
 
 import contextlib
 import json
+import os
 import sqlite3
 import urllib.parse
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
+from unittest import mock
 
 from .journey import Journey
 
@@ -118,3 +120,37 @@ class RemovalJourney(Journey):
         self.assertEqual(viewer.post('/people/maria-rivera/removals/recheck/').status, 404)
         dana = self.sim.sign_in('dana.cole@aol.example')
         self.assertEqual(dana.post('/people/maria-rivera/removals/submitted/', {'removal': '1'}).status, 404)
+
+
+class UnattendedRecheckJourney(RemovalJourney):
+    """The site's own clock, left on and looking every two seconds: nobody presses Search again."""
+
+    def setUp(self):
+        clock = mock.patch.dict(os.environ, {'SIM_RECHECK_EVERY': '2'})
+        clock.start()
+        self.addCleanup(clock.stop)
+        super().setUp()
+
+    test_found_to_gone_and_still_listed_to_needs_a_person = None
+
+    def test_a_due_listing_is_searched_again_and_marked_gone_with_nobody_pressing_a_button(self):
+        self.brokers.list_fastbackgroundcheck()
+        sam = self.sign_in('sam.rivera@example.com')
+        self.search(sam)
+        self.wait_for(sam, 'TruePeopleSearch asks you to confirm you are a person.')
+        self.brokers.answer_check()
+        self.wait_for(sam, 'Finished.')
+        sam.goto(self.sim.base + '/people/maria-rivera/')
+        sam.click(FBC + ' summary')
+        sam.click(FBC + ' button:has-text("I submitted it")')
+        self.assertNotIn('Gone on', sam.locator(FBC).inner_text())
+        self.brokers.hide('www.fastbackgroundcheck.com')
+        self.thirty_days_pass('fastbackgroundcheck')
+        for _ in range(60):
+            sam.wait_for_timeout(2000)
+            sam.goto(self.sim.base + '/people/maria-rivera/')
+            if 'Gone on' in sam.locator(FBC).inner_text():
+                break
+        self.assertIn('Gone on ' + date.today().isoformat() + '.', sam.locator(FBC).inner_text())
+        sam.goto(self.sim.base + '/people/maria-rivera/listings/')
+        self.assertIn('Recheck · Finished', sam.inner_text('body'))

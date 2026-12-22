@@ -120,7 +120,7 @@ class Simulation:
             probe.bind(('127.0.0.1', 0))
             port = probe.getsockname()[1]
         env = dict(os.environ, FAMILY_DATA_HOME=str(home), FAMILY_SITE_PORT=str(port), FAMILY_UPSTREAM_SCRIPT=str(ROOT / 'family_site' / 'standins' / 'letters.py'),
-                   SIM_SMTP_HOSTPORT=self.mail.hostport, FAMILY_RECHECK_EVERY='0', FDB_SMTP_PASS=PASSWORD, FDB_MAIL_CA_FILE=str(self.mail.cert), PYTHONPATH=str(ROOT))
+                   SIM_SMTP_HOSTPORT=self.mail.hostport, FAMILY_RECHECK_EVERY=os.environ.get('SIM_RECHECK_EVERY', '0'), FDB_SMTP_PASS=PASSWORD, FDB_MAIL_CA_FILE=str(self.mail.cert), PYTHONPATH=str(ROOT))
         for name in ('FAMILY_SITE_URL', 'FAMILY_SITE_HOST'):
             env.pop(name, None)
         self.log = open(str(self.out / 'site.log'), 'w')
