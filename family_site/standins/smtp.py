@@ -5,6 +5,7 @@ import base64
 import email
 import email.policy
 import os
+import secrets
 import socket
 import socketserver
 import ssl
@@ -17,7 +18,10 @@ from pathlib import Path
 def make_certificate(folder):
     """A self-signed certificate for localhost, so the letters tool's real certificate check runs."""
     cert, key = Path(folder) / 'cert.pem', Path(folder) / 'key.pem'
-    subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-subj', '/CN=localhost',
+    # Each certificate gets its own subject: OpenSSL 3.5 trusts only one of two self-signed certificates that share a
+    # subject in one trust file, and a test may trust two stand-in servers from one file.
+    subject = '/O=Stand-in ' + secrets.token_hex(8) + '/CN=localhost'
+    subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-subj', subject,
                     '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1', '-keyout', str(key), '-out', str(cert)],
                    check=True, capture_output=True)
     return cert, key
