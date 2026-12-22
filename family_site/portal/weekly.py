@@ -1,7 +1,8 @@
-"""The Monday family.py run, as the operator sees it and turns it on from the household list.
+"""The Monday family.py run, as the operator sees it and turns it on or off from the household list.
 
-Turning it on writes and loads the same launchd job as `family.py schedule install`. Nothing installs it by
-itself: the run mails for everyone in the household each week, so the operator chooses it once.
+Turning it on writes and loads the same launchd job as `family.py schedule install`, and turning it off removes it
+as `family.py schedule uninstall` does. Nothing installs it by itself: the run mails for everyone in the household
+each week, so the operator chooses it once.
 """
 
 import datetime

@@ -395,24 +395,35 @@ def cmd_send(args):
 
 
 def _answer_pointer(person, waiting):
-    """The tool's output says to run its own send once and answer its warning. That send would use the default folder."""
+    """The tool's output says to run its own send once and answer its warning. That send would use the default folder.
+    Where the family site is installed, the person's page there asks the same question, so no terminal is needed."""
     if not waiting['held_new']:
         return
-    print('\nFor ' + person['name'] + ', new letters wait until the letters tool’s warning about companies that may not hold them '
-          'yet is answered once. Answer it with this, not the letters tool’s own send. At a terminal in the project folder, '
+    lead = ('\nFor ' + person['name'] + ', new letters wait until the letters tool’s warning about companies that may not hold them '
+            'yet is answered once. ')
+    if site.installed():
+        print(lead + 'Answer it on the family site, not with the letters tool’s own send: open '
+              + site.person_page(person['slug'], '#new-letters') + ' and press Write to them anyway.')
+        return
+    print(lead + 'Answer it with this, not the letters tool’s own send. At a terminal in the project folder, '
           'run: python3 family.py send ' + person['slug'])
 
 
 def _forms_pointer(person, refs):
-    """The tool's output and its forms page say to run its own sent, which would look in the default folder."""
+    """The tool's output and its forms page say to run its own sent, which would look in the default folder.
+    Where the family site is installed, the person's forms page there records it, so no terminal is needed."""
     if not refs:
         return
-    if len(refs) == 1:
-        what, command = 'once that form is submitted', refs[0]
-    else:
-        what, command = 'once a form is submitted', 'REF, with the reference beside it on the forms page'
-    print('\nFor ' + person['name'] + ', ' + what + ', record it with this, not the letters tool’s own sent. '
-          'In the project folder, run: python3 family.py sent ' + person['slug'] + ' ' + command)
+    what = 'once that form is submitted' if len(refs) == 1 else 'once a form is submitted'
+    lead = '\nFor ' + person['name'] + ', ' + what + ', record it '
+    if site.installed():
+        card = 'the card with reference ' + refs[0] if len(refs) == 1 else 'its card'
+        print(lead + 'on the family site, not with the letters tool’s own sent: open ' + site.person_page(person['slug'], 'forms/')
+              + ' and press I submitted it on ' + card + '.')
+        return
+    command = refs[0] if len(refs) == 1 else 'REF, with the reference beside it on the forms page'
+    print(lead + 'with this, not the letters tool’s own sent. In the project folder, run: python3 family.py sent '
+          + person['slug'] + ' ' + command)
 
 
 def _more_lines(person):

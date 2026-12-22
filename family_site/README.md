@@ -15,7 +15,7 @@ After `site install` and `site start`, nothing else needs Terminal: open the set
 
 | Person | Sees | Can |
 | --- | --- | --- |
-| Operator (the one who ran setup) | everyone | invite members, add relatives, send letters, record or mark forms, answer the new letters warning, log unwanted contacts and send stop requests, turn on the Monday run, search the brokers and keep what was found |
+| Operator (the one who ran setup) | everyone | invite members, add relatives, send letters, record or mark forms, answer the new letters warning, log unwanted contacts and send stop requests, turn the Monday run on or off, search the brokers and keep what was found |
 | Member (invited by the operator) | their household | add relatives, mail approval links, upload scans, fix details, invite a relative to view, send first letters, record or mark forms, answer the new letters warning, log unwanted contacts and send stop requests, search the brokers and keep what was found |
 | Viewer (invited by a member, optional) | only their own results | read, including every broker search and its saved pages |
 
@@ -33,7 +33,7 @@ Some companies take requests only through their own form, and some answer a lett
 
 ## The Monday run
 
-`python3 family.py run` writes new letters and reminders for the operator, each member and each signed relative, sends them, and reads replies. Each Monday at 9:00 AM it starts by itself, but only once its launchd job is on. The operator's household list shows whether it is on, the next Monday it runs, when it last ran and the end of what it printed. Turn on the Monday run writes and loads the same job as `python3 family.py schedule install`, for the household folder the site uses. Nothing turns it on by itself, because it mails for everyone in the household each week. If the Mac is asleep at 9:00 AM, it runs when it wakes. Members and viewers do not see it. Turning it off still takes Terminal: `python3 family.py schedule uninstall`.
+`python3 family.py run` writes new letters and reminders for the operator, each member and each signed relative, sends them, and reads replies. Each Monday at 9:00 AM it starts by itself, but only once its launchd job is on. The operator's household list shows whether it is on, the next Monday it runs, when it last ran and the end of what it printed. Turn on the Monday run writes and loads the same job as `python3 family.py schedule install`, for the household folder the site uses. Nothing turns it on by itself, because it mails for everyone in the household each week. If the Mac is asleep at 9:00 AM, it runs when it wakes. Turn off the Monday run unloads and removes the job, as `python3 family.py schedule uninstall` does; it shows whenever a job is saved, because launchd loads a saved job again at the next login. Members and viewers do not see either button. Where what it printed says new letters wait for an answer or forms wait to be recorded, it names the person's page or forms page on this site and the button to press, at the address the site is served on, not a Terminal command.
 
 ## New letters each week
 

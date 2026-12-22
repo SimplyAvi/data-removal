@@ -35,6 +35,11 @@ def url():
     return 'http://' + HOST + ':' + str(port()) + '/'
 
 
+def person_page(slug, rest=''):
+    """A person's page on the site, or a page under it, at the path family_site/portal/urls.py serves."""
+    return url() + 'people/' + slug + '/' + rest
+
+
 def venv_dir():
     return paths.data_root() / 'site-venv'
 

@@ -15,9 +15,10 @@
 <div class="card">
 {% if weekly.state == 'on' %}<p style="margin-top:0">Every {{ weekly.next|date:'l' }} at {{ weekly.next|date:'g:i A' }} this Mac writes new letters and reminders, sends them and reads replies, for you, each member and each signed relative. Next: {{ weekly.next|date:'l j F' }}.</p>
 <p style="margin-bottom:0">{% if weekly.last %}It last ran {{ weekly.last|date:'l j F' }} at {{ weekly.last|date:'g:i A' }}.{% else %}It has not run yet.{% endif %} If the Mac is asleep at that time, it runs when it wakes.</p>
+<form method="post" action="{% url 'weekly_off' %}">{% csrf_token %}<button class="plain">Turn off the Monday run</button></form>
 {% else %}<p style="margin-top:0">{% if weekly.state == 'saved' %}The Monday run is saved but not loaded, so it does not start.{% else %}The Monday run is off.{% endif %} No new letters or reminders are written or sent each week, and no replies are read.</p>
 <p class="muted">Once on, this Mac runs it every {{ weekly.next|date:'l' }} at {{ weekly.next|date:'g:i A' }}, for you, each member and each signed relative. If the Mac is asleep then, it runs when it wakes.</p>
-<form method="post" action="{% url 'weekly_on' %}">{% csrf_token %}<button>Turn on the Monday run</button></form>{% endif %}
+<form method="post" action="{% url 'weekly_on' %}">{% csrf_token %}<button>Turn on the Monday run</button>{% if weekly.state == 'saved' %} <button class="plain" formaction="{% url 'weekly_off' %}">Turn off the Monday run</button>{% endif %}</form>{% endif %}
 {% if weekly.printed or weekly.problems %}<details style="margin-top:0.6rem"><summary>What it printed</summary>{% if weekly.printed %}<pre class="log">{{ weekly.printed }}</pre>{% endif %}{% if weekly.problems %}<p class="bad">Problems it reported:</p><pre class="log">{{ weekly.problems }}</pre>{% endif %}</details>{% endif %}
 </div>
 {% endif %}

@@ -11,6 +11,10 @@ Intent: a form a person submits for a household member is recorded as sent in th
 member's own folder, so its clock starts. The letters tool's telecom output for a
 form-only carrier, its first batch and its forms page say to run its own sent, which
 looks in the default folder; family.py names a sent of its own that runs in theirs.
+
+Intent, a follow-up: where the family site is installed, what family.py prints names the
+person's forms page on the site and its I submitted it button instead of that command,
+so no terminal is needed. The Monday run's output is read on the site's household list.
 """
 
 import contextlib
@@ -28,7 +32,7 @@ from pathlib import Path
 from unittest import mock
 
 import tests.test_family_support as support
-from family import household, upstream
+from family import household, paths, upstream
 from family.cli import main
 
 # Built from parts so the repository's leak check sees no literal mailbox address.
@@ -152,6 +156,22 @@ class ToolStepJourneyTests(unittest.TestCase):
         self.assertGreater(after['due_at'], after['sent_at'])
         self.assertFalse((self.home / '.fuck_data_brokers').exists(), 'the letters tool used its default folder')
 
+    @unittest.skipIf(os.name == 'nt', 'the family site runs under launchd, and its virtualenv keeps bin/python only on macOS and Linux')
+    def test_with_the_site_installed_telecom_names_the_forms_page_and_the_reference_of_its_one_form(self):
+        avery = household.find(household.load()[0], 'Avery Example')
+        saved_profile(avery)
+        # What `family.py site install` leaves in the household folder: a virtualenv whose bin/python links to a Python.
+        venv = paths.data_root() / 'site-venv' / 'bin'
+        venv.mkdir(parents=True)
+        (venv / 'python').symlink_to(sys.executable)
+        os.environ.pop('FAMILY_SITE_PORT', None)
+        out = self.typed(['python3', 'family.py', 'telecom', 'avery-example', FORM_CARRIERS[0], '--phone', PHONE])
+        [form] = requests_in(avery).values()
+        self.assertIn('For Avery Example, once that form is submitted, record it on the family site, not with the letters tool’s '
+                      'own sent: open http://127.0.0.1:8765/people/avery-example/forms/ and press I submitted it on the card with '
+                      'reference ' + form['ref'] + '.', out)
+        self.assertNotIn('python3 family.py sent', out)
+
     def test_the_password_step_runs_as_written_from_the_project_folder(self):
         folder, command = self.step('Check a password')
         out = self.typed(command, answers='\n', folder=folder)
@@ -159,7 +179,8 @@ class ToolStepJourneyTests(unittest.TestCase):
 
 
 class FormPointerTests(unittest.TestCase):
-    """Setup's first batch and the weekly run point to family.py sent when forms wait in the person's folder.
+    """Setup's first batch and the weekly run point to family.py sent when forms wait in the person's folder and the
+    family site is not installed.
 
     The forms are real: the letters tool puts two form-only carriers on the member's forms page. Setup and run
     then use a stand-in tool, because the real ones write to the Keychain and send mail.

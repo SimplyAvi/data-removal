@@ -2,7 +2,8 @@
 
 If the Mac is asleep at that minute, launchd starts the job at the next wake.
 That is StartCalendarInterval’s own rule, so this plist adds no second catch-up key.
-`family.py schedule install` writes it, and so does the operator's Turn on button on the family site.
+`family.py schedule install` writes it, and so does the operator's Turn on button on the family site;
+`family.py schedule uninstall` and the Turn off button beside it remove it.
 """
 
 import os
@@ -51,10 +52,14 @@ def job():
         'StandardErrorPath': str(logs / 'weekly.err'),
         'RunAtLoad': False,
     }
+    # launchd starts the run without the environment of whoever turned it on. Without FAMILY_DATA_HOME it would
+    # read the default household folder, not the one its logs and the family site use; without FAMILY_SITE_PORT
+    # the site addresses it prints would name the default port, not the one the site is served on.
+    carried = {'FAMILY_SITE_PORT': os.environ['FAMILY_SITE_PORT']} if os.environ.get('FAMILY_SITE_PORT') else {}
     if os.environ.get('FAMILY_DATA_HOME'):
-        # launchd starts the run without the environment of whoever turned it on, so without this it would
-        # read the default household folder, not the one its logs and the family site use.
-        plan['EnvironmentVariables'] = {'FAMILY_DATA_HOME': str(root)}
+        carried['FAMILY_DATA_HOME'] = str(root)
+    if carried:
+        plan['EnvironmentVariables'] = carried
     return plan
 
 

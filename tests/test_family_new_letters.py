@@ -5,7 +5,8 @@ letters per person each run but sends them only after that person has answered t
 companies may not hold them yet. The answer is saved in each person's folder, and the tool asks it only
 in its own send, at a terminal. The family layer had no command that runs that send in a person's folder,
 and the tool's own send uses its default folder, so the letters piled up unsent run after run.
-family.py send NAME runs it there, and run names that command while new letters wait for the answer.
+family.py send NAME runs it there, and run names that command while new letters wait for the answer and the
+family site is not installed. With the site installed, run names the person's page there, which asks the same.
 """
 
 import os

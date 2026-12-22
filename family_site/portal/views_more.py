@@ -120,6 +120,23 @@ def turn_on_weekly(request):
 
 
 @ready
+@require_POST
+def turn_off_weekly(request):
+    """Unload and remove the Monday family.py run, as `family.py schedule uninstall` does. Only the operator turns it
+    off, as only the operator turns it on. A job saved but not loaded goes too: launchd loads every saved job at the
+    next login."""
+    if request.user.profile.role != Profile.OPERATOR:
+        raise Http404()
+    try:
+        schedule.uninstall()
+    except (hh.HouseholdError, OSError) as problem:
+        messages.error(request, 'The Monday run did not turn off: ' + str(problem))
+    else:
+        messages.success(request, 'The Monday run is off. Nothing runs by itself on Monday until you turn it on again.')
+    return redirect(reverse('index') + '#monday-run')
+
+
+@ready
 def forms_page(request, slug):
     person = _managed(request, slug)
     return render(request, 'portal/forms_page.html', {'person': person, 'forms': company_forms.waiting(person), 'first': hh.first_name(person['name']),
