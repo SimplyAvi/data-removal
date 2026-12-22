@@ -27,6 +27,10 @@ Some brokers and phone companies, such as Verizon and AT&T, take requests only t
 
 Your own first opt-out batch goes out when you set yourself up. A relative's is only drafted, because each letter says it is sent with their signed permission. Print their form with `python3 family.py form NAME`, and once they sign it, record the scan with `python3 family.py signed NAME FILE`. Add `--wider` only when the scan shows “Permission wording number: 2”, the form that also covers asking companies to stop marketing calls, texts and mail; without it the scan counts as the earlier, brokers-only permission and those steps keep waiting. The next `python3 family.py run`, typed or from the Monday job, sends the drafted batch, names any of their forms that wait, and then carries on as for everyone else. Submit none of their forms before then.
 
+## New letters each week
+
+Each `python3 family.py run` writes up to 20 new letters for each person, to companies that may not hold their details yet. The letters tool sends these only after that person's warning about such companies has been answered once, in their own folder. Until then, `run` prints the command that asks it, with the person's name filled in. Type it at a terminal in the project folder: `python3 family.py send blair-example`. It shows the warning, and once you answer y it sends the letters that wait, up to 20 new ones. From then on every run, typed or from the Monday job, sends the new letters it writes for that person. The letters tool's own `send`, which its output names, uses its default folder. For a relative, `send` sends nothing until their signed form is recorded.
+
 ## The website
 
 `python3 family.py site install`, then `site start`, runs the family site on this Mac at 127.0.0.1 only, so setup, relatives, approvals, first letters and recording submitted forms happen in the browser. See `family_site/README.md`.

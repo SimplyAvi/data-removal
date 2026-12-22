@@ -218,21 +218,28 @@ def at_terminal(person, argv):
 
     The tool picks its folder from FDB_HOME, not the working folder, so running it by hand in a
     person's folder would use the default one and, for a relative, skip the launcher's letter hook.
+    The keyboard stays the person's, so a question the tool asks only at a terminal is asked.
     """
     return run(Path(person['home']), argv, None, extra_env=sender_env(person))
 
 
 def waiting(person):
-    """What waits in this person's folder for the family layer to point at: letters `run` sends, and the
-    references of forms the person submits themselves and then records with `family.py sent`."""
+    """What waits in this person's folder for the family layer to point at: letters `run` sends, the
+    references of forms the person submits themselves and then records with `family.py sent`, whether the
+    letters tool's warning before new first letters is still unanswered there, and whether new letters wait
+    for that answer, which `family.py send` gives."""
     home = Path(person['home'])
     if not (home / 'state.json').exists():
-        return {'letters': 0, 'forms': []}
+        return {'letters': 0, 'forms': [], 'warning': True, 'held_new': False}
     with _in_folder(home):
         try:
-            from fuck_data_brokers import records, storage
+            from fuck_data_brokers import records, storage, tracker
             state = storage.load()
-            return {'letters': len(records.unsent(state)), 'forms': sorted(r['ref'] for r in records.forms_waiting(state))}
+            warning = tracker.needs_letters_warning(state)
+            # The test the letters tool's scheduled send makes before it leaves new letters unsent (tracker.routine).
+            held_new = warning and any(item['label'] == 'request' for item in tracker.send_queue(state, 1, scheduled=True))
+            return {'letters': len(records.unsent(state)), 'forms': sorted(r['ref'] for r in records.forms_waiting(state)),
+                    'warning': warning, 'held_new': held_new}
         except Exception as problem:
             raise HouseholdError('Could not read what waits in ' + person['name'] + '’s folder: ' + _short(problem)) from problem
 

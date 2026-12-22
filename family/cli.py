@@ -51,7 +51,8 @@ def main(argv=None):
 
     sub.add_parser('status', help='list each person and whether their form is signed')
     sub.add_parser('run', help='letters-tool auto --send --inbox for you and each signed person only, '
-                                 'after sending a first batch that waited for their signed form')
+                                 'after sending a first batch that waited for their signed form. '
+                                 'New letters go once that person has answered the warning with send')
 
     sched = sub.add_parser('schedule', help='install, status, or uninstall the Monday 9 AM job')
     sched.add_argument('action', choices=['install', 'status', 'uninstall'])
@@ -74,6 +75,10 @@ def main(argv=None):
     sent.add_argument('name')
     sent.add_argument('refs', nargs='+', metavar='REF', help='the reference beside the form on their forms page')
 
+    send = sub.add_parser('send', help='the letters tool’s send, in one person’s folder at a terminal: answer its warning about '
+                                       'companies that may not hold them yet once, so each run sends the new letters it writes')
+    send.add_argument('name')
+
     site_parser = sub.add_parser('site', help='the family website: install, start, stop, status (served on 127.0.0.1 only)')
     site_parser.add_argument('action', choices=['install', 'start', 'stop', 'status'])
     site_parser.add_argument('--python', default='', help='Python 3.10 or newer to build the site virtualenv with (install only)')
@@ -88,7 +93,7 @@ def main(argv=None):
         return {
             'setup': cmd_setup, 'form': cmd_form, 'signed': cmd_signed, 'status': cmd_status,
             'run': cmd_run, 'schedule': cmd_schedule, 'site': cmd_site, 'report': cmd_report, 'checklist': cmd_checklist, 'telecom': cmd_telecom,
-            'sent': cmd_sent, 'people-search': lambda parsed: people_search.dispatch(parsed, ps_parser),
+            'sent': cmd_sent, 'send': cmd_send, 'people-search': lambda parsed: people_search.dispatch(parsed, ps_parser),
         }[args.command](args) or 0
     except HouseholdError as problem:
         print(problem, file=sys.stderr)
@@ -257,20 +262,25 @@ def cmd_run(args):
         print('Running for ' + person['name'] + '.')
         if person.get('first_batch_held'):
             try:
-                upstream.send_first_batch(person)
+                _send_held_batch(person)
             except HouseholdError as problem:
                 failed += 1
                 print(problem, file=sys.stderr)
-            else:
-                _hold_first_batch(person['slug'], False)
-                print('Ran the first opt-out batch for ' + person['name'] + ', held until their signed form was recorded.')
         try:
             upstream.auto(person)
-            _forms_pointer(person, upstream.waiting(person)['forms'])
+            waiting = upstream.waiting(person)
+            _answer_pointer(person, waiting)
+            _forms_pointer(person, waiting['forms'])
         except HouseholdError as problem:
             failed += 1
             print(problem, file=sys.stderr)
     return 1 if failed else 0
+
+
+def _send_held_batch(person):
+    upstream.send_first_batch(person)
+    _hold_first_batch(person['slug'], False)
+    print('Ran the first opt-out batch for ' + person['name'] + ', held until their signed form was recorded.')
 
 
 def cmd_schedule(args):
@@ -349,6 +359,35 @@ def cmd_sent(args):
     person = household.find(data, args.name)
     upstream.at_terminal(person, ['sent', *args.refs])
     return 0
+
+
+def cmd_send(args):
+    data, _file = household.load()
+    person = household.find(data, args.name)
+    if person['slug'] not in {other['slug'] for other in household.eligible(data)}:
+        raise HouseholdError('Nothing is sent for ' + person['name'] + ' until their signed form is recorded: '
+                             'python3 family.py signed ' + person['slug'] + ' FILE')
+    if person.get('first_batch_held'):
+        # As in run: the tool's own send would mail the held batch as ordinary first letters, outside its optout-all.
+        _send_held_batch(person)
+    before = upstream.waiting(person)
+    upstream.at_terminal(person, ['send'])
+    after = upstream.waiting(person)
+    if before['warning'] and not after['warning']:
+        print('\nAnswered for ' + person['name'] + '. From now on python3 family.py run, typed or from the Monday job, '
+              'sends the new letters it writes for them.')
+    _answer_pointer(person, after)
+    _forms_pointer(person, after['forms'])
+    return 0
+
+
+def _answer_pointer(person, waiting):
+    """The tool's output says to run its own send once and answer its warning. That send would use the default folder."""
+    if not waiting['held_new']:
+        return
+    print('\nFor ' + person['name'] + ', new letters wait until the letters tool’s warning about companies that may not hold them '
+          'yet is answered once. Answer it with this, not the letters tool’s own send. At a terminal in the project folder, '
+          'run: python3 family.py send ' + person['slug'])
 
 
 def _forms_pointer(person, refs):

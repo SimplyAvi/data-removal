@@ -68,8 +68,8 @@ STAND_IN_LAUNCHER = textwrap.dedent('''\
 
 
 @unittest.skipUnless(shutil.which('openssl'), 'openssl is needed to make the stand-in mail server certificate')
-class FirstBatchJourneyTests(unittest.TestCase):
-    """The member sets up themselves and a relative, records the relative's form, and runs, as they would type it.
+class HouseholdJourney(unittest.TestCase):
+    """A scratch household where family.py runs as the member would type it.
 
     The real letters tool runs each step. Only the password manager and the mail provider are stood in.
     """
@@ -98,11 +98,11 @@ class FirstBatchJourneyTests(unittest.TestCase):
         self.addCleanup(patch.stop)
         os.environ.pop('FDB_HOME', None)
 
-    def typed(self, *words, answers=''):
+    def typed(self, *words, answers='', status=0):
         done = subprocess.run([sys.executable, 'family.py', *words], input=answers, capture_output=True, text=True,
                               encoding='utf-8', cwd=str(support.ROOT), env=os.environ.copy(), check=False, timeout=300)
-        self.assertEqual(done.returncode, 0, done.stdout[-3000:] + done.stderr[-3000:])
-        return done.stdout
+        self.assertEqual(done.returncode, status, done.stdout[-3000:] + done.stderr[-3000:])
+        return done.stdout + done.stderr
 
     def sent(self):
         """{reference: recipient} for each letter the mail server was given."""
@@ -114,16 +114,29 @@ class FirstBatchJourneyTests(unittest.TestCase):
         return {path.name[:-len('-request.eml')]: email.message_from_bytes(path.read_bytes())['To']
                 for path in outbox.glob('req-*-request.eml')}
 
-    def test_the_relatives_first_batch_is_drafted_at_setup_and_sent_by_the_first_run_after_their_signed_form(self):
+    def set_up_member_and_relative(self):
+        """setup for the member, then for a relative. Returns the member's first batch and the relative's setup output."""
         self.typed('setup', '--you', '--no-privacy-only', '--name', 'Avery Example', '--emails', 'avery.example@example.com',
                    '--city', 'Sampleville', '--state', STATE, '--mailbox', MAILBOX, '--smtp-server', self.mail.hostport,
                    answers=PASSWORD + '\n')
         own = self.drafted('avery-example')
         self.assertTrue(own)
         self.assertEqual(self.sent(), own, 'the member’s own first batch goes out at setup')
-
         out = self.typed('setup', '--member', '--name', 'Blair Example', '--emails', 'blair.example@example.com',
                          '--city', 'Sampleville', '--state', STATE, answers=PASSWORD + '\n')
+        return own, out
+
+    def record_signed_form(self):
+        scan = self.root / 'blair-signed.pdf'
+        scan.write_bytes(b'%PDF-1.4 stand-in signed form')
+        return self.typed('signed', 'blair-example', str(scan))
+
+
+class FirstBatchJourneyTests(HouseholdJourney):
+    """The member sets up themselves and a relative, records the relative's form, and runs, as they would type it."""
+
+    def test_the_relatives_first_batch_is_drafted_at_setup_and_sent_by_the_first_run_after_their_signed_form(self):
+        own, out = self.set_up_member_and_relative()
         batch = self.drafted('blair-example')
         self.assertTrue(batch, 'setup drafts the relative’s first batch')
         self.assertEqual(self.sent(), own, 'setup sent letters for a relative with no signed form')
@@ -135,9 +148,7 @@ class FirstBatchJourneyTests(unittest.TestCase):
         self.assertIn('Skipped Blair Example: no signed form.', out)
         self.assertEqual(self.sent(), own)
 
-        scan = self.root / 'blair-signed.pdf'
-        scan.write_bytes(b'%PDF-1.4 stand-in signed form')
-        out = self.typed('signed', 'blair-example', str(scan))
+        out = self.record_signed_form()
         self.assertIn('The next python3 family.py run sends their first opt-out batch', out)
         self.assertEqual(self.sent(), own)
 
