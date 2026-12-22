@@ -128,7 +128,7 @@ class Removal(models.Model):
     sends = models.PositiveIntegerField(default=0)
     sent_on = models.DateField(null=True, blank=True)
     recheck_on = models.DateField(null=True, blank=True)
-    # The day the site was last searched again and could not be read, so an unattended recheck tries a site once a day.
+    # The day a recheck of the site last started (or a resend was tried), so the unattended clock tries a site at most once a day.
     tried_on = models.DateField(null=True, blank=True)
     gone_on = models.DateField(null=True, blank=True)
     # The search that no longer showed the listing: the person's broker search history keeps its page pictures and copies.

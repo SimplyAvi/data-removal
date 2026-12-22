@@ -133,7 +133,7 @@ class RoutePerListing(RemovalCase):
         self.assertEqual((row.state, row.sent_on, row.recheck_on), ('sent', TODAY - timedelta(days=3), TODAY + timedelta(days=27)))
 
     def test_a_letter_to_the_company_that_runs_a_site_counts_for_that_site(self):
-        # Review finding: the letters tool lists FastBackgroundCheck and its sister sites only under their operator.
+        # The letters tool lists FastBackgroundCheck and its sister sites only under their operator.
         self.write_letter(days_ago=5, name='Mississippi Tornado Alley, LLC')
         self.found(fastbackgroundcheck='listed', fastpeoplesearch='listed', whitepages='listed')
         self.assertEqual([(row.site_key, row.route) for row in Removal.objects.order_by('site_key')],
@@ -225,7 +225,7 @@ class RecheckAfterThirtyDays(RemovalCase):
         self.assertEqual((row.state, row.gone_on, row.tried_on), ('sent', None, self.today))
 
     def test_a_site_showing_other_people_on_one_page_and_an_unreadable_one_on_another_is_not_gone(self):
-        # Review finding: one page that could not be read must keep the site from being marked gone.
+        # One page that could not be read must keep the site from being marked gone.
         self.found(fastbackgroundcheck='listed')
         self.submit()
         self.later(30)
@@ -236,7 +236,7 @@ class RecheckAfterThirtyDays(RemovalCase):
         self.assertEqual((self.row('fastbackgroundcheck').state, self.row('fastbackgroundcheck').gone_on), ('sent', None))
 
     def test_a_listing_waiting_for_its_removal_is_gone_when_a_search_shows_nobody(self):
-        # Review finding: rows that were never due (found, still listed and waiting, needing a person) were never judged.
+        # Rows that are not due (found, still listed and waiting, needing a person) are still judged by any search that shows nobody.
         self.found(fastbackgroundcheck='listed', radaris='listed')
         self.found(self.today, 2, fastbackgroundcheck='not_listed')
         self.assertEqual(self.row('fastbackgroundcheck').state, 'gone')
@@ -362,7 +362,7 @@ class SentAgainAtMostTwice(RemovalCase):
         self.assertIn('stopped before it finished', row.detail)
 
     def test_a_pass_that_exited_cleanly_without_recording_a_removal_is_not_counted_as_sent(self):
-        # Review finding: the tool exits 0 when a CAPTCHA went unanswered, with no new success on record.
+        # The tool exits 0 when a CAPTCHA went unanswered, with no new success on record.
         self.pass_state(40)
         self.pass_installed(lambda node, env, argv: 0)
         self.found(spokeo='listed')
@@ -383,7 +383,7 @@ class SentAgainAtMostTwice(RemovalCase):
         self.assertEqual((row.state, row.sends, row.sent_on), ('sent', 1, TODAY))
 
     def test_a_removal_is_sent_again_with_the_lock_free_for_the_page(self):
-        # Review finding: mail and the pass are slow, so the lock the person's page waits on is not held while they run.
+        # Mail and the pass are slow, so the lock the person's page waits on is not held while they run.
         self.write_letter(days_ago=40)
         send = removals._resend_letter
         free = []
@@ -444,7 +444,7 @@ class CountsAndTheClock(RemovalCase):
             self.assertEqual(len(removals.run_due()), 1)
 
     def test_a_recheck_that_stopped_is_not_started_again_the_same_day(self):
-        # Review finding: a stopped search leaves its sites due, and the hourly clock must not reopen Chrome each hour.
+        # A stopped search leaves its sites due, and the hourly clock must not reopen Chrome each hour.
         self.found(fastbackgroundcheck='listed')
         self.sam.post('/people/maria-rivera/removals/submitted/', {'removal': self.row('fastbackgroundcheck').pk})
         self.later(30)
@@ -465,6 +465,10 @@ class CountsAndTheClock(RemovalCase):
         with mock.patch.object(removals.jobs, 'start', return_value=object()) as start:
             self.assertEqual(removals.run_due(), [])
         self.assertEqual(start.call_count, 0)
+        self.later(1)
+        with mock.patch.object(removals.jobs, 'start', return_value=object()) as start:
+            self.assertEqual(len(removals.run_due()), 1)
+        self.assertEqual(start.call_count, 1)
 
     def test_the_pass_note_says_what_is_true_about_the_pass(self):
         self.found(spokeo='listed')
