@@ -219,7 +219,7 @@ class PassTests(unittest.TestCase):
         self.assertTrue(encrypt['passphraseInEnv'])
 
     def test_a_relatives_entry_carries_the_members_mailbox(self):
-        # The approved plan keeps the member's address as each relative's mailbox, so DAR-6 needs no change.
+        # A relative has no mailbox of their own, so their entry gives the member's.
         ps_config.prepare(self.data)
         relative = self.written_config()['persons'][1]
         self.assertEqual((relative['fullName'], relative['email']), ('Blair Example', 'avery.privacy' + support.GMAIL))
