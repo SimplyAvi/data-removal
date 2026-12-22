@@ -146,8 +146,8 @@ class HouseholdTests(unittest.TestCase):
         self.assertEqual(main(['run']), 0)
         calls = json.loads(log.read_text(encoding='utf-8'))
         self.assertEqual([call['argv'] for call in calls], [
-            ['auto', '--send', '--inbox'],
-            ['auto', '--send', '--inbox'],
+            ['auto', '--send', '--inbox', '--limit', '20'],
+            ['auto', '--send', '--inbox', '--limit', '20'],
         ])
         self.assertEqual([call['home'] for call in calls], [data['people'][0]['home'], signed['home']])
         self.assertNotIn(unsigned['home'], [call['home'] for call in calls])

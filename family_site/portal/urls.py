@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views, views_more, views_stop
+from . import views, views_first, views_more, views_stop
 
 urlpatterns = [
     path('', views.index, name='index'),
@@ -24,6 +24,8 @@ urlpatterns = [
     path('people/<slug:slug>/forms/', views_more.forms_page, name='forms'),
     path('people/<slug:slug>/forms/submitted/', views_more.form_submitted, name='form_submitted'),
     path('people/<slug:slug>/forms/problem/', views_more.form_problem, name='form_problem'),
+    path('people/<slug:slug>/first/', views_first.first_page, name='first_companies'),
+    path('people/<slug:slug>/first/pace/', views_first.set_pace, name='set_pace'),
     path('people/<slug:slug>/stop/', views_stop.stop_page, name='stop'),
     path('people/<slug:slug>/stop/mark/', views_stop.stop_mark, name='stop_mark'),
     path('people/<slug:slug>/stop/profile/', views_stop.stop_profile, name='stop_profile'),
