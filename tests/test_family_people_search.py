@@ -191,7 +191,7 @@ class PassTests(unittest.TestCase):
         slug = name.split()[0].lower()
         return household.add_or_edit(
             self.data, name=name, emails=[slug + '@example.com'], city='Oakland', state='California',
-            mailbox=slug + '.privacy' + support.GMAIL, you=you, child=False, guardian='', **extra)
+            mailbox=(slug + '.privacy' + support.GMAIL) if you else '', you=you, child=False, guardian='', **extra)
 
     def calls(self):
         text = (self.home / 'calls.log').read_text() if (self.home / 'calls.log').exists() else ''
@@ -217,6 +217,12 @@ class PassTests(unittest.TestCase):
         encrypt = [call for call in self.calls() if call['file'] == 'watcher'][0]
         self.assertEqual(encrypt['argv'], ['--encrypt-config'])
         self.assertTrue(encrypt['passphraseInEnv'])
+
+    def test_a_relatives_entry_carries_the_members_mailbox(self):
+        # The approved plan keeps the member's address as each relative's mailbox, so DAR-6 needs no change.
+        ps_config.prepare(self.data)
+        relative = self.written_config()['persons'][1]
+        self.assertEqual((relative['fullName'], relative['email']), ('Blair Example', 'avery.privacy' + support.GMAIL))
 
     def test_the_passphrase_is_made_once_and_kept_in_the_keystore(self):
         ps_config.prepare(self.data)
@@ -340,7 +346,6 @@ class PassTests(unittest.TestCase):
         def fake_ask(label, default=''):
             asked.append(label)
             return {'Emails brokers may already know, separated by commas': 'dana@example.com',
-                    'New free Gmail address for these requests only': 'dana.privacy' + support.GMAIL,
                     'ZIP code': '94607', 'Phone number (10 digits, blank if none)': PAREN('510', '555', '0199')}.get(label, answers.get(label, ''))
 
         with mock.patch('family.cli._ask', fake_ask), mock.patch('family.cli._secret', lambda prompt: 'pw'), \
