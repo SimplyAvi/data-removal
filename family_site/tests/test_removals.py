@@ -457,6 +457,25 @@ class CountsAndTheClock(RemovalCase):
         with mock.patch.object(removals.jobs, 'start', return_value=object()):
             self.assertEqual(len(removals.run_due()), 1)
 
+    def test_the_sites_own_clock_thread_looks_for_due_sites_again_and_again_and_survives_a_failed_look(self):
+        # The thread holds no database connection of its own here: run_due is replaced, its work is covered by the tests beside this one.
+        looks, enough, stop = [], threading.Event(), threading.Event()
+
+        def look():
+            looks.append(1)
+            if len(looks) == 1:
+                raise RuntimeError('a look that failed')
+            enough.set()
+            return []
+        with mock.patch.object(removals, 'run_due', look):
+            clock = threading.Thread(target=removals.loop, args=(0.01, stop))
+            clock.start()
+            self.assertTrue(enough.wait(5))
+            stop.set()
+            clock.join(5)
+        self.assertFalse(clock.is_alive())
+        self.assertGreaterEqual(len(looks), 2)
+
     def test_a_removal_that_could_not_be_sent_again_is_tried_again_tomorrow_not_within_the_hour(self):
         self.write_letter(days_ago=40)
         with mock.patch.dict(os.environ, {'FDB_SMTP_PASS': 'wrong-password'}):

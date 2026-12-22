@@ -455,11 +455,10 @@ def run_due():
     return started
 
 
-def loop(every=CHECK_EVERY_SECONDS):
-    """The site's own clock: look for sites due for their recheck, forever. Runs in a thread of the served site."""
-    import time
-    while True:
-        time.sleep(every)
+def loop(every=CHECK_EVERY_SECONDS, stop=None):
+    """The site's own clock: look for sites due for their recheck until `stop` is set, Runs in a thread of the served site."""
+    stop = stop or threading.Event()
+    while not stop.wait(every):
         try:
             run_due()
         except Exception as problem:  # a failed look must not end the clock; the next hour tries again
