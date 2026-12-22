@@ -26,5 +26,7 @@ def install(note):
     """Replace the letters tool's reply-only wording in this process. Nothing on disk changes."""
     from fuck_data_brokers import person, templates
     person.reply_only_note = lambda profile: note
-    original = templates.search_again_letter
-    templates.search_again_letter = lambda profile, *rest: original(dict(profile, reply_only=False), *rest)
+    # Newer versions of the tool add their own privacy-only sentence to the follow-up letter about one searched address.
+    original = getattr(templates, 'search_again_letter', None)
+    if original:
+        templates.search_again_letter = lambda profile, *rest: original(dict(profile, reply_only=False), *rest)

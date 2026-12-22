@@ -90,6 +90,13 @@ class AnyProviderTests(MailboxCase):
             upstream.mail_lines(PASSWORD, 'avery.mail@mail.example.net')
         self.assertIn('sending (SMTP) server', str(caught.exception))
 
+    def test_a_provider_the_tool_does_not_know_is_asked_for_its_server_by_the_family_layer(self):
+        with mock.patch('family.cli._ask', side_effect=lambda label, default='': 'smtp.example.net' if 'SMTP' in label else 'x'):
+            code = self.setup('--you', '--name', 'Avery Example', '--emails', 'avery.example@example.com',
+                              '--mailbox', 'avery.mail@mail.example.net')
+        self.assertEqual(code, 0)
+        self.assertEqual(self.calls()[1]['stdin'].split('\n')[0], 'smtp.example.net')
+
     def test_an_outlook_address_goes_through_microsoft_sign_in_with_no_app_password(self):
         code = self.setup('--you', '--name', 'Avery Example', '--emails', 'avery.example@example.com',
                           '--mailbox', 'avery.mail' + OUTLOOK, '--graph-client-id', 'client-id-for-test', password='')
@@ -204,11 +211,26 @@ class LetterTests(unittest.TestCase):
         self.assertIn('I am Blair Example', text)
         self.assertNotIn(sender.PRIVACY_ONLY, text)
         self.assertEqual(text.count('Avery Example is sending this request for me'), 1)
+        lookups = [line for line in text.splitlines() if 'Email address:' in line]
+        self.assertEqual(lookups, ['  Email address: blair.example@example.com'])
+        self.assertNotIn('Email address: avery.mail', text)
 
     def test_a_letter_with_no_sender_is_the_letters_tools_own(self):
         text = self.first_letter('')
         self.assertIn(sender.PRIVACY_ONLY, text)
         self.assertNotIn('is sending this request for me', text)
+
+    def test_a_follow_up_letter_about_one_searched_address_is_not_privacy_only_either(self):
+        from fuck_data_brokers import person, templates
+        if not hasattr(templates, 'search_again_letter'):
+            self.skipTest('this version of the letters tool has no such follow-up letter')
+        profile = {'name': 'Blair Example', 'email': 'avery.mail' + YAHOO, 'email2': 'blair.example@example.com', 'reply_only': True}
+        broker, request = {'name': 'Example Broker'}, {'subject': 'Request', 'ref': 'req-1', 'sent_at': 1}
+        with mock.patch.object(templates, 'search_again_letter', templates.search_again_letter), \
+                mock.patch.object(person, 'reply_only_note', person.reply_only_note):
+            sender.install(sender.sentence('Avery Example', 'avery.mail' + YAHOO))
+            text = templates.search_again_letter(profile, broker, request, ['blair.example@example.com'])[1]
+        self.assertNotIn('only for privacy requests', text)
 
     def test_a_childs_letter_names_the_parents_signed_permission(self):
         self.assertIn('the signed permission of my parent or guardian', sender.sentence('Avery Example', 'a@example.com', guardian=True))
