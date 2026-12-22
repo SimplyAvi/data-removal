@@ -6,6 +6,8 @@ It starts the real site (waitress, on 127.0.0.1) in a scratch household folder a
 HTTP, like a browser would: set-up, invitations, sign-in by mailed code, adding relatives, approval by link
 and code, a paper scan, a guardian for a child, viewer invitations, scope checks and first letters.
 Nothing leaves this computer: mail goes to the stand-in server and the letters tool is a stand-in that sends nothing.
+The site's Monday run is saved in the simulation's own folder with launchctl stood in, so this Mac's own Monday run
+is never read, turned off or replaced.
 """
 
 import argparse
@@ -119,8 +121,13 @@ class Simulation:
         with socket.socket() as probe:
             probe.bind(('127.0.0.1', 0))
             port = probe.getsockname()[1]
+        # The demo's Monday run is saved in a folder of its own. launchctl is stood in too, because it finds a job by its
+        # label in this account's launchd domain, not by folder: the real one would read and unload this Mac's own job.
+        # true answers every call as done, so the demo's job reads as on once its Turn on button saved it.
+        agents = tempfile.mkdtemp(prefix='sim-launch-agents-', dir=str(self.out))
         env = dict(os.environ, FAMILY_DATA_HOME=str(home), FAMILY_SITE_PORT=str(port), FAMILY_UPSTREAM_SCRIPT=str(ROOT / 'family_site' / 'standins' / 'letters.py'),
-                   SIM_SMTP_HOSTPORT=self.mail.hostport, FAMILY_RECHECK_EVERY=os.environ.get('SIM_RECHECK_EVERY', '0'), FDB_SMTP_PASS=PASSWORD, FDB_MAIL_CA_FILE=str(self.mail.cert), PYTHONPATH=str(ROOT))
+                   SIM_SMTP_HOSTPORT=self.mail.hostport, FAMILY_RECHECK_EVERY=os.environ.get('SIM_RECHECK_EVERY', '0'), FDB_SMTP_PASS=PASSWORD, FDB_MAIL_CA_FILE=str(self.mail.cert), PYTHONPATH=str(ROOT),
+                   FAMILY_LAUNCH_AGENTS=agents, FAMILY_LAUNCHCTL='/usr/bin/true')
         for name in ('FAMILY_SITE_URL', 'FAMILY_SITE_HOST'):
             env.pop(name, None)
         self.log = open(str(self.out / 'site.log'), 'w')
