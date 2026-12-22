@@ -126,7 +126,7 @@ class LogAndCountTests(ContactCase):
                                 'November 2026 1 (down 1) 1 (up 1) 0 2', 'October 2026 2 0 0 2'])
 
     def test_a_missing_company_a_future_date_and_an_unknown_kind_are_refused_and_nothing_is_saved(self):
-        for fields in ({'company': '  '}, {'happened_on': (date.fromisoformat(household.today()) + timedelta(days=2)).isoformat()}, {'kind': 'fax'},
+        for fields in ({'company': '  '}, {'company': '\x01\x02'}, {'happened_on': (date.fromisoformat(household.today()) + timedelta(days=2)).isoformat()}, {'kind': 'fax'},
                        {'happened_on': days_ago(900)}):
             reply = self.log(**fields)
             self.assertEqual(reply.status_code, 200)
@@ -143,6 +143,9 @@ class LogAndCountTests(ContactCase):
         self.make_member('dana@example.com', 'Dana Cole')
         dana = self.sign_in('dana@example.com')
         self.assertEqual(self.log(client=dana).status_code, 404)
+        self.sam.post('/people/maria-rivera/invite/', {'email': 'maria.view@example.com'})
+        viewer = self.sign_in('maria.view@example.com')
+        self.assertEqual(self.log(client=viewer).status_code, 404)
         self.assertEqual(Client().post(self.page + 'contact/', {}).status_code, 302)
         self.assertEqual(Contact.objects.count(), 0)
 
@@ -253,6 +256,26 @@ class BrokerLetterTests(ContactCase):
         state = json.loads((Path(self.person('Sam Rivera')['home']) / 'state.json').read_text())
         self.assertEqual([(r['state'], bool(r['sent_at'])) for r in state['requests'].values()], [('sent', True)])
 
+    def test_a_form_sheet_still_waiting_is_worded_as_waiting_with_no_date(self):
+        self.tool('Sam Rivera')
+        self.log(page=self.own_page, company='AllPeople')
+        self.log(page=self.own_page, company='AllPeople')
+        record = self.last()
+        self.assertEqual(record.outcome, 'broker_form')
+        self.assertEqual(record.detail, "AllPeople takes requests only on its own web form. The sheet is waiting on the person's forms page.")
+
+    def test_an_earlier_bounced_letter_is_not_called_delivered(self):
+        self.tool('Sam Rivera')
+        self.log(page=self.own_page, company='Wiland, Inc.')
+        path = Path(self.person('Sam Rivera')['home']) / 'state.json'
+        state = json.loads(path.read_text())
+        for request in state['requests'].values():
+            request['state'] = 'bounced'
+        path.write_text(json.dumps(state))
+        self.log(page=self.own_page, company='Wiland, Inc.')
+        self.assertEqual(self.last().outcome, 'nothing')
+        self.assertIn('never arrived', self.last().detail)
+
     def test_a_broker_address_the_server_refuses_is_not_recorded_as_sent(self):
         self.tool('Sam Rivera')
         self.server.refused_recipients.add(shipped_brokers()[WILAND]['email'])
@@ -277,8 +300,9 @@ class BrokerLetterTests(ContactCase):
         state = json.loads((home / 'state.json').read_text())
         state.pop('letters_warning_accepted')
         (home / 'state.json').write_text(json.dumps(state))
-        self.log(page=self.own_page, company='Wiland, Inc.')
+        self.log(page=self.own_page, company='Wiland, Inc.', email='optout@wiland.example')
         self.assertEqual(self.last().outcome, 'nothing')
+        self.assertIn('first letters have not started', self.last().detail)
         self.assertEqual(self.server.messages, [])
 
 
@@ -346,6 +370,47 @@ class StopRequestTests(ContactCase):
         self.log(page=self.own_page, company='Brightline Home Services', email='not an address')
         self.assertEqual(self.last().outcome, 'nothing')
         self.assertEqual(self.server.messages, [])
+
+
+class FollowUpAnswerTests(ContactCase):
+    """The captain chose Stopped and Still coming buttons that record the answer on each due follow-up."""
+
+    def due_request(self):
+        self.log(page=self.own_page, company='Brightline Home Services', email='optout@brightline.example')
+        record = self.last()
+        Contact.objects.filter(pk=record.pk).update(follow_up_on=date.fromisoformat(household.today()) - timedelta(days=1))
+        return record
+
+    def answer(self, record, value, client=None):
+        return (client or self.sam).post(self.own_page + 'contact/' + str(record.pk) + '/answer/', {'answer': value})
+
+    def test_a_due_request_offers_both_answers_and_stopped_takes_it_off_the_list_and_counts_it(self):
+        record = self.due_request()
+        page = self.sam.get(self.own_page).content.decode()
+        self.assertIn('value="stopped"', page)
+        self.assertIn('value="still_coming"', page)
+        self.assertEqual(self.answer(record, 'stopped').status_code, 302)
+        page = self.sam.get(self.own_page).content.decode()
+        self.assertNotIn('value="stopped"', page)
+        self.assertIn('1 of 1 answered request stopped.', page)
+        self.assertEqual(Contact.objects.get(pk=record.pk).answer, 'stopped')
+
+    def test_still_coming_moves_it_to_the_still_coming_list_with_the_report_link(self):
+        record = self.due_request()
+        self.answer(record, 'still_coming')
+        page = self.sam.get(self.own_page).content.decode()
+        self.assertNotIn('value="stopped"', page)
+        self.assertIn('Still coming. Log the next one below', page)
+        self.assertIn('0 of 1 answered request stopped.', page)
+
+    def test_only_the_member_who_manages_the_person_can_answer_and_only_with_a_known_answer(self):
+        record = self.due_request()
+        dana = self.make_member('dana@example.com', 'Dana Cole')
+        self.assertEqual(self.answer(record, 'stopped', client=dana).status_code, 404)
+        self.sam.post('/people/sam-rivera/invite/', {'email': 'sam.view@example.com'})
+        self.assertEqual(self.answer(record, 'stopped', client=self.sign_in('sam.view@example.com')).status_code, 404)
+        self.assertEqual(self.answer(record, 'maybe').status_code, 404)
+        self.assertEqual(Contact.objects.get(pk=record.pk).answer, '')
 
 
 class RelativePermissionTests(ContactCase):

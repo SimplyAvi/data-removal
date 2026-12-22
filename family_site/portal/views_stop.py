@@ -45,7 +45,10 @@ def _page(request, slug, contact_form=None):
         'months': contacts.months([(item.happened_on, item.kind) for item in logged]), 'kinds': contacts.KIND_PLURAL,
         'recent': logged[:8], 'latest': latest, 'latest_reasons': [contacts.SCAM_FLAGS[flag] for flag in (latest.scam_reasons.split(',') if latest and latest.scam_reasons else [])],
         'latest_blocking': contacts.block_steps(latest.number if latest else ''),
-        'due': [item for item in logged if item.follow_up_on and item.follow_up_on <= today and item.outcome in stopsend.TAKEN],
+        'due': [item for item in logged if item.follow_up_on and item.follow_up_on <= today and item.outcome in stopsend.TAKEN and not item.answer],
+        'still_coming': [item for item in logged if item.answer == 'still_coming'],
+        'answered': (lambda asked: {'stopped': sum(1 for item in asked if item.answer == 'stopped'), 'asked': len(asked)})(
+            [item for item in logged if item.outcome in stopsend.TAKEN and item.answer]),
         'report_sites': contacts.REPORT_SITES, 'stamp': contacts.STAMP, 'cannot_write': not stop.permission_current(person),
         'person': person, 'manage': manage, 'groups': _grouped(rows), 'done': done, 'total': total,
         'waiting': sum(1 for row in rows if row['waiting']), 'profile_form': _profile_form(person),
@@ -67,6 +70,19 @@ def contact_add(request, slug):
         return _page(request, slug, form)
     saved = stopsend.handle(request.user, person, form.cleaned_data)
     return redirect(reverse('stop', kwargs={'slug': slug}) + '?logged=' + str(saved.pk) + '#logged')
+
+
+@ready
+@require_POST
+def contact_answer(request, slug, contact_id):
+    _managed(request, slug)
+    item = get_object_or_404(Contact, pk=contact_id, person_slug=slug, outcome__in=stopsend.TAKEN)
+    answer = request.POST.get('answer', '')
+    if answer not in ('stopped', 'still_coming'):
+        raise Http404
+    item.answer = answer
+    item.save(update_fields=['answer'])
+    return redirect(reverse('stop', kwargs={'slug': slug}) + '#follow-ups')
 
 
 @ready

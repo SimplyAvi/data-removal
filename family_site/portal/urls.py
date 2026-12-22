@@ -26,6 +26,7 @@ urlpatterns = [
     path('people/<slug:slug>/forms/problem/', views_more.form_problem, name='form_problem'),
     path('people/<slug:slug>/stop/', views_stop.stop_page, name='stop'),
     path('people/<slug:slug>/stop/contact/', views_stop.contact_add, name='contact_add'),
+    path('people/<slug:slug>/stop/contact/<int:contact_id>/answer/', views_stop.contact_answer, name='contact_answer'),
     path('people/<slug:slug>/stop/contact/<int:contact_id>/letter/', views_stop.contact_letter, name='contact_letter'),
     path('people/<slug:slug>/stop/mark/', views_stop.stop_mark, name='stop_mark'),
     path('people/<slug:slug>/stop/profile/', views_stop.stop_profile, name='stop_profile'),

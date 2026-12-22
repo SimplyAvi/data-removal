@@ -8,7 +8,7 @@
 {% if row.letter %}<details><summary>{{ row.subject|default:"The letter" }}</summary><pre class="log">{{ row.letter }}</pre></details>{% endif %}</div>
 {% empty %}<p class="muted">Nothing was sent yet.</p>{% endfor %}
 {% if stops %}<h2>Stop requests to companies that called, texted or mailed</h2>
-{% for item in stops %}<div class="card"><div class="row"><strong>{{ item.company }}</strong><span class="pill">{{ item.outcome_words }}</span></div>
+{% for item in stops %}<div class="card"><div class="row"><strong>{{ item.company }}</strong><span class="pill">{{ item.outcome_words }}</span></div>{% if item.answer %}<p class="muted">{% if item.answer == "stopped" %}It stopped.{% else %}It is still coming.{% endif %}</p>{% endif %}
 <p class="muted">{% if item.outcome == 'email' %}Emailed {{ item.sent_to }} on {{ item.sent_on|date:"F j, Y" }}{% else %}Letter made on {{ item.sent_on|date:"F j, Y" }}{% endif %} · follow up on {{ item.follow_up_on|date:"F j, Y" }}</p>
 <details><summary>{{ item.subject }}</summary><pre class="log">{{ item.body }}</pre></details>
 {% if item.outcome == 'letter' %}<p><a href="{% url 'contact_letter' person.slug item.pk %}">Open the letter to print</a></p>{% endif %}</div>{% endfor %}{% endif %}

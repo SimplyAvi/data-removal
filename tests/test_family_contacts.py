@@ -46,8 +46,14 @@ class RequestTests(unittest.TestCase):
         body = contacts.request_body(self.PERSON, 'Brightline Home Services', 'call', '2026-12-20', '555 010 0199')
         for words in ('To Brightline Home Services:', 'On 2026-12-20 I received a call from 555 010 0199', '1. Stop calling me', 'company-specific do-not-call',
                       'within 10 business days', '2. Stop texting me', '3. Stop mailing me', '4. Stop selling, renting or sharing',
-                      'Name: Maria Rivera', 'City, state and ZIP: Sampleville, California 90210', '3105550123', 'Maria K Rivera', 'Thank you,\nMaria Rivera'):
+                      'Name: Maria Rivera', 'City, state and ZIP: Sampleville, California 90210', 'Phone number on file with you, if any: 3105550123', 'Thank you,\nMaria Rivera'):
             self.assertIn(words, body)
+
+    def test_the_request_carries_no_other_email_or_name_of_the_person(self):
+        # The captain chose to send a company only name, phone and place, so another email or alias must not go out.
+        body = contacts.request_body(self.PERSON, 'Brightline Home Services', 'call', '2026-12-20')
+        self.assertNotIn('maria.known@example.com', body)
+        self.assertNotIn('Maria K Rivera', body)
 
     def test_the_permission_sentence_is_added_when_given(self):
         sentence = sender.sentence('Sam Rivera', 'sam@example.com')

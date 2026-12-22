@@ -65,7 +65,7 @@ def clean_line(text, limit=120):
     return re.sub(r'[\x00-\x1f\x7f]+', ' ', str(text)).strip()[:limit]
 
 
-def intro(person, sender_sentence=''):
+def intro(person):
     place = ', '.join(part for part in (person.get('city', ''), person.get('state', '')) if part)
     if person.get('zip'):
         place += ' ' + person['zip']
@@ -74,11 +74,6 @@ def intro(person, sender_sentence=''):
         lines.append('City, state and ZIP: ' + place)
     if person.get('phone'):
         lines.append('Phone number on file with you, if any: ' + person['phone'])
-    emails = [address for address in person.get('emails') or [] if address]
-    if emails:
-        lines.append('Email addresses you may have: ' + ', '.join(emails))
-    if person.get('aliases'):
-        lines.append('Other names I use: ' + ', '.join(person['aliases']))
     return lines
 
 
@@ -96,7 +91,7 @@ def request_body(person, company, kind, when, number='', permission_sentence='',
         '3. Stop mailing me. Remove my name and address from your mailing lists.',
         '4. Stop selling, renting or sharing my name, phone number, email and address with anyone else, and delete them from your marketing lists where the law lets me ask.',
         'Please confirm in writing that you did these four things, and reply to the address this came from.',
-        'The details below let you find me. Please use them only for this request.',
+        'The details below let you find me: my name, my phone number and the city, state and ZIP I live in. Please use them only for this request.',
         '\n'.join(intro(person)),
     ]
     if permission_sentence:

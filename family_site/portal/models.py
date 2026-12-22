@@ -81,6 +81,8 @@ class Contact(models.Model):
     sent_to = models.CharField(max_length=254, blank=True, default='')
     sent_on = models.DateField(null=True, blank=True)
     follow_up_on = models.DateField(null=True, blank=True)
+    # What the member saw once the follow-up came due: '' not yet answered, 'stopped' or 'still_coming'.
+    answer = models.CharField(max_length=12, blank=True, default='')
     subject = models.CharField(max_length=200, blank=True, default='')
     body = models.TextField(blank=True, default='')
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name='+')
