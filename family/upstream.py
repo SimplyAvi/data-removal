@@ -45,15 +45,14 @@ def place_number(place):
 def profile_lines(person):
     """Answers for upstream setup, in the order that command asks.
 
-    A mailbox nobody else holds is reply-only, so brokers are given only the other addresses. A member's
-    own mailbox that brokers also know is not: setup then skips that question, and so must these answers.
+    A mailbox that is private (new, used only for these requests, or a member's mailbox sending for a relative)
+    is reply-only, so brokers are given only the person's own addresses. Any other mailbox is one brokers may
+    find the person by. Setup skips the reply-only question when there is no second address, and so must these answers.
     """
     mailbox = person['mailbox'].casefold()
-    others = [address for address in person['emails'] if address.casefold() != mailbox]
-    if len(others) == len(person['emails']):
-        reply_only = ['y']
-    else:
-        reply_only = ['n'] if others else []
+    private = person.get('mailbox_private', bool(person.get('mailbox_owner')))
+    others = [address for address in person['emails'] if private or address.casefold() != mailbox]
+    reply_only = ['y' if private else 'n'] if others else []
     return [
         person['name'],
         person['mailbox'],

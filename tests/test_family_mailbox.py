@@ -60,6 +60,8 @@ class MailboxCase(unittest.TestCase):
         return json.loads(self.log.read_text(encoding='utf-8')) if self.log.exists() else []
 
     def setup(self, *extra, password=PASSWORD):
+        if '--you' in extra and not {'--privacy-only', '--no-privacy-only'} & set(extra):
+            extra += ('--no-privacy-only',)
         with mock.patch('family.cli._secret', return_value=password):
             return main(['setup', '--city', 'Sampleville', '--state', 'California', *extra])
 
@@ -117,6 +119,26 @@ class AnyProviderTests(MailboxCase):
                 mailbox='', you=False, child=False, guardian='')
         lines = upstream.profile_lines(dict(data['people'][0], place='california'))
         self.assertEqual(lines[:4], ['Avery Example', 'avery.mail' + YAHOO, '', ''])
+
+    def test_a_mailbox_the_member_says_is_privacy_only_is_kept_out_of_the_search(self):
+        person = {'name': 'Avery Example', 'mailbox': 'avery.new' + YAHOO, 'emails': ['avery.example@example.com'],
+                  'city': 'Sampleville', 'state': 'California', 'place': 'california', 'mailbox_private': True}
+        self.assertEqual(upstream.profile_lines(dict(person, mailbox_private=True))[2:4], ['avery.example@example.com', 'y'])
+        self.assertEqual(upstream.profile_lines(dict(person, mailbox_private=False))[2:4], ['avery.example@example.com', 'n'])
+
+    def test_the_member_is_asked_once_whether_the_mailbox_is_privacy_only_and_the_answer_is_kept(self):
+        with mock.patch('family.cli._ask', side_effect=lambda label, default='': 'y' if 'used only' in label else default):
+            self.assertEqual(self.setup('--you', '--name', 'Avery Example', '--emails', 'avery.example@example.com',
+                                        '--mailbox', 'avery.new' + YAHOO, '--privacy-only') , 0)
+        data, _file = household.load()
+        self.assertIs(data['people'][0]['mailbox_private'], True)
+        asked = []
+        with mock.patch('family.cli._ask', side_effect=lambda label, default='': asked.append(label) or default):
+            self.assertEqual(self.setup('--you', '--name', 'Avery Example', '--emails', 'avery.example@example.com',
+                                        '--mailbox', 'avery.new' + YAHOO, '--no-privacy-only'), 0)
+        self.assertEqual(asked, [])
+        data, _file = household.load()
+        self.assertIs(data['people'][0]['mailbox_private'], False)
 
 
 class SharedMailboxTests(MailboxCase):
@@ -195,7 +217,7 @@ class LetterTests(unittest.TestCase):
         home = Path(folder.name) / 'one'
         home.mkdir(mode=0o700)
         person = {'name': 'Blair Example', 'mailbox': 'avery.mail' + YAHOO, 'emails': ['blair.example@example.com'],
-                  'city': 'Sampleville', 'state': 'California', 'place': 'california'}
+                  'city': 'Sampleville', 'state': 'California', 'place': 'california', 'mailbox_private': True}
         self.run_tool(home, ['setup'], upstream.profile_lines(person), sender_name)
         self.run_tool(home, ['add', 'Example Broker', 'privacy@broker.example.com'], (), sender_name)
         self.run_tool(home, ['letters', '--match', 'Example Broker'], ['y'], sender_name)

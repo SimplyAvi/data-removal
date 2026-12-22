@@ -108,7 +108,7 @@ def check_emails(emails, mailbox, allow_same=False):
     return cleaned
 
 
-def add_or_edit(data, *, name, emails, city, state, mailbox, you, child, guardian, smtp_server='', graph_client_id=''):
+def add_or_edit(data, *, name, emails, city, state, mailbox, you, child, guardian, smtp_server='', graph_client_id='', private=False):
     name = ' '.join(name.split())
     city = ' '.join(city.split())
     state = ' '.join(state.split())
@@ -121,6 +121,7 @@ def add_or_edit(data, *, name, emails, city, state, mailbox, you, child, guardia
     operator = captain(data)
     owner = ''
     if not you:
+        private = True
         if not operator:
             raise HouseholdError('Set yourself up first, then add family members.')
         # The member who runs the tool sends for every relative, so a relative never has a mailbox of their own.
@@ -128,7 +129,7 @@ def add_or_edit(data, *, name, emails, city, state, mailbox, you, child, guardia
         owner = operator['name']
         smtp_server = operator.get('smtp_server', '')
         graph_client_id = operator.get('graph_client_id', '')
-    emails = check_emails(emails, mailbox, allow_same=bool(you))
+    emails = check_emails(emails, mailbox, allow_same=bool(you) and not private)
     if child and not guardian:
         raise HouseholdError('A parent or guardian signs for a child. Enter the guardian’s name.')
     if child and you:
@@ -142,7 +143,7 @@ def add_or_edit(data, *, name, emails, city, state, mailbox, you, child, guardia
     if existing:
         person = existing
         person.update(name=name, emails=emails, city=city, state=state, place=place, mailbox=mailbox,
-                      mailbox_owner=owner, smtp_server=smtp_server, graph_client_id=graph_client_id,
+                      mailbox_owner=owner, mailbox_private=bool(private), smtp_server=smtp_server, graph_client_id=graph_client_id,
                       child=bool(child), guardian=guardian if child else '')
         if you:
             person['role'] = 'captain'
@@ -150,7 +151,7 @@ def add_or_edit(data, *, name, emails, city, state, mailbox, you, child, guardia
         slug = slug_for(name, {person['slug'] for person in data['people']})
         person = {
             'slug': slug, 'name': name, 'emails': emails, 'city': city, 'state': state, 'place': place,
-            'mailbox': mailbox, 'mailbox_owner': owner, 'smtp_server': smtp_server,
+            'mailbox': mailbox, 'mailbox_owner': owner, 'mailbox_private': bool(private), 'smtp_server': smtp_server,
             'graph_client_id': graph_client_id, 'role': 'captain' if you else 'member', 'child': bool(child),
             'guardian': guardian if child else '', 'signed_on': None, 'signed_file': None,
             'checklist': {}, 'added': today(),

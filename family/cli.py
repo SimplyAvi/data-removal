@@ -25,6 +25,9 @@ def main(argv=None):
                        'A relative uses yours, so leave it out for them')
     setup.add_argument('--smtp-server', default='', help='sending server, such as smtp.example.com, for a provider the letters tool does not know')
     setup.add_argument('--graph-client-id', default='', help='client ID of your own Microsoft app registration, for Outlook.com, Hotmail and Live')
+    setup.add_argument('--privacy-only', action=argparse.BooleanOptionalAction, default=None,
+                       help='your mailbox is new and used only for these requests, so brokers are not given it to search by. '
+                            'Asked when you set yourself up, default no')
     who = setup.add_mutually_exclusive_group()
     who.add_argument('--you', action='store_true', help='this person is you, the one running the tool')
     who.add_argument('--member', action='store_true', help='this person is a family member')
@@ -102,9 +105,14 @@ def cmd_setup(args):
         smtp_server = _ask('Sending (SMTP) server for ' + mailbox + ', such as smtp.example.com')
     if kind == 'graph' and not shared and not client_id:
         client_id = _ask('Client ID of your own Microsoft app registration (Azure portal)')
+    private = False
+    if you:
+        private = args.privacy_only
+        if private is None:
+            private = _yes(_ask('Is ' + mailbox + ' new, and used only for these requests? Brokers are then not given it to search by. (y/n)', 'n'))
     person = household.add_or_edit(
         data, name=name, emails=_split_emails(emails), city=city, state=state, mailbox=mailbox,
-        you=you, child=child, guardian=guardian, smtp_server=smtp_server, graph_client_id=client_id)
+        you=you, child=child, guardian=guardian, smtp_server=smtp_server, graph_client_id=client_id, private=private)
     password = ''
     if kind != 'graph':
         whose = 'the mailbox ' + person['mailbox'] + (' that sends for ' + person['name'] if shared else '')

@@ -56,7 +56,7 @@ class HouseholdTests(unittest.TestCase):
         script, log = recorder(self.root)
         os.environ['FAMILY_UPSTREAM_SCRIPT'] = str(script)
         with mock.patch('family.cli._secret', return_value=''), mock.patch('sys.stderr'):
-            code = main(['setup', '--you', '--name', 'Avery Example', '--emails', 'avery.example@example.com',
+            code = main(['setup', '--you', '--privacy-only', '--name', 'Avery Example', '--emails', 'avery.example@example.com',
                          '--city', 'Sampleville', '--state', 'California', '--mailbox', 'avery.privacy' + support.GMAIL])
         self.assertEqual(code, 1)
         self.assertFalse(log.exists())
@@ -67,7 +67,7 @@ class HouseholdTests(unittest.TestCase):
         env = os.environ.copy()
         env['FAMILY_UPSTREAM_SCRIPT'] = str(script)
         completed = subprocess.run(
-            [sys.executable, str(support.ROOT / 'family.py'), 'setup', '--you',
+            [sys.executable, str(support.ROOT / 'family.py'), 'setup', '--you', '--privacy-only',
              '--name', 'Avery Example', '--emails', 'avery.example@example.com',
              '--city', 'Sampleville', '--state', 'CA', '--mailbox', 'avery.privacy' + support.GMAIL],
             input=PASSWORD + '\n', text=True, capture_output=True, cwd=str(support.ROOT), env=env, check=False)
@@ -96,7 +96,7 @@ class HouseholdTests(unittest.TestCase):
         person = {
             'name': 'Avery Example', 'mailbox': 'avery.privacy' + support.GMAIL,
             'emails': ['avery.example@example.com'], 'city': 'Sampleville', 'state': 'California',
-            'place': 'california',
+            'place': 'california', 'mailbox_private': True,
         }
         home = self.root / 'one-home'
         home.mkdir(mode=0o700)
