@@ -10,7 +10,7 @@ from datetime import datetime, timedelta, timezone as tz
 from django.db import transaction
 from django.utils import timezone
 
-from family import household, paths
+from family import household, paths, stop
 
 from . import hh, notify
 from .models import Approval
@@ -39,7 +39,7 @@ def issue(person, requested_by):
     recent = Approval.objects.filter(person_slug=person['slug'], created__gte=timezone.now() - timedelta(days=1)).count()
     if recent >= MAX_LINKS_PER_DAY:
         raise ApprovalError('Three links were already sent for this person today. Use the latest one, or try again tomorrow.')
-    if person.get('signed_on'):
+    if person.get('signed_on') and stop.permission_current(person):
         raise ApprovalError('This person has already signed.')
     address = person.get('approval_email') or ''
     if not address:
@@ -53,8 +53,23 @@ def issue(person, requested_by):
         approval = Approval.objects.create(
             person_slug=person['slug'], email=address, token_digest=_digest(token), requested_by=requested_by,
             expires=timezone.now() + timedelta(days=LINK_DAYS))
-        notify.approval_link(address, agent['name'], person['name'], token, guardian_first)
+        notify.approval_link(address, agent['name'], person['name'], token, guardian_first, again=bool(person.get('signed_on')))
     return approval
+
+
+def ask_again(people, requested_by):
+    """Mail a new link to each relative who signed the earlier, narrower permission. Returns (names mailed, problems)."""
+    mailed, problems = [], []
+    for person in people:
+        if person.get('role') == 'captain' or person.get('self') or not person.get('signed_on') or stop.permission_current(person):
+            continue
+        try:
+            issue(person, requested_by)
+        except Exception as problem:
+            problems.append(person['name'] + ': ' + str(problem))
+        else:
+            mailed.append(person['name'])
+    return mailed, problems
 
 
 def lookup(token):
@@ -114,7 +129,7 @@ def sign(approval, code, typed_name, ticked, address):
         raise ApprovalError('Tick the box to sign.')
     with hh.session() as data:
         person = hh.person_by_slug(data, approval.person_slug)
-        if not person or person.get('signed_on'):
+        if not person or (person.get('signed_on') and stop.permission_current(person)):
             raise ApprovalError('This approval is no longer open.')
         if not _same_name(typed_name, expected_name(person)):
             raise ApprovalError('Type the full name exactly as it is written above: ' + expected_name(person) + '.')

@@ -228,8 +228,10 @@ def record_signature(person, source, when=None):
         number += 1
     shutil.copyfile(source, target)
     target.chmod(0o600)
+    from . import form
     person['signed_on'] = when
     person['signed_file'] = str(target)
+    person['signed_scope'] = form.SCOPE
     return target
 
 

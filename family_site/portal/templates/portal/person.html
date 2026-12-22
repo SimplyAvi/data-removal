@@ -3,10 +3,10 @@
 <h1>{{ person.name }}</h1>
 <p class="muted">{{ person.city }}, {{ person.state }}{% if not person.alone %} · added by {{ agent.name|truncatechars:60 }}{% endif %}</p>
 <div class="card"><div class="row"><strong>Permission</strong>
-<span class="{% if person.signed_on or person.alone %}ok{% endif %}">{% if person.role == 'captain' %}This is the operator, who runs for themselves.{% elif person.alone %}This member asks for themselves, so nobody signs for them.{% elif person.signed_on %}Signed {{ person.signed_on }}{% else %}Not signed yet. Nothing runs for this person.{% endif %}</span></div>
+<span class="{% if person.signed_on or person.alone %}ok{% endif %}">{% if person.role == 'captain' %}This is the operator, who runs for themselves.{% elif person.alone %}This member asks for themselves, so nobody signs for them.{% elif person.signed_on and person.permission_current %}Signed {{ person.signed_on }}{% elif person.signed_on %}Signed {{ person.signed_on }}, for data brokers only. The steps that ask companies to stop marketing wait until they sign the wider permission.{% else %}Not signed yet. Nothing runs for this person.{% endif %}</span></div>
 {% if manage and person.alone or manage and person.signed_on %}<form method="post" action="{% url 'send_letters' person.slug %}">{% csrf_token %}<button>Send the first letters</button></form>{% endif %}
 {% if person.signed_at %}<p class="muted">Signed {{ person.signed_at }}{% if person.signed_name %} as {{ person.signed_name }}{% endif %}.</p>{% endif %}
-{% if manage and not person.alone and not person.signed_on %}
+{% if manage and person.needs_signature %}
 <form method="post" action="{% url 'send_approval' person.slug %}">{% csrf_token %}<button>Mail the approval link to {{ person.approval_email }}</button></form>
 <form method="post" action="{% url 'upload_scan' person.slug %}" enctype="multipart/form-data">{% csrf_token %}{{ scan_form.as_p }}<button class="plain">Upload a signed paper form</button></form>
 {% endif %}
@@ -15,6 +15,8 @@
 {% if forms_waiting %}<div class="card"><div class="row"><strong>Forms to fill in</strong><span class="pill">{{ forms_waiting }} waiting</span></div>
 <p>{% if forms_waiting == 1 %}One company takes{% else %}{{ forms_waiting }} companies take{% endif %} requests only through their own form. Fill each one in, then record it on the forms page so the time they have to answer starts.</p>
 <p><a href="{% url 'forms' person.slug %}">Open the forms page</a></p></div>{% endif %}
+<div class="card"><div class="row"><strong>Stop calls, texts and mail</strong><span>{{ results.stop.0 }} of {{ results.stop.1 }} steps done</span></div>
+<p class="muted">What each step stops, its price, the official link and who does it. <a href="{% url 'stop' person.slug %}">Open the steps</a></p></div>
 <h2>Results</h2>
 <div class="card">
 <table><tr><th>Sent</th><th>Said deleted</th><th>No record</th><th>Refused</th><th>ID demanded</th><th>Waiting</th></tr>

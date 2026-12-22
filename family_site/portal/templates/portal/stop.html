@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Stop calls, texts and mail</h1>
+<p class="muted">{{ person.name }} · {{ done }} of {{ total }} steps done{% if waiting %} · {{ waiting }} waiting for a signature{% endif %} · <a href="{% url 'person' person.slug %}">Back to {{ person.name }}</a></p>
+{% if waiting %}<div class="card"><p>{{ waiting }} step{{ waiting|pluralize }} below ask companies to stop marketing for {{ person.name }}. They wait until {{ person.name }} signs the wider permission. <a href="{% url 'person' person.slug %}">Ask them to sign</a></p></div>{% endif %}
+{% if manage %}
+<form method="post" action="{% url 'stop_profile' person.slug %}" class="card"><strong>Their phone and mail</strong>
+<p class="muted">This picks which steps apply. Leave a choice as not sure and every step that might apply stays.</p>
+{{ profile_form.as_p }}<button class="plain" type="submit">Save</button></form>
+{% endif %}
+<div class="card"><div class="row"><strong>Steps only they can do on their phone: {{ phone_count }}</strong>
+<span><a href="{% url 'phone_print' person.slug %}">Print them as one page</a></span></div>
+{% if manage and phone_to %}<form method="post" action="{% url 'phone_send' person.slug %}">{% csrf_token %}<button class="plain" type="submit">Email the page to {{ phone_to }}</button></form>{% endif %}
+<p class="muted">The page lists only the phone steps. Either of you can mark them done.</p></div>
+{% for group, rows in groups %}
+<h2>{{ group }}</h2>
+{% for row in rows %}
+<div class="card" id="step-{{ row.id }}">
+<div class="row"><strong>{{ row.title }}</strong>
+<span class="pill {% if row.done %}ok{% endif %}">{% if row.done %}Done {{ row.done }}{% elif row.waiting %}Waiting for a signature{% else %}Not done{% endif %}</span></div>
+<p class="muted" style="margin:.2rem 0">{{ row.detail }}</p>
+<table><tr><th>Stops</th><td>{{ row.stops }}</td></tr>
+<tr><th>Price</th><td>{{ row.price }}{% if row.optional %} · optional{% endif %}</td></tr>
+<tr><th>Who does it</th><td>{{ row.who_label }}</td></tr>
+{% if row.url %}<tr><th>Official link</th><td><a href="{{ row.url }}" rel="noopener noreferrer">{{ row.url }}</a></td></tr>{% endif %}</table>
+{% if manage %}<form method="post" action="{% url 'stop_mark' person.slug %}">{% csrf_token %}<input type="hidden" name="step" value="{{ row.id }}">
+{% if row.done %}<input type="hidden" name="action" value="undo"><button class="plain" type="submit">Clear</button>
+{% elif row.waiting %}<button class="plain" type="button" disabled>Waiting for a signature</button>
+{% else %}<input type="hidden" name="action" value="done"><button type="submit">Done</button>{% endif %}</form>{% endif %}
+</div>
+{% endfor %}{% endfor %}
+{% endblock %}

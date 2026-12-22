@@ -1,6 +1,6 @@
 """The only way the site touches household.json: through family/household.py, under one lock."""
 
-from family import form as family_form, household, ps_config, upstream
+from family import checklist, form as family_form, household, ps_config, stop, upstream
 from family.errors import HouseholdError
 
 __all__ = ['HouseholdError', 'session', 'add_relative', 'add_self', 'agent_for', 'runs_alone', 'sender_of', 'form_body', 'first_name', 'person_by_slug']
@@ -102,3 +102,27 @@ def edit_person(data, slug, *, city, state, emails, zip_code='', phone='', alias
     if not captain and not own and approval_email is not None and household.EMAIL.fullmatch(approval_email.strip()):
         updated['approval_email'] = approval_email.strip()
     return updated
+
+
+def set_phone_profile(data, slug, *, carrier, phone_os, landline, mail_for):
+    """What decides which stop steps apply. Empty means unknown, so every step that might apply is shown."""
+    person = person_by_slug(data, slug)
+    if person is None:
+        raise HouseholdError('No such person.')
+    if carrier and carrier not in stop.CARRIERS:
+        raise HouseholdError('Choose a carrier from the list.')
+    if phone_os and phone_os not in stop.OSES:
+        raise HouseholdError('Choose iPhone or Android.')
+    if mail_for not in stop.MAIL_FOR:
+        raise HouseholdError('Choose who the mail is for.')
+    person.update(carrier=carrier, phone_os=phone_os, landline=bool(landline), mail_for=mail_for)
+    return person
+
+
+def mark_step(data, slug, step_id, done):
+    """Record a step done today, or clear it, in the same checklist the terminal command writes."""
+    person = person_by_slug(data, slug)
+    if person is None:
+        raise HouseholdError('No such person.')
+    checklist.mark(person, step_id, done, household.today())
+    return person

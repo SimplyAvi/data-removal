@@ -1,0 +1,151 @@
+"""The Stop calls, texts and mail page, its printable phone page, and the emailed phone page."""
+
+import secrets
+from datetime import timedelta
+
+from django.contrib import messages
+from django.http import Http404
+from django.shortcuts import redirect, render
+from django.utils import timezone
+from django.views.decorators.http import require_http_methods, require_POST
+
+from family import stop
+
+from . import approvals, forms, hh, mail, notify, scope
+from .approvals import _digest
+from .models import PhoneLink
+from .views import _managed, _person_or_404, ready
+
+PHONE_LINK_DAYS = 30
+GROUPS = ('Calls', 'Texts', 'Mail', 'Phone', 'Email', 'Identity', 'Family')
+
+
+def _grouped(rows):
+    return [(name, [row for row in rows if row['group'] == name]) for name in GROUPS if any(row['group'] == name for row in rows)]
+
+
+def _profile_form(person):
+    return forms.StopProfileForm(initial={'carrier': person.get('carrier', ''), 'phone_os': person.get('phone_os', ''),
+                                          'landline': person.get('landline', False), 'mail_for': person.get('mail_for', '')})
+
+
+@ready
+def stop_page(request, slug):
+    person, _agent = _person_or_404(request, slug)
+    manage = scope.can_manage(request.user, person)
+    rows = stop.steps_for(person)
+    done, total = stop.progress(person)
+    return render(request, 'portal/stop.html', {
+        'person': person, 'manage': manage, 'groups': _grouped(rows), 'done': done, 'total': total,
+        'waiting': sum(1 for row in rows if row['waiting']), 'profile_form': _profile_form(person),
+        'phone_count': len(stop.phone_steps(person)), 'phone_to': person.get('approval_email') or '',
+    })
+
+
+@ready
+@require_POST
+def stop_mark(request, slug):
+    _managed(request, slug)
+    step_id = request.POST.get('step', '')
+    done = request.POST.get('action') == 'done'
+    try:
+        with hh.session() as data:
+            hh.mark_step(data, slug, step_id, done)
+    except hh.HouseholdError as problem:
+        messages.error(request, str(problem))
+    return redirect('stop', slug=slug)
+
+
+@ready
+@require_POST
+def stop_profile(request, slug):
+    _managed(request, slug)
+    form = forms.StopProfileForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, 'Choose from the lists.')
+        return redirect('stop', slug=slug)
+    try:
+        with hh.session() as data:
+            hh.set_phone_profile(data, slug, carrier=form.cleaned_data['carrier'], phone_os=form.cleaned_data['phone_os'],
+                                 landline=form.cleaned_data['landline'], mail_for=form.cleaned_data['mail_for'])
+    except hh.HouseholdError as problem:
+        messages.error(request, str(problem))
+    else:
+        messages.success(request, 'Saved. The steps below now fit their phone and mail.')
+    return redirect('stop', slug=slug)
+
+
+@ready
+def phone_print(request, slug):
+    person, _agent = _person_or_404(request, slug)
+    return render(request, 'portal/phone_print.html', {'person': person, 'rows': stop.phone_steps(person)})
+
+
+@ready
+@require_POST
+def phone_send(request, slug):
+    person = _managed(request, slug)
+    address = person.get('approval_email') or (person.get('emails') or [''])[0]
+    rows = stop.phone_steps(person)
+    if not address or not rows:
+        messages.error(request, 'There is no address to send the phone page to.')
+        return redirect('stop', slug=slug)
+    token = secrets.token_urlsafe(32)
+    with hh.session() as data:
+        agent = dict(hh.agent_for(data, person))
+    try:
+        notify.phone_page(address, agent['name'], person['name'], token, [row['title'] for row in rows])
+    except mail.MailError as problem:
+        messages.error(request, 'The mail did not go out: ' + str(problem))
+        return redirect('stop', slug=slug)
+    PhoneLink.objects.create(person_slug=slug, token_digest=_digest(token), sent_to=address, created_by=request.user,
+                             expires=timezone.now() + timedelta(days=PHONE_LINK_DAYS))
+    messages.success(request, 'The phone page was mailed to ' + address + '.')
+    return redirect('stop', slug=slug)
+
+
+@ready
+@require_POST
+def resign_all(request):
+    """Mail each signed relative a new approval link for the wider permission."""
+    with hh.session() as data:
+        mine = [dict(person) for person in scope.visible(request.user, data) if scope.can_manage(request.user, person)]
+    mailed, problems = approvals.ask_again(mine, request.user)
+    if mailed:
+        messages.success(request, 'A new approval link was mailed to ' + ', '.join(mailed) + '.')
+    if problems:
+        messages.error(request, 'Not mailed: ' + '; '.join(problems))
+    if not mailed and not problems:
+        messages.success(request, 'Nobody needs to sign again.')
+    return redirect('index')
+
+
+def _link(token):
+    link = PhoneLink.objects.filter(token_digest=_digest(token or '')).first()
+    if not link or link.expires < timezone.now():
+        return None
+    return link
+
+
+@require_http_methods(['GET', 'POST'])
+def phone_shared(request, token):
+    link = _link(token)
+    if link is None:
+        raise Http404()
+    if request.method == 'POST':
+        try:
+            with hh.session() as data:
+                person = hh.person_by_slug(data, link.person_slug)
+                item = stop.by_id(request.POST.get('step', ''))
+                if person is None or item is None or item['who'] != 'person':
+                    raise hh.HouseholdError('That step is not on this page.')
+                hh.mark_step(data, link.person_slug, item['id'], request.POST.get('action') == 'done')
+        except hh.HouseholdError as problem:
+            messages.error(request, str(problem))
+        return redirect('phone_shared', token=token)
+    with hh.session() as data:
+        person = hh.person_by_slug(data, link.person_slug)
+        person = dict(person) if person else None
+    if person is None:
+        raise Http404()
+    return render(request, 'portal/phone_shared.html', {'person': person, 'rows': stop.phone_steps(person), 'token': token})

@@ -31,6 +31,16 @@ A member enters their own details and their own mailbox (Gmail, Yahoo, iCloud, A
 
 Some companies take requests only through their own form. The household list and each person's page show how many forms wait in that person's letters folder, and the first letters page points to them too. The forms page lists each one with a link to their form, the details to give and the request text. After submitting a form on the company's site, press I submitted it: the site runs the letters tool's `sent` in that person's own folder, through the family launcher, and shows the date their answer is due. A relative's forms show only once their signed form is recorded, because their requests go with that permission. The operator and the member who manages the person see the page; a viewer does not.
 
+## Stop calls, texts and mail
+
+Each person's page links to a Stop calls, texts and mail page: their 17 older steps plus the steps that fit their state, carrier, phone and mail (state do-not-call list, carrier blocker and privacy switches, Truecaller, landline blocking, texts, and the prescreened-offer, catalog, phone-book, coupon and DMAchoice opt-outs, plus California DROP). Each step shows what it stops, its price, its official link and who does it: the site, the member on the web, or the person on their phone. Done writes the date into the same `household.json` checklist that `python3 family.py checklist NAME` reads, so the older 17 dates stay.
+
+Phone-only steps go to the person as one page, printed or mailed as a link that works for 30 days and shows only those steps. Either the person or the member may mark them.
+
+The permission in `family/form.py` now also covers asking companies to stop marketing calls, texts and mail, including on do-not-call lists. A relative who signed the earlier, brokers-only form (no `signed_scope` in their record) has the company-facing steps shown as waiting. The home page offers to mail each of them a new approval link, and the steps open once they sign again. The operator and a member on their own mailbox never wait.
+
+State lists, carrier pages and prices were read or searched on 22 December 2026. Re-check a price before relying on it. Some sites (OptOutPrescreen, Mississippi, Massachusetts, Mint, Spectrum, California's privacy page) refuse automated reads, so those links were not opened by a program.
+
 ## Tests
 
 ```

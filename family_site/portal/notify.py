@@ -27,9 +27,17 @@ def invite_viewer(to, inviter_name, person_name):
           'Sign in with this email address at ' + _url('account_login') + ' and you get a 6-digit code by mail. There is no password.\n')
 
 
-def approval_link(to, agent_name, person_name, token, guardian_first=''):
+def approval_link(to, agent_name, person_name, token, guardian_first='', again=False):
     greeting = guardian_first or hh.first_name(person_name)
     who = ('your child ' + hh.first_name(person_name)) if guardian_first else 'you'
+    if again:
+        _send(to, 'Please approve a wider permission',
+              'Hi ' + greeting + ',\n\n' + hh.first_name(agent_name) + ' would like to do more for ' + who + ': ask companies to stop marketing calls, texts and mail, '
+              'including by adding ' + ('your child' if guardian_first else 'your') + ' numbers and address to do-not-call and do-not-mail lists. '
+              'Your earlier permission only covers data brokers and people-search sites.\n\n'
+              'Open this link, ask for a code to this address, read the wider permission and sign it:\n' + _url('approve', token) + '\n\n'
+              'The link works for 7 days. Until you sign, the new steps wait and the earlier permission stays as it was.\n')
+        return
     _send(to, 'Please approve a removal request',
           'Hi ' + greeting + ',\n\n' + hh.first_name(agent_name) + ' wants to ask data brokers to remove the details of ' + who + ' from their lists, '
           'and needs ' + 'your' + ' signed permission first.\n\n'
@@ -46,3 +54,11 @@ def signed(to, person_name, agent_name, when):
     _send(to, 'Permission recorded',
           'Hi ' + hh.first_name(person_name) + ',\n\nYour signed permission for ' + hh.first_name(agent_name) + ' was recorded on ' + when + '.\n'
           'You can withdraw it at any time by telling ' + hh.first_name(agent_name) + ' in writing.\n')
+
+
+def phone_page(to, agent_name, person_name, token, titles):
+    _send(to, 'Your phone steps to stop scam calls and texts',
+          'Hi ' + hh.first_name(person_name) + ',\n\n' + hh.first_name(agent_name) + ' sent a short list of steps that only you can do on your own phone:\n\n'
+          + '\n'.join('- ' + title for title in titles) + '\n\n'
+          'Open this page on your phone to see how, and press Done on each one as you finish it:\n' + _url('phone_shared', token) + '\n\n'
+          'The link works for 30 days and shows only these steps.\n')

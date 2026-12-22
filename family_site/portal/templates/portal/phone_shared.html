@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Your phone steps</h1>
+<p class="muted">{{ person.name }}. These are the steps only you can do, on your own phone. Press Done when you finish one.</p>
+{% for row in rows %}
+<div class="card">
+<div class="row"><strong>{{ row.title }}</strong><span class="pill {% if row.done %}ok{% endif %}">{% if row.done %}Done {{ row.done }}{% else %}Not done{% endif %}</span></div>
+<p class="muted" style="margin:.2rem 0">{{ row.detail }}</p>
+<p style="margin:.2rem 0">Stops: {{ row.stops }}. Price: {{ row.price }}.{% if row.url %} <a href="{{ row.url }}" rel="noopener noreferrer">Official page</a>{% endif %}</p>
+<form method="post">{% csrf_token %}<input type="hidden" name="step" value="{{ row.id }}">
+{% if row.done %}<input type="hidden" name="action" value="undo"><button class="plain" type="submit">Clear</button>
+{% else %}<input type="hidden" name="action" value="done"><button type="submit">Done</button>{% endif %}</form>
+</div>{% empty %}<p>No phone steps apply.</p>{% endfor %}
+{% endblock %}

@@ -9,7 +9,7 @@ from django.shortcuts import redirect, render
 from django.views.decorators.http import require_http_methods, require_POST
 from django.utils.safestring import mark_safe
 
-from family import checklist, household, paths, report
+from family import checklist, household, paths, report, stop
 
 from . import accounts, approvals, company_forms, forms, hh, jobs, mail, notify, scope
 from .models import Profile, ViewAccess
@@ -54,12 +54,15 @@ def _results(person):
         'counts': report.outcomes(state),
         'people_search': mark_safe(report.people_search_html(person)),
         'checklist': (done, total),
+        'stop': stop.progress(person),
     }
 
 
 def _row(person, user):
     manage = scope.can_manage(user, person)
-    return {'person': person, 'manage': manage, 'alone': hh.runs_alone(person), 'forms': company_forms.count(person) if manage else 0}
+    alone = hh.runs_alone(person)
+    again = not alone and bool(person.get('signed_on')) and not stop.permission_current(person)
+    return {'person': person, 'manage': manage, 'alone': alone, 'again': again, 'forms': company_forms.count(person) if manage else 0}
 
 
 @ready
@@ -70,7 +73,7 @@ def index(request):
     rows = [_row(person, request.user) for person in shown]
     role = request.user.profile.role
     context = {
-        'rows': rows, 'role': role, 'operator_missing': operator is None,
+        'rows': rows, 'role': role, 'again_count': sum(1 for row in rows if row['again'] and row['manage']), 'operator_missing': operator is None,
         'relative_form': forms.RelativeForm() if role != Profile.VIEWER else None,
         'member_form': forms.InviteMemberForm() if role == Profile.OPERATOR else None,
         'members': Profile.objects.filter(role=Profile.MEMBER).select_related('user') if role == Profile.OPERATOR else [],
@@ -153,7 +156,8 @@ def _person_or_404(request, slug):
     with hh.session() as data:
         person = hh.person_by_slug(data, slug)
         allowed = person is not None and any(item['slug'] == slug for item in scope.visible(request.user, data))
-        person = dict(person, alone=hh.runs_alone(person)) if allowed else None
+        person = dict(person, alone=hh.runs_alone(person), permission_current=stop.permission_current(person),
+                      needs_signature=not hh.runs_alone(person) and not (person.get('signed_on') and stop.permission_current(person))) if allowed else None
         agent = hh.agent_for(data, person) if person else None
         agent = dict(agent) if agent else None
     if not person:
@@ -305,7 +309,7 @@ def approve(request, token):
         person = hh.person_by_slug(data, approval.person_slug)
         person = dict(person) if person else None
         body = hh.form_body(data, person) if person else ''
-    if person is None or person.get('signed_on'):
+    if person is None or (person.get('signed_on') and stop.permission_current(person)):
         return render(request, 'portal/approve_closed.html', status=404)
     wanted = approvals.expected_name(person)
     first = hh.first_name(wanted)

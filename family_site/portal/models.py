@@ -50,3 +50,13 @@ class Job(models.Model):
     started_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name='+')
     created = models.DateTimeField(auto_now_add=True)
     finished = models.DateTimeField(null=True, blank=True)
+
+
+class PhoneLink(models.Model):
+    """A mailed link to one person's phone-only steps. Only a digest is stored; the link marks steps done and nothing else."""
+    person_slug = models.CharField(max_length=60)
+    token_digest = models.CharField(max_length=64, unique=True)
+    sent_to = models.EmailField()
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name='+')
+    created = models.DateTimeField(auto_now_add=True)
+    expires = models.DateTimeField()

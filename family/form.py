@@ -11,6 +11,10 @@ from pathlib import Path
 
 from . import household, paths
 
+# Bumped when the permission's wording widens. 1 covered data brokers and people-search sites only;
+# 2 also covers companies that market by phone, text or mail. A signature records the number it was given under.
+SCOPE = 2
+
 # Public regulation text, not a paraphrase. A broker asked for proof gets this page.
 CCR_7063 = (
     '(a) When a consumer uses an authorized agent to submit a request to delete, request to correct, '
@@ -47,13 +51,15 @@ def render(person, operator):
         agent_block = (
             '<p>Authorized agent: <strong>' + e(agent) + '</strong>. '
             'This person lets the agent request deletion and opt-out of their personal information '
-            'from data brokers and people-search sites, for that purpose only.</p>'
+            'from data brokers and people-search sites, and ask companies to stop marketing calls, texts and mail '
+            'to them, including on do-not-call lists, for that purpose only.</p>'
         )
     else:
         agent_block = (
             '<p>This person runs the requests for themselves. No separate agent is appointed. '
             'The request is still limited to deletion and opt-out of their personal information '
-            'from data brokers and people-search sites, for that purpose only.</p>'
+            'from data brokers and people-search sites, and to asking companies to stop marketing calls, texts and mail, '
+            'including on do-not-call lists, for that purpose only.</p>'
         )
     if person.get('child'):
         signature = (
@@ -82,7 +88,7 @@ def render(person, operator):
 </head>
 <body>
 <h1>Authorization to request deletion and opt-out</h1>
-<p>Data brokers and people-search sites only. For that purpose only. One year. Revocable in writing.</p>
+<p>Data brokers, people-search sites, and companies that market by phone, text or mail. For that purpose only. One year. Revocable in writing.</p>
 ''' + agent_block + '''
 <h2>Person</h2>
 <p>Name: <strong>''' + e(person['name']) + '''</strong><br>
@@ -92,6 +98,7 @@ Emails brokers may already know: ''' + (emails or '(none)') + '''<br>
 <h2>What this permission allows</h2>
 <ul>
 <li>The person lets the named agent, or themselves if no agent is named, request deletion and opt-out of their personal information from data brokers and people-search sites.</li>
+<li>The person also lets them ask companies to stop marketing calls, texts and mail to the person, including by adding the person’s numbers and address to do-not-call and do-not-mail lists.</li>
 <li>That is the only purpose. The information is not to be used for anything else.</li>
 <li>This permission lasts one year from the date signed.</li>
 <li>It can be withdrawn in writing at any time. Withdrawal stops new requests. It does not undo a request already sent.</li>

@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Phone steps for {{ person.name }}</title>
+<style>
+ @page { size: letter; margin: 0.7in; }
+ body { font: 16px/1.45 Georgia, serif; color: #111; max-width: 40rem; margin: 2rem auto; }
+ h1 { font-size: 1.4rem; } li { margin: 0 0 1rem; } .box { display: inline-block; width: 1rem; height: 1rem; border: 1.5px solid #111; margin-right: .5rem; vertical-align: -2px; }
+ small { color: #444; display: block; } .note { color: #444; font-size: .9rem; }
+</style></head><body>
+<h1>Steps to stop scam calls and texts, for {{ person.name }}</h1>
+<p class="note">Each one is done on your own phone. Tick the box when you finish.</p>
+<ol>{% for row in rows %}
+<li><span class="box"></span><strong>{{ row.title }}</strong>{% if row.done %} (done {{ row.done }}){% endif %}
+<small>{{ row.detail }}</small><small>Stops: {{ row.stops }}. Price: {{ row.price }}.</small>{% if row.url %}<small>{{ row.url }}</small>{% endif %}</li>
+{% endfor %}</ol>
+<p class="note">Print this page from the browser's print command, or save it as a PDF.</p>
+</body></html>

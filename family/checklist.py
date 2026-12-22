@@ -78,12 +78,19 @@ BY_ID = {step['id']: step for step in STEPS}
 def step(step_id):
     found = BY_ID.get(step_id)
     if not found:
-        raise HouseholdError('Unknown step ' + step_id + '. Steps: ' + ', '.join(BY_ID) + '.')
+        # The newer steps live in stop.py and share this record. Imported here because stop.py imports this module.
+        from . import stop
+        found = stop.by_id(step_id)
+    if not found:
+        from . import stop
+        raise HouseholdError('Unknown step ' + step_id + '. Steps: ' + ', '.join(list(BY_ID) + [item['id'] for item in stop.NEW_STEPS]) + '.')
     return found
 
 
 def mark(person, step_id, done, today):
     found = step(step_id)
+    from . import stop
+    stop.check_mark(person, step_id, done)
     done_map = person.setdefault('checklist', {})
     if done:
         done_map[found['id']] = today
@@ -117,6 +124,8 @@ def lines_for(person, extra=()):
     rows.append('Paid, optional: ' + PAID['title'] + ', ' + PAID['price'])
     rows.append('   ' + PAID['url'])
     rows.append('   ' + PAID['detail'])
+    rows.append('')
+    rows.append('More steps for calls, texts and mail are on the family site, on each person’s Stop calls, texts and mail page. They are marked here with: python3 family.py checklist NAME --done STEP')
     if extra:
         rows.append('')
         rows.append('Also, from the letters tool for this state:')

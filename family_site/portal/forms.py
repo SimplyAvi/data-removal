@@ -1,5 +1,7 @@
 from django import forms
 
+from family import stop
+
 
 def _split(text):
     return [part.strip() for part in text.replace('\n', ',').split(',') if part.strip()]
@@ -84,3 +86,10 @@ class EditForm(forms.Form):
     aliases = forms.CharField(label='Other names used, separated by commas', required=False, max_length=300)
     emails = forms.CharField(label='Emails brokers may already know, separated by commas', max_length=300)
     approval_email = forms.EmailField(label='Email that gets the approval link', required=False)
+
+
+class StopProfileForm(forms.Form):
+    carrier = forms.ChoiceField(label='Phone carrier', required=False, choices=[('', 'Not sure')] + list(stop.CARRIERS.items()))
+    phone_os = forms.ChoiceField(label='Their phone', required=False, choices=[('', 'Not sure, or both')] + list(stop.OSES.items()))
+    landline = forms.BooleanField(label='They also have a landline', required=False)
+    mail_for = forms.ChoiceField(label='The mail is for', required=False, choices=list(stop.MAIL_FOR.items()))
