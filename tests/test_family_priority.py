@@ -6,6 +6,7 @@ write to the two caller-ID apps, Hiya and Eyecon, that neither the letters list 
 forms reach. The two addresses are the ones the request gave.
 """
 
+import importlib.util
 import json
 import os
 import shlex
@@ -17,6 +18,9 @@ from family import household, priority
 from tests.test_family_first_batch import PERMISSION, REF, HouseholdJourney
 from tests.test_family_new_letters import NewLettersJourneyTests, pointed
 
+_spec = importlib.util.spec_from_file_location('_family_launch_under_test', support.ROOT / 'family' / 'launch.py')
+launch = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(launch)
 SHIPPED = json.loads((support.ROOT / 'src' / 'fuck_data_brokers' / 'data' / 'brokers.json').read_text(encoding='utf-8'))['brokers']
 # Built from parts so the repository's leak check sees no literal mailbox address.
 HIYA, EYECON = 'dpo' + '@hiya.com', 'privacy' + '@instabridge.com'
@@ -41,12 +45,14 @@ class MatchingTests(unittest.TestCase):
                               ('Acxiom', 'Axiom Law Group'), ('Hiya', 'Hiyatt Marketing'), ('L2', 'L2000 Holdings')):
             self.assertFalse(priority.matches(by_name[listed], other), listed + ' / ' + other)
 
-    def test_the_shipped_broker_list_holds_most_of_the_companies_and_none_is_matched_twice_as_two(self):
+    def test_the_shipped_broker_list_holds_most_of_the_companies_and_no_broker_is_matched_by_two_entries(self):
         rows = priority.company_rows(SHIPPED, {})
         self.assertGreaterEqual(sum(row['on_list'] for row in rows), 65)
         listed = {row['name']: row for row in rows}
         for name in ('Wiland', 'Acxiom', 'ATTOM', 'i360', 'Cox Automotive', 'Spokeo'):
             self.assertTrue(listed[name]['on_list'], name)
+        hits = [key for key, broker in SHIPPED.items() for entry in priority.ENTRIES if priority.matches(entry, broker['name'])]
+        self.assertEqual(len(hits), len(set(hits)))
 
     def test_order_puts_the_caller_id_apps_first_then_the_list_in_its_own_order(self):
         brokers = {'a': {'name': 'ZZZ Unlisted Co', 'email': 'x@example.com'},
@@ -54,6 +60,42 @@ class MatchingTests(unittest.TestCase):
                    'c': {'name': 'Acxiom LLC', 'email': 'a@example.com'},
                    'd': {'name': 'Eyecon', 'email': 'Privacy' + '@Instabridge.com'}}
         self.assertEqual(priority.keys_in_order(brokers), ['d', 'c', 'b'])
+
+    def test_once_the_list_runs_short_the_rest_follow_in_the_tools_name_order_and_nobody_is_written_twice(self):
+        brokers = {'k1': {'name': 'Zebra Records', 'email': 'z@example.com'}, 'k2': {'name': 'Acme Finder', 'email': 'a@example.com'},
+                   'k3': {'name': 'Wiland, Inc.', 'email': 'w@example.com'}, 'k4': {'name': 'Acxiom LLC', 'email': 'x@example.com'},
+                   'k5': {'name': 'Mid Records', 'email': 'm@example.com'}}
+        state, asked, calls = {'brokers': brokers}, set(), []
+
+        def tool_prepare(state, limit=20, match='', forms=False, everything=False, confirm=None, keys=None, my_number=None, batch=False):
+            """What the letters tool does with `keys` and `limit`: unasked brokers by name, up to the limit."""
+            calls.append((keys, limit))
+            chosen = state['brokers'].items() if keys is None else [(k, state['brokers'][k]) for k in keys]
+            made = []
+            for key, broker in sorted(chosen, key=lambda item: item[1]['name'].lower()):
+                if len(made) < limit and key not in asked:
+                    asked.add(key)
+                    made.append(key)
+            return made
+
+        wrapped = launch.wrap_prepare(tool_prepare)
+        first = wrapped(state, 4)
+        brokers_after = state['brokers']
+        added = [key for key in brokers_after if key.startswith('me-')]
+        self.assertEqual(len(added), 2, 'the two caller-ID apps are added once')
+        self.assertEqual([brokers_after[key]['name'] for key in first[:2]], ['Eyecon', 'Hiya'])
+        self.assertEqual(first[2:], ['k4', 'k3'], 'the list companies come in the list order: Acxiom, then Wiland')
+        second = wrapped(state, 4)
+        self.assertEqual(second, ['k2', 'k5', 'k1'], 'after the list, the rest in the tool\'s name order')
+        self.assertEqual(len(first + second), len(set(first + second)))
+        self.assertEqual(len([key for key in state['brokers'] if key.startswith('me-')]), 2, 'a second run adds the apps again')
+
+    def test_a_call_that_names_a_company_or_forms_is_left_as_the_tool_makes_it(self):
+        seen = []
+        wrapped = launch.wrap_prepare(lambda *args: seen.append(args) or [])
+        wrapped({'brokers': {}}, 7, 'acxiom')
+        wrapped({'brokers': {}}, 7, forms=True)
+        self.assertEqual([args[1:4] for args in seen], [(7, 'acxiom', False), (7, '', True)])
 
     def test_pace_defaults_to_first_20_and_ignores_an_unknown_word(self):
         self.assertEqual(priority.pace_limit({}), 20)
@@ -125,6 +167,8 @@ class WeeklyRunJourneyTests(HouseholdJourney):
         again = self.new_letters(before)
         self.assertEqual(len(again), 20)
         self.assertFalse({HIYA, EYECON} & {address for _n, address in again})
+        for name, _address in again:
+            self.assertTrue(self.listed(name), name + ' is not on the list')
         companies = [request['broker'] for request in self.state('avery-example')['requests'].values()]
         self.assertEqual(len(companies), len(set(companies)))
 

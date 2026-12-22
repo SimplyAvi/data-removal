@@ -169,10 +169,8 @@ def ensure_caller_id_apps(state):
 
 
 def company_rows(brokers, requests):
-    """One row per listed company: the brokers matched and what the person's folder holds for them.
-
-    `state` is one of: not on the tool's list, nothing written yet, or the request's own state words.
-    """
+    """One row per listed company: its name and group, whether the tool's list holds it (`on_list`), how many letters
+    were written to it (`written`) and the raw state of each (`states`)."""
     asked = {}
     for request in (requests or {}).values():
         if isinstance(request, dict):
@@ -181,6 +179,5 @@ def company_rows(brokers, requests):
     for entry in ENTRIES:
         keys = [key for key, broker in brokers.items() if matches(entry, broker.get('name', '')) and not broker.get('same_as')]
         states = [request.get('state', '') for key in keys for request in asked.get(key, [])]
-        rows.append({'name': entry[0], 'group': GROUPS[entry[1]], 'on_list': bool(keys), 'brokers': len(keys), 'states': states,
-                     'written': len(states), 'waiting': sum(1 for key in keys if key not in asked)})
+        rows.append({'name': entry[0], 'group': GROUPS[entry[1]], 'on_list': bool(keys), 'states': states, 'written': len(states)})
     return rows

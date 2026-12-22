@@ -22,14 +22,11 @@ priority = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(priority)
 
 
-def install_priority():
-    """Wrap tracker.prepare so a plain run of new letters, as `auto` and `letters` make it, takes the list first.
+def wrap_prepare(original):
+    """The tool's prepare, changed so a plain run of new letters, as `auto` and `letters` make it, takes the list first.
 
     A call that names a company, forms, keys, a batch or a number is the person's own choice and is left alone.
     """
-    from fuck_data_brokers import tracker
-    original = tracker.prepare
-
     def prepare(state, limit=20, match='', forms=False, everything=False, confirm=None, keys=None, my_number=None, batch=False):
         if forms or match or everything or keys is not None or my_number is not None or batch:
             return original(state, limit, match, forms, everything, confirm, keys, my_number, batch)
@@ -53,7 +50,13 @@ def install_priority():
             made += original(state, limit - len(made), confirm=ask)
         return made
 
-    tracker.prepare = prepare
+    return prepare
+
+
+def install_priority():
+    from fuck_data_brokers import tracker
+    tracker.prepare = wrap_prepare(tracker.prepare)
+
 
 if __name__ == '__main__':
     note = sender.from_env()
