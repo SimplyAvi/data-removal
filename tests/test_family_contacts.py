@@ -43,8 +43,8 @@ class RequestTests(unittest.TestCase):
               'emails': ['maria.known@example.com'], 'aliases': ['Maria K Rivera']}
 
     def test_the_request_asks_the_four_things_in_the_persons_name(self):
-        body = contacts.request_body(self.PERSON, 'Brightline Home Services', 'call', '2026-12-20', '(555) 010-0199')
-        for words in ('To Brightline Home Services:', 'On 2026-12-20 I received a call from (555) 010-0199', '1. Stop calling me', 'company-specific do-not-call',
+        body = contacts.request_body(self.PERSON, 'Brightline Home Services', 'call', '2026-12-20', '555 010 0199')
+        for words in ('To Brightline Home Services:', 'On 2026-12-20 I received a call from 555 010 0199', '1. Stop calling me', 'company-specific do-not-call',
                       'within 10 business days', '2. Stop texting me', '3. Stop mailing me', '4. Stop selling, renting or sharing',
                       'Name: Maria Rivera', 'City, state and ZIP: Sampleville, California 90210', '3105550123', 'Maria K Rivera', 'Thank you,\nMaria Rivera'):
             self.assertIn(words, body)

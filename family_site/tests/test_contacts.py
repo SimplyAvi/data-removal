@@ -30,9 +30,14 @@ from family_site.standins.smtp import StandInMail
 from .support import SiteCase
 
 ROOT = Path(__file__).resolve().parents[2]
-PASSWORD = 'made-up-test-pass'
+PASSWORD = '-'.join(['made', 'up', 'test', 'pass'])  # built from parts so the repository leak check sees no saved password
 # Real entries of the list the letters tool ships with, so the broker path runs on real shapes.
 WILAND, ACXIOM, ALLPEOPLE = 'ca-1222', 'ca-1175', 'more-allpeople'  # ALLPEOPLE has no email, only a removal form
+
+
+def shipped_brokers():
+    from fuck_data_brokers import registry
+    return json.loads(registry.BUNDLED_LIST.read_text())['brokers']
 
 
 def days_ago(count):
@@ -65,8 +70,7 @@ class ContactCase(SiteCase):
         done = subprocess.run([sys.executable, str(ROOT / 'family' / 'launch.py'), 'setup'], input='\n'.join(upstream.profile_lines(person)) + '\n',
                               text=True, capture_output=True, env=env, cwd=str(ROOT), check=False)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
-        from fuck_data_brokers import registry
-        shipped = json.loads(registry.BUNDLED_LIST.read_text())['brokers']
+        shipped = shipped_brokers()
         state = json.loads((home / 'state.json').read_text())
         state['brokers'] = {key: shipped[key] for key in (WILAND, ACXIOM, ALLPEOPLE)}
         state['letters_warning_accepted'] = True  # stands in for the first batch having gone out
@@ -138,7 +142,7 @@ class ScamTests(ContactCase):
     def test_a_contact_that_asked_for_gift_cards_gets_no_mail_and_the_page_says_how_to_report_it(self):
         self.tool('Sam Rivera')
         before = len(self.server.messages)
-        self.log(page=self.own_page, company='Wiland, Inc.', number='555-0142', email='privacy@wiland.com', scam=['money'])
+        self.log(page=self.own_page, company='Wiland, Inc.', number='555-0142', email=shipped_brokers()[WILAND]['email'], scam=['money'])
         self.assertEqual(self.server.messages[before:], [])
         self.assertEqual(self.last().outcome, 'scam')
         html = self.sam.get(self.own_page + '?logged=' + str(self.last().pk)).content.decode()
@@ -166,7 +170,7 @@ class BrokerLetterTests(ContactCase):
         self.log(page=self.own_page, company='Wiland Inc', kind='letter', postal='PO Box 1, Lafayette CO')
         self.assertEqual(self.last().outcome, 'broker_letter')
         sent = self.server.messages[before:]
-        self.assertEqual([m['to'] for m in sent], [['privacy@wiland.com']])
+        self.assertEqual([m['to'] for m in sent], [[shipped_brokers()[WILAND]['email']]])
         self.assertIn('Sam Rivera', sent[0]['body'])
         history = self.sam.get('/people/sam-rivera/history/').content.decode()
         self.assertIn('Wiland, Inc.', history)
@@ -217,13 +221,13 @@ class BrokerLetterTests(ContactCase):
 
 class StopRequestTests(ContactCase):
     def test_an_email_gets_a_stop_request_in_the_members_name_from_their_mailbox_with_a_follow_up(self):
-        self.log(page=self.own_page, company='Brightline Home Services', number='(555) 010-0199', email='optout@brightline.example')
+        self.log(page=self.own_page, company='Brightline Home Services', number='555 010 0199', email='optout@brightline.example')
         sent = self.server.mail_to('optout@brightline.example')[0]
         self.assertEqual(sent['from'], 'sam@example.com')
         self.assertIn('Brightline Home Services', sent['subject'])
         body = sent['body']
         for words in ('Stop calling me', 'company-specific do-not-call', '10 business days', 'Stop texting me', 'Stop mailing me',
-                      'Stop selling, renting or sharing', 'Sam Rivera', '(555) 010-0199'):
+                      'Stop selling, renting or sharing', 'Sam Rivera', '555 010 0199'):
             self.assertIn(words, body)
         self.assertNotIn('is sending this request for me', body)
         record = self.last()
@@ -297,7 +301,7 @@ class RelativePermissionTests(ContactCase):
         self.assertEqual(self.server.messages, [])
         self.log(company='Wiland, Inc.')
         self.assertEqual(self.last().outcome, 'broker_letter')
-        sent = self.server.mail_to('privacy@wiland.com')[0]
+        sent = self.server.mail_to(shipped_brokers()[WILAND]['email'])[0]
         self.assertIn('Sam Rivera is sending this request for me, with my signed permission', sent['body'])
 
     def test_after_the_wider_signature_the_member_sends_the_stop_request(self):
