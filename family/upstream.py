@@ -1,5 +1,6 @@
 """Run the letters tool in one person’s folder. Passwords stay on stdin, never on the command line."""
 
+import contextlib
 import os
 import subprocess
 import sys
@@ -103,19 +104,12 @@ def optout_lines(home):
     """
     if os.environ.get('FAMILY_UPSTREAM_SCRIPT'):
         return ['S']
-    _source_on_path()
-    previous = os.environ.get('FDB_HOME')
-    os.environ['FDB_HOME'] = str(home)
-    try:
-        from fuck_data_brokers import batch, storage
-        review = batch.plan(storage.load())
-    except Exception as problem:
-        raise HouseholdError('Could not review the first opt-out batch: ' + _short(problem)) from problem
-    finally:
-        if previous is None:
-            os.environ.pop('FDB_HOME', None)
-        else:
-            os.environ['FDB_HOME'] = previous
+    with _in_folder(home):
+        try:
+            from fuck_data_brokers import batch, storage
+            review = batch.plan(storage.load())
+        except Exception as problem:
+            raise HouseholdError('Could not review the first opt-out batch: ' + _short(problem)) from problem
     if review['letters']:
         return ['S']
     if any(not item.get('ref') for item in review['forms']):
@@ -210,6 +204,39 @@ def at_terminal(person, argv):
     person's folder would use the default one and, for a relative, skip the launcher's letter hook.
     """
     return run(Path(person['home']), argv, None, extra_env=sender_env(person))
+
+
+def waiting(person):
+    """What waits in this person's folder for the family layer to point at: letters `run` sends, and the
+    references of forms the person submits themselves and then records with `family.py sent`."""
+    home = Path(person['home'])
+    if not (home / 'state.json').exists():
+        return {'letters': 0, 'forms': []}
+    with _in_folder(home):
+        try:
+            from fuck_data_brokers import records, storage
+            state = storage.load()
+            return {'letters': len(records.unsent(state)), 'forms': sorted(r['ref'] for r in records.forms_waiting(state))}
+        except Exception as problem:
+            raise HouseholdError('Could not read what waits in ' + person['name'] + '’s folder: ' + _short(problem)) from problem
+
+
+@contextlib.contextmanager
+def _in_folder(home):
+    """The letters tool's own modules in this process, reading this person's folder.
+
+    The tool reads FDB_HOME each time it opens a file, so it is set only for the reading and put back after.
+    """
+    _source_on_path()
+    previous = os.environ.get('FDB_HOME')
+    os.environ['FDB_HOME'] = str(home)
+    try:
+        yield
+    finally:
+        if previous is None:
+            os.environ.pop('FDB_HOME', None)
+        else:
+            os.environ['FDB_HOME'] = previous
 
 
 def _source_on_path():

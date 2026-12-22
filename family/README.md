@@ -19,6 +19,10 @@ Relatives share one inbox. A broker's reply that only matches by the broker's ma
 
 The people-search forms give the member's mailbox as each relative's email, so every confirmation comes to that mailbox and relatives do nothing.
 
+## Forms you submit yourself
+
+Some brokers and phone companies, such as Verizon and AT&T, take requests only through their own form. Each person's forms page sits in their own folder. After you submit one, record it so its reply clock starts, from the project folder: `python3 family.py sent blair-example REF`, with the person's name or folder name and the reference beside the form. The letters tool's own `sent`, which its output and forms page name, looks in its default folder and finds nothing. Setup, `run` and `telecom` print this command with the person's name filled in whenever forms wait.
+
 ## The website
 
 `python3 family.py site install`, then `site start`, runs the family site on this Mac at 127.0.0.1 only, so setup, relatives, approvals and first letters happen in the browser. See `family_site/README.md`.

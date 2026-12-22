@@ -66,6 +66,11 @@ def main(argv=None):
     tel.add_argument('--phone', default=None, help='the phone number they have with it; asked if left out')
     tel.add_argument('--drop', action='store_true', help='it is not theirs: write nothing new to it')
 
+    sent = sub.add_parser('sent', help='the letters tool’s sent, in one person’s folder: record a form you submitted for them, '
+                                       'so its clock starts')
+    sent.add_argument('name')
+    sent.add_argument('refs', nargs='+', metavar='REF', help='the reference beside the form on their forms page')
+
     site_parser = sub.add_parser('site', help='the family website: install, start, stop, status (served on 127.0.0.1 only)')
     site_parser.add_argument('action', choices=['install', 'start', 'stop', 'status'])
     site_parser.add_argument('--python', default='', help='Python 3.10 or newer to build the site virtualenv with (install only)')
@@ -80,7 +85,7 @@ def main(argv=None):
         return {
             'setup': cmd_setup, 'form': cmd_form, 'signed': cmd_signed, 'status': cmd_status,
             'run': cmd_run, 'schedule': cmd_schedule, 'site': cmd_site, 'report': cmd_report, 'checklist': cmd_checklist, 'telecom': cmd_telecom,
-            'people-search': lambda parsed: people_search.dispatch(parsed, ps_parser),
+            'sent': cmd_sent, 'people-search': lambda parsed: people_search.dispatch(parsed, ps_parser),
         }[args.command](args) or 0
     except HouseholdError as problem:
         print(problem, file=sys.stderr)
@@ -157,6 +162,7 @@ def cmd_setup(args):
         print('The app password is not written to the household file. The letters tool stores it in the Keychain.')
     upstream.setup_person(person, password)
     print('Setup finished for ' + person['name'] + '. First opt-out batch was run once.')
+    _forms_pointer(person, upstream.waiting(person)['forms'])
     for other in stale_all:
         if upstream.keeps_mailbox(other):
             upstream.save_mailbox(other, password)
@@ -222,6 +228,7 @@ def cmd_run(args):
         print('Running for ' + person['name'] + '.')
         try:
             upstream.auto(person)
+            _forms_pointer(person, upstream.waiting(person)['forms'])
         except HouseholdError as problem:
             failed += 1
             print(problem, file=sys.stderr)
@@ -291,9 +298,31 @@ def cmd_telecom(args):
         argv.append('--drop')
     upstream.at_terminal(person, argv)
     if args.carrier and not args.drop:
-        # The tool's own closing line says to run its send command, which would use the default folder.
-        print('\nFor ' + person['name'] + ', python3 family.py run sends what it wrote, not the letters tool’s own send.')
+        # The tool's own closing line says to run its send, or its sent for a form-only carrier. Both would use the default folder.
+        waiting = upstream.waiting(person)
+        if waiting['letters']:
+            print('\nFor ' + person['name'] + ', python3 family.py run sends what it wrote, not the letters tool’s own send.')
+        _forms_pointer(person, waiting['forms'])
     return 0
+
+
+def cmd_sent(args):
+    data, _file = household.load()
+    person = household.find(data, args.name)
+    upstream.at_terminal(person, ['sent', *args.refs])
+    return 0
+
+
+def _forms_pointer(person, refs):
+    """The tool's output and its forms page say to run its own sent, which would look in the default folder."""
+    if not refs:
+        return
+    if len(refs) == 1:
+        what, command = 'once that form is submitted', refs[0]
+    else:
+        what, command = 'once a form is submitted', 'REF, with the reference beside it on the forms page'
+    print('\nFor ' + person['name'] + ', ' + what + ', record it with this, not the letters tool’s own sent. '
+          'In the project folder, run: python3 family.py sent ' + person['slug'] + ' ' + command)
 
 
 def _more_lines(person):

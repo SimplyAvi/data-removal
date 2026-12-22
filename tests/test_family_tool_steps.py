@@ -6,6 +6,11 @@ file, and the letters tool picks its folder from FDB_HOME, not the working folde
 so from the project folder the command reached the default folder instead. For a
 relative it also skipped the family launcher, which swaps the tool's privacy-only
 line for the member's permission sentence.
+
+Intent: a form a person submits for a household member is recorded as sent in that
+member's own folder, so its clock starts. The letters tool's telecom output for a
+form-only carrier, its first batch and its forms page say to run its own sent, which
+looks in the default folder; family.py names a sent of its own that runs in theirs.
 """
 
 import contextlib
@@ -30,6 +35,8 @@ from family.cli import main
 MAILBOX = 'avery.mail@' + 'yahoo.com'
 PHONE = '+1 555 0100'
 CARRIER = 'Frontier'
+# These two carriers publish no privacy email in the shipped list, so the tool puts each on the forms page.
+FORM_CARRIERS = ('Verizon', 'AT&T')
 # Nothing listens here, so every download fails at once: the letters tool falls back to the
 # broker list shipped with it, and the test reaches no one.
 NO_NETWORK = 'http://127.0.0.1:9'
@@ -46,6 +53,40 @@ def household_of_two():
     return data, relative
 
 
+def isolate(test):
+    """A scratch household and account folder, with the network cut. Returns the account folder."""
+    folder = tempfile.TemporaryDirectory()
+    test.addCleanup(folder.cleanup)
+    root = Path(folder.name).resolve()
+    home = root / 'account'
+    home.mkdir()
+    env = {'FAMILY_DATA_HOME': str(root / 'family'), 'HOME': str(home), 'USERPROFILE': str(home),
+           'PYTHONIOENCODING': 'utf-8', 'NO_PROXY': '', 'no_proxy': ''}
+    env.update({name: NO_NETWORK for name in ('HTTPS_PROXY', 'https_proxy', 'HTTP_PROXY', 'http_proxy')})
+    patch = mock.patch.dict(os.environ, env)
+    patch.start()
+    test.addCleanup(patch.stop)
+    for name in ('FAMILY_UPSTREAM_SCRIPT', 'FDB_HOME'):
+        os.environ.pop(name, None)
+    return home
+
+
+def saved_profile(person):
+    """The profile step setup runs first, through the family launcher, so the person's folder holds their details."""
+    with contextlib.redirect_stdout(io.StringIO()):
+        upstream.run(Path(person['home']), ['setup'], upstream.profile_lines(person), extra_env=upstream.sender_env(person))
+
+
+def requests_in(person):
+    return json.loads((Path(person['home']) / 'state.json').read_text(encoding='utf-8'))['requests']
+
+
+def pointed_command(out):
+    """The command family.py says records a submitted form, as the person would copy it."""
+    line = next(line for line in out.splitlines() if 'python3 family.py sent' in line)
+    return line.split('run: ', 1)[1]
+
+
 class ToolStepJourneyTests(unittest.TestCase):
     """The checklist, then each tool step's command as a person would type it, with the real letters tool.
 
@@ -54,23 +95,9 @@ class ToolStepJourneyTests(unittest.TestCase):
     """
 
     def setUp(self):
-        folder = tempfile.TemporaryDirectory()
-        self.addCleanup(folder.cleanup)
-        self.root = Path(folder.name).resolve()
-        self.home = self.root / 'account'
-        self.home.mkdir()
-        env = {'FAMILY_DATA_HOME': str(self.root / 'family'), 'HOME': str(self.home), 'USERPROFILE': str(self.home),
-               'PYTHONIOENCODING': 'utf-8', 'NO_PROXY': '', 'no_proxy': ''}
-        env.update({name: NO_NETWORK for name in ('HTTPS_PROXY', 'https_proxy', 'HTTP_PROXY', 'http_proxy')})
-        patch = mock.patch.dict(os.environ, env)
-        patch.start()
-        self.addCleanup(patch.stop)
-        for name in ('FAMILY_UPSTREAM_SCRIPT', 'FDB_HOME'):
-            os.environ.pop(name, None)
+        self.home = isolate(self)
         _data, self.relative = household_of_two()
-        with contextlib.redirect_stdout(io.StringIO()):
-            upstream.run(Path(self.relative['home']), ['setup'], upstream.profile_lines(self.relative),
-                         extra_env=upstream.sender_env(self.relative))
+        saved_profile(self.relative)
 
     def typed(self, argv, answers='', folder=support.ROOT):
         if argv[0] == 'python3':
@@ -108,10 +135,64 @@ class ToolStepJourneyTests(unittest.TestCase):
         self.assertNotIn('only for privacy requests', letter)
         self.assertFalse((self.home / '.fuck_data_brokers').exists(), 'the letters tool used its default folder')
 
+    def test_a_submitted_carrier_form_is_recorded_in_the_relatives_folder_with_the_command_telecom_names(self):
+        folder, command = self.step('Stop the carrier selling')
+        out = self.typed(command + [FORM_CARRIERS[0]], answers=PHONE + '\n', folder=folder)
+        [form] = requests_in(self.relative).values()
+        self.assertEqual(form['state'], 'draft')
+        self.assertNotIn('python3 family.py run sends', out, 'a form-only carrier has no letter for run to send')
+        recorded = pointed_command(out)
+        self.assertEqual(recorded, 'python3 family.py sent blair-example ' + form['ref'])
+
+        out = self.typed(shlex.split(recorded))
+        self.assertIn('Marked as sent: ' + form['ref'], out)
+        after = requests_in(self.relative)[form['ref']]
+        self.assertEqual(after['state'], 'sent')
+        self.assertGreater(after['due_at'], after['sent_at'])
+        self.assertFalse((self.home / '.fuck_data_brokers').exists(), 'the letters tool used its default folder')
+
     def test_the_password_step_runs_as_written_from_the_project_folder(self):
         folder, command = self.step('Check a password')
         out = self.typed(command, answers='\n', folder=folder)
         self.assertIn('Nothing checked.', out)
+
+
+class FormPointerTests(unittest.TestCase):
+    """Setup's first batch and the weekly run point to family.py sent when forms wait in the person's folder.
+
+    The forms are real: the letters tool puts two form-only carriers on the member's forms page. Setup and run
+    then use a stand-in tool, because the real ones write to the Keychain and send mail.
+    """
+
+    def setUp(self):
+        isolate(self)
+        data, _relative = household_of_two()
+        self.member = household.find(data, 'Avery Example')
+        saved_profile(self.member)
+        for carrier in FORM_CARRIERS:
+            with contextlib.redirect_stdout(io.StringIO()):
+                upstream.run(Path(self.member['home']), ['telecom', carrier, '--phone', PHONE], [])
+        self.assertEqual(len(requests_in(self.member)), len(FORM_CARRIERS))
+        stand_in = Path(self.member['home']).parent.parent / 'stand-in.py'
+        stand_in.write_text('import sys\nsys.stdin.read()\n', encoding='utf-8')
+        os.environ['FAMILY_UPSTREAM_SCRIPT'] = str(stand_in)
+
+    def test_setup_names_the_command_after_the_first_batch(self):
+        out = io.StringIO()
+        with mock.patch('family.cli._secret', return_value='app-password-for-test'), contextlib.redirect_stdout(out):
+            code = main(['setup', '--you', '--name', 'Avery Example', '--emails', 'avery.example@example.com', '--mailbox', MAILBOX,
+                         '--city', 'Sampleville', '--state', 'California', '--no-privacy-only'])
+        self.assertEqual(code, 0)
+        self.assertEqual(pointed_command(out.getvalue()),
+                         'python3 family.py sent avery-example REF, with the reference beside it on the forms page')
+
+    def test_run_names_the_command_for_the_person_whose_forms_wait(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(main(['run']), 0)
+        self.assertIn('For Avery Example, once a form is submitted', out.getvalue())
+        self.assertEqual(pointed_command(out.getvalue()),
+                         'python3 family.py sent avery-example REF, with the reference beside it on the forms page')
 
 
 class TelecomCommandTests(unittest.TestCase):
