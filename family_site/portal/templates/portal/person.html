@@ -17,6 +17,8 @@
 <p><a href="{% url 'forms' person.slug %}">Open the forms page</a></p></div>{% endif %}
 <div class="card"><div class="row"><strong>Stop calls, texts and mail</strong><span>{{ results.stop.0 }} of {{ results.stop.1 }} steps done</span></div>
 <p class="muted">What each step stops, its price, the official link and who does it. <a href="{% url 'stop' person.slug %}">Open the steps</a></p></div>
+<div class="card"><div class="row"><strong>Phone-and-mail companies first</strong></div>
+<p class="muted">The companies that feed calls, texts and mail get each weekly run’s new letters before the rest. <a href="{% url 'first_companies' person.slug %}">See the list and the pace</a></p></div>
 <h2>Results</h2>
 <div class="card">
 <table><tr><th>Sent</th><th>Said deleted</th><th>No record</th><th>Refused</th><th>ID demanded</th><th>Waiting</th></tr>

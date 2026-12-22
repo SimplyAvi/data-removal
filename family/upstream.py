@@ -209,8 +209,9 @@ def save_mailbox(person, password):
         secret=password, extra_env=extra)
 
 
-def auto(person):
-    return run(Path(person['home']), ['auto', '--send', '--inbox'], [], extra_env=sender_env(person))
+def auto(person, limit=20):
+    """The weekly routine for one person: up to `limit` new first letters (the household's pace), then send."""
+    return run(Path(person['home']), ['auto', '--send', '--inbox', '--limit', str(limit)], [], extra_env=sender_env(person))
 
 
 def at_terminal(person, argv):

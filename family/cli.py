@@ -4,7 +4,7 @@ import argparse
 import getpass
 import sys
 
-from . import checklist, form, household, people_search, ps_config, ps_install, report, schedule, site, upstream
+from . import checklist, form, household, people_search, priority, ps_config, ps_install, report, schedule, site, upstream
 from .errors import HouseholdError
 
 
@@ -57,6 +57,10 @@ def main(argv=None):
     sched = sub.add_parser('schedule', help='install, status, or uninstall the Monday 9 AM job')
     sched.add_argument('action', choices=['install', 'status', 'uninstall'])
 
+    pace = sub.add_parser('pace', help='how many new letters each weekly run writes for each person: first-20 or first-50. '
+                                       'The phone-and-mail companies come first at either pace; with no answer it shows the pace')
+    pace.add_argument('answer', nargs='?', choices=sorted(priority.PACES))
+
     sub.add_parser('report', help='write this quarter’s local HTML report')
 
     check = sub.add_parser('checklist', help='the 17 free anti-scam steps, and the newer call, text and mail steps, for one person')
@@ -92,7 +96,7 @@ def main(argv=None):
     try:
         return {
             'setup': cmd_setup, 'form': cmd_form, 'signed': cmd_signed, 'status': cmd_status,
-            'run': cmd_run, 'schedule': cmd_schedule, 'site': cmd_site, 'report': cmd_report, 'checklist': cmd_checklist, 'telecom': cmd_telecom,
+            'run': cmd_run, 'pace': cmd_pace, 'schedule': cmd_schedule, 'site': cmd_site, 'report': cmd_report, 'checklist': cmd_checklist, 'telecom': cmd_telecom,
             'sent': cmd_sent, 'send': cmd_send, 'people-search': lambda parsed: people_search.dispatch(parsed, ps_parser),
         }[args.command](args) or 0
     except HouseholdError as problem:
@@ -248,6 +252,15 @@ def cmd_status(args):
     return 0
 
 
+def cmd_pace(args):
+    with household.edit() as data:
+        if args.answer:
+            data['pace'] = args.answer
+        chosen = priority.pace_of(data)
+    print('Pace: ' + chosen + ', ' + str(priority.PACES[chosen]) + ' new letters each weekly run for each person, phone-and-mail companies first.')
+    return 0
+
+
 def cmd_run(args):
     data, _file = household.load()
     chosen = household.eligible(data)
@@ -267,7 +280,7 @@ def cmd_run(args):
                 failed += 1
                 print(problem, file=sys.stderr)
         try:
-            upstream.auto(person)
+            upstream.auto(person, priority.pace_limit(data))
             waiting = upstream.waiting(person)
             _answer_pointer(person, waiting)
             _forms_pointer(person, waiting['forms'])
@@ -371,7 +384,7 @@ def cmd_send(args):
         # As in run: the tool's own send would mail the held batch as ordinary first letters, outside its optout-all.
         _send_held_batch(person)
     before = upstream.waiting(person)
-    upstream.at_terminal(person, ['send'])
+    upstream.at_terminal(person, ['send', '--limit', str(priority.pace_limit(data))])
     after = upstream.waiting(person)
     if before['warning'] and not after['warning']:
         print('\nAnswered for ' + person['name'] + '. From now on python3 family.py run, typed or from the Monday job, '
