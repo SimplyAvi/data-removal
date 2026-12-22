@@ -15,8 +15,8 @@ After `site install` and `site start`, nothing else needs Terminal: open the set
 
 | Person | Sees | Can |
 | --- | --- | --- |
-| Operator (the one who ran setup) | everyone | invite members, add relatives, send letters, record or mark forms, answer the new letters warning, log unwanted contacts and send stop requests, turn the Monday run on or off, search the brokers and keep what was found |
-| Member (invited by the operator) | their household | add relatives, mail approval links, upload scans, fix details, invite a relative to view, send first letters, record or mark forms, answer the new letters warning, log unwanted contacts and send stop requests, search the brokers and keep what was found |
+| Operator (the one who ran setup) | everyone | invite members, add relatives, send letters, record or mark forms, answer the new letters warning, log unwanted contacts and send stop requests, turn the Monday run on or off, search the brokers and keep what was found, record a site's form as submitted, send a removal through the pass, search listed sites again |
+| Member (invited by the operator) | their household | add relatives, mail approval links, upload scans, fix details, invite a relative to view, send first letters, record or mark forms, answer the new letters warning, log unwanted contacts and send stop requests, search the brokers and keep what was found, record a site's form as submitted, send a removal through the pass, search listed sites again |
 | Viewer (invited by a member, optional) | only their own results | read, including every broker search and its saved pages |
 
 There is no sign-up page. An account exists only because someone invited that address. Sign-in codes last 10 minutes, allow 3 tries, and are rate-limited. The site's own mail goes from the operator's mailbox using the letters tool's saved settings (the Keychain entry beside them) and names first names only.
@@ -82,9 +82,9 @@ Each site the broker search finds a person listed on gets a removal and a proof 
 
 Each listing shows its route:
 
-- **A letter already sent.** The letters tool has sent that company a letter (Whitepages answers to "Whitepages, Inc" there). That letter is the removal, and its day starts the clock. A letter that bounced or turned into a form does not count.
+- **A letter already sent.** The letters tool has sent that company a letter (the letters tool lists Whitepages as "Whitepages, Inc", TruePeopleSearch as "Free Data Services, LLC", and FastPeopleSearch, SearchPeopleFree, FastBackgroundCheck and USPhonebook as "Mississippi Tornado Alley, LLC", and a letter to the company counts for its sites). That letter is the removal, and its day starts the clock. A letter that bounced or turned into a form does not count.
 - **The people-search pass's form.** The pass fills in Spokeo, Whitepages, FastPeopleSearch, TruePeopleSearch, USPhonebook and SearchPeopleFree. Until it has, the listing waits for the pass's next run, or a member can press Send it through the pass now, which runs the pass for that site. The pass's own record of a success starts the clock.
-- **A form sheet**, for a site neither tool reaches (FastBackgroundCheck and Radaris). It names the site's own opt-out link, the details to give and the listing. After filling the form in, a member presses I submitted it, as on the forms page, and the removal counts as sent that day. Radaris refuses automated reads, so its link was not opened by a program.
+- **A form sheet**, for a site neither tool reaches (FastBackgroundCheck and Radaris, unless a letter to its company went out). It names the site's own opt-out link, the details to give and the listing. After filling the form in, a member presses I submitted it, as on the forms page, and the removal counts as sent that day. Its link, Radaris's own "Remove My Info" page, was opened and checked.
 
 Thirty days after a removal goes out, the site searches that site again. The served site looks once an hour and tries a site once a day, opening the same Chrome window as the broker search, so someone has to be at the Mac to answer a site's check; a member can also press Search again on the person's page. The recheck is a normal search of only the sites that are due, so its pictures and page copies sit in Every broker search, marked Recheck. Any finished search also counts as a recheck for the sites it covers once their thirty days are up.
 

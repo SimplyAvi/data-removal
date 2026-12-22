@@ -10,8 +10,10 @@ The people and sites are made up. A search's record is written the way the searc
 reads is what a real search leaves behind.
 """
 
+import contextlib
 import json
 import os
+import threading
 import unittest
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
@@ -63,14 +65,30 @@ class RemovalCase(ContactCase):
         self.addCleanup(today.stop)
         self.maria = self.person('Maria Rivera')
 
-    def write_letter(self, days_ago, state='sent', email=LETTERS_TO):
+    def write_letter(self, days_ago, state='sent', email=LETTERS_TO, name='Whitepages, Inc'):
         """The letters tool's record of a letter to Whitepages sent that many days ago, with the tool's own broker shape."""
         file = Path(self.maria['home']) / 'state.json'
         saved = json.loads(file.read_text()) if file.exists() else {}
         sent = int(datetime.combine(TODAY - timedelta(days=days_ago), time(12)).timestamp())
-        saved.setdefault('brokers', {})['wp'] = {'name': 'Whitepages, Inc', 'email': email}
+        saved.setdefault('brokers', {})['wp'] = {'name': name, 'email': email}
         saved.setdefault('requests', {})['req-1'] = {'ref': 'req-1', 'broker': 'wp', 'state': state, 'sent_at': sent, 'body': 'Please delete'}
         file.write_text(json.dumps(saved))
+
+    def pass_state(self, days_ago):
+        """The people-search tool's own state file: it last filled in Spokeo's form for her that many days ago."""
+        folder = paths.private_dir(paths.data_root() / 'people-search' / 'home')
+        stamp = (TODAY - timedelta(days=days_ago)).isoformat() + 'T10:06:00Z'
+        paths.private_file(folder / 'state.json', json.dumps({'optOuts': {'Spokeo|Maria Rivera': {'lastSuccess': stamp}}}))
+
+    def pass_installed(self, aidr):
+        """The pass's install, config and run, with the run replaced by `aidr`."""
+        stack = contextlib.ExitStack()
+        stack.enter_context(mock.patch.object(removals.ps_install, 'require', return_value={'node': 'node'}))
+        stack.enter_context(mock.patch.object(removals.ps_install, 'is_installed', return_value=True))
+        stack.enter_context(mock.patch.object(removals.ps_config, 'prepare', return_value=('made-up-passphrase', [])))
+        stack.enter_context(mock.patch.object(removals.ps_config, 'run_env', return_value={}))
+        stack.enter_context(mock.patch.object(removals.ps_run, 'aidr', side_effect=aidr))
+        self.addCleanup(stack.close)
 
     def found(self, day=TODAY, number=1, **sites):
         record = record_of(day, number, **sites)
@@ -113,6 +131,21 @@ class RoutePerListing(RemovalCase):
         removals.refresh(self.maria)
         row = self.row('spokeo')
         self.assertEqual((row.state, row.sent_on, row.recheck_on), ('sent', TODAY - timedelta(days=3), TODAY + timedelta(days=27)))
+
+    def test_a_letter_to_the_company_that_runs_a_site_counts_for_that_site(self):
+        # Review finding: the letters tool lists FastBackgroundCheck and its sister sites only under their operator.
+        self.write_letter(days_ago=5, name='Mississippi Tornado Alley, LLC')
+        self.found(fastbackgroundcheck='listed', fastpeoplesearch='listed', whitepages='listed')
+        self.assertEqual([(row.site_key, row.route) for row in Removal.objects.order_by('site_key')],
+                         [('fastbackgroundcheck', 'letter'), ('fastpeoplesearch', 'letter'), ('whitepages', 'pass')])
+
+    def test_a_letter_sent_after_the_listing_was_found_starts_its_thirty_days(self):
+        self.found(fastbackgroundcheck='listed')
+        self.assertEqual((self.row('fastbackgroundcheck').route, self.row('fastbackgroundcheck').state), ('form', 'found'))
+        self.write_letter(days_ago=2, name='Mississippi Tornado Alley, LLC')
+        removals.refresh(self.maria)
+        row = self.row('fastbackgroundcheck')
+        self.assertEqual((row.route, row.state, row.sent_on), ('letter', 'sent', TODAY - timedelta(days=2)))
 
     def test_a_site_could_not_be_told_on_is_no_listing(self):
         self.found(spokeo='unclear', fastbackgroundcheck='others', radaris='not_listed')
@@ -190,6 +223,41 @@ class RecheckAfterThirtyDays(RemovalCase):
         self.found(self.today, 2, fastbackgroundcheck='unclear')
         row = self.row('fastbackgroundcheck')
         self.assertEqual((row.state, row.gone_on, row.tried_on), ('sent', None, self.today))
+
+    def test_a_site_showing_other_people_on_one_page_and_an_unreadable_one_on_another_is_not_gone(self):
+        # Review finding: one page that could not be read must keep the site from being marked gone.
+        self.found(fastbackgroundcheck='listed')
+        self.submit()
+        self.later(30)
+        record = record_of(self.today, 2, fastbackgroundcheck='others')
+        record['results'].append(dict(record['results'][0], kind='phone', outcome='unclear', listings=[], why='The site asked for a check.'))
+        keep(record)
+        removals.after_search(self.maria, record)
+        self.assertEqual((self.row('fastbackgroundcheck').state, self.row('fastbackgroundcheck').gone_on), ('sent', None))
+
+    def test_a_listing_waiting_for_its_removal_is_gone_when_a_search_shows_nobody(self):
+        # Review finding: rows that were never due (found, still listed and waiting, needing a person) were never judged.
+        self.found(fastbackgroundcheck='listed', radaris='listed')
+        self.found(self.today, 2, fastbackgroundcheck='not_listed')
+        self.assertEqual(self.row('fastbackgroundcheck').state, 'gone')
+        self.assertEqual(self.row('radaris').state, 'found')
+        self.submit('radaris')
+        self.later(30)
+        self.found(self.today, 3, radaris='listed')
+        self.assertEqual(self.row('radaris').state, 'still_listed')
+        self.found(self.today, 4, radaris='others')
+        self.assertEqual(self.row('radaris').state, 'gone')
+
+    def test_a_row_that_needs_a_person_is_gone_when_a_search_shows_nobody_and_shows_the_sites_own_link_until_then(self):
+        self.found(radaris='listed')
+        for round_ in range(1, 4):
+            self.submit('radaris')
+            self.later(30 * round_)
+            self.found(self.today, round_ + 1, radaris='listed')
+        self.assertEqual(self.row('radaris').state, 'needs_person')
+        self.assertContains(self.sam.get('/people/maria-rivera/'), 'Ask Radaris yourself, on its own opt-out page: <a href="https://radaris.com/control-privacy"')
+        self.found(self.today, 9, radaris='not_listed')
+        self.assertEqual(self.row('radaris').state, 'gone')
 
     def test_before_the_thirty_days_a_search_does_not_judge_the_removal(self):
         self.found(fastbackgroundcheck='listed')
@@ -272,31 +340,70 @@ class SentAgainAtMostTwice(RemovalCase):
         self.assertIn('could not be sent again', row.detail)
 
     def test_a_pass_listing_still_shown_runs_the_pass_for_that_site_only(self):
-        folder = paths.private_dir(paths.data_root() / 'people-search' / 'home')
-        stamp = (TODAY - timedelta(days=40)).isoformat() + 'T10:06:00Z'
-        paths.private_file(folder / 'state.json', json.dumps({'optOuts': {'Spokeo|Maria Rivera': {'lastSuccess': stamp}}}))
+        self.pass_state(40)
         ran = []
-        with mock.patch.object(removals.ps_install, 'require', return_value={'node': 'node'}), \
-                mock.patch.object(removals.ps_config, 'prepare', return_value=('made-up-passphrase', [])), \
-                mock.patch.object(removals.ps_config, 'run_env', return_value={}), \
-                mock.patch.object(removals.ps_run, 'aidr', side_effect=lambda node, env, argv: ran.append(argv) or 0):
-            self.found(spokeo='listed')
+
+        def filled_in(node, env, argv):
+            ran.append(argv)
+            self.pass_state(0)
+            return 0
+        self.pass_installed(filled_in)
+        self.found(spokeo='listed')
         self.assertEqual(ran, [['run', '--only', 'Spokeo', '--no-capsolver']])
         row = self.row('spokeo')
         self.assertEqual((row.state, row.sends), ('still_listed', 2))
 
     def test_a_pass_that_stopped_is_not_counted_as_a_removal_sent(self):
-        folder = paths.private_dir(paths.data_root() / 'people-search' / 'home')
-        stamp = (TODAY - timedelta(days=40)).isoformat() + 'T10:06:00Z'
-        paths.private_file(folder / 'state.json', json.dumps({'optOuts': {'Spokeo|Maria Rivera': {'lastSuccess': stamp}}}))
-        with mock.patch.object(removals.ps_install, 'require', return_value={'node': 'node'}), \
-                mock.patch.object(removals.ps_config, 'prepare', return_value=('made-up-passphrase', [])), \
-                mock.patch.object(removals.ps_config, 'run_env', return_value={}), \
-                mock.patch.object(removals.ps_run, 'aidr', return_value=3):
-            self.found(spokeo='listed')
+        self.pass_state(40)
+        self.pass_installed(lambda node, env, argv: 3)
+        self.found(spokeo='listed')
         row = self.row('spokeo')
         self.assertEqual((row.state, row.sends), ('still_listed', 1))
         self.assertIn('stopped before it finished', row.detail)
+
+    def test_a_pass_that_exited_cleanly_without_recording_a_removal_is_not_counted_as_sent(self):
+        # Review finding: the tool exits 0 when a CAPTCHA went unanswered, with no new success on record.
+        self.pass_state(40)
+        self.pass_installed(lambda node, env, argv: 0)
+        self.found(spokeo='listed')
+        row = self.row('spokeo')
+        self.assertEqual((row.state, row.sends), ('still_listed', 1))
+        self.assertIn('did not record a removal sent', row.detail)
+
+    def test_the_pass_button_runs_the_pass_as_a_job_and_counts_the_removal_only_when_it_was_recorded(self):
+        self.found(spokeo='listed')
+        self.pass_installed(lambda node, env, argv: 0)
+        self.sam.post('/people/maria-rivera/removals/pass/', {'removal': self.row('spokeo').pk})
+        self.assertEqual((self.row('spokeo').state, self.row('spokeo').sends), ('found', 0))
+        self.pass_installed(lambda node, env, argv: self.pass_state(0) or 0)
+        reply = self.sam.post('/people/maria-rivera/removals/pass/', {'removal': self.row('spokeo').pk})
+        self.assertEqual(reply.status_code, 302)
+        self.assertRegex(reply['Location'], r'/jobs/\d+/')
+        row = self.row('spokeo')
+        self.assertEqual((row.state, row.sends, row.sent_on), ('sent', 1, TODAY))
+
+    def test_a_removal_is_sent_again_with_the_lock_free_for_the_page(self):
+        # Review finding: mail and the pass are slow, so the lock the person's page waits on is not held while they run.
+        self.write_letter(days_ago=40)
+        send = removals._resend_letter
+        free = []
+
+        def probe(*args):
+            taken = []
+
+            def try_lock():
+                taken.append(removals._ONE_AT_A_TIME.acquire(timeout=0.5))
+                if taken[0]:
+                    removals._ONE_AT_A_TIME.release()
+            other = threading.Thread(target=try_lock)
+            other.start()
+            other.join()
+            free.append(taken[0])
+            return send(*args)
+        with mock.patch.object(removals, '_resend_letter', probe):
+            self.found(whitepages='listed')
+        self.assertEqual(free, [True])
+        self.assertEqual(self.row('whitepages').sends, 2)
 
 
 class CountsAndTheClock(RemovalCase):
@@ -335,6 +442,41 @@ class CountsAndTheClock(RemovalCase):
         self.later(31)
         with mock.patch.object(removals.jobs, 'start', return_value=object()) as start:
             self.assertEqual(len(removals.run_due()), 1)
+
+    def test_a_recheck_that_stopped_is_not_started_again_the_same_day(self):
+        # Review finding: a stopped search leaves its sites due, and the hourly clock must not reopen Chrome each hour.
+        self.found(fastbackgroundcheck='listed')
+        self.sam.post('/people/maria-rivera/removals/submitted/', {'removal': self.row('fastbackgroundcheck').pk})
+        self.later(30)
+        with mock.patch.object(removals.jobs, 'start', return_value=object()) as start:
+            self.assertEqual(len(removals.run_due()), 1)
+            self.assertEqual(removals.run_due(), [])
+            self.assertEqual(removals.run_due(), [])
+        self.assertEqual(start.call_count, 1)
+        self.later(31)
+        with mock.patch.object(removals.jobs, 'start', return_value=object()):
+            self.assertEqual(len(removals.run_due()), 1)
+
+    def test_a_removal_that_could_not_be_sent_again_is_tried_again_tomorrow_not_within_the_hour(self):
+        self.write_letter(days_ago=40)
+        with mock.patch.dict(os.environ, {'FDB_SMTP_PASS': 'wrong-password'}):
+            self.found(whitepages='listed')
+        self.assertEqual(removals.due('maria-rivera')[0].tried_on, TODAY)
+        with mock.patch.object(removals.jobs, 'start', return_value=object()) as start:
+            self.assertEqual(removals.run_due(), [])
+        self.assertEqual(start.call_count, 0)
+
+    def test_the_pass_note_says_what_is_true_about_the_pass(self):
+        self.found(spokeo='listed')
+        page = lambda: self.sam.get('/people/maria-rivera/').content.decode()
+        with mock.patch.object(removals.ps_install, 'is_installed', return_value=False):
+            self.assertIn('is not installed on this computer, so nothing sends this removal yet', page())
+            self.assertNotIn('Send it through the pass now', page())
+        with mock.patch.object(removals.ps_install, 'is_installed', return_value=True), mock.patch.object(removals.ps_run, 'load_results', return_value={}):
+            self.assertIn('first run is done by hand', page())
+        with mock.patch.object(removals.ps_install, 'is_installed', return_value=True), \
+                mock.patch.object(removals.ps_run, 'load_results', return_value={'first_run_on': '2026-12-01'}):
+            self.assertIn('sends this removal in its next run', page())
 
     def test_a_viewer_reads_the_counts_but_has_no_buttons(self):
         self.found(fastbackgroundcheck='listed')

@@ -38,17 +38,20 @@ class Site:
 
 
 # pass_name is the site's name in the people-search tool 2.2.0 (family/ps_install.py), whose form sites the pass fills in.
-# Whitepages is "Whitepages, Inc" in the letters tool's broker list, so it also answers to that.
-# FastBackgroundCheck and Radaris are in neither tool's form sites, so a member fills in their own opt-out page.
+# The letters tool lists some of these sites under the company that runs them, so a letter to that company counts for the
+# site: Whitepages is "Whitepages, Inc", TruePeopleSearch is "Free Data Services, LLC", and FastPeopleSearch,
+# SearchPeopleFree, FastBackgroundCheck and USPhonebook are all "Mississippi Tornado Alley, LLC".
+# FastBackgroundCheck and Radaris are in neither tool's form sites, so, unless a letter went out, a member fills in their own opt-out page.
+OPERATOR_MTA = 'Mississippi Tornado Alley, LLC'
 SITES = {site.key: site for site in [
-    Site('fastpeoplesearch', 'https://www.fastpeoplesearch.com/optout', 'FastPeopleSearch'),
-    Site('truepeoplesearch', 'https://www.truepeoplesearch.com/removal', 'TruePeopleSearch'),
+    Site('fastpeoplesearch', 'https://www.fastpeoplesearch.com/optout', 'FastPeopleSearch', aliases=(OPERATOR_MTA,)),
+    Site('truepeoplesearch', 'https://www.truepeoplesearch.com/removal', 'TruePeopleSearch', aliases=('Free Data Services, LLC',)),
     Site('spokeo', 'https://www.spokeo.com/optout', 'Spokeo'),
     Site('whitepages', 'https://www.whitepages.com/suppression-requests', 'WhitePages', aliases=('Whitepages',)),
-    Site('searchpeoplefree', 'https://www.searchpeoplefree.com/opt-out', 'SearchPeopleFree'),
-    Site('fastbackgroundcheck', 'https://www.fastbackgroundcheck.com/optout'),
-    Site('usphonebook', 'https://www.usphonebook.com/removal', 'USPhonebook'),
-    Site('radaris', 'https://radaris.com/control/privacy'),
+    Site('searchpeoplefree', 'https://www.searchpeoplefree.com/opt-out', 'SearchPeopleFree', aliases=(OPERATOR_MTA,)),
+    Site('fastbackgroundcheck', 'https://www.fastbackgroundcheck.com/optout', aliases=(OPERATOR_MTA,)),
+    Site('usphonebook', 'https://www.usphonebook.com/removal', 'USPhonebook', aliases=(OPERATOR_MTA,)),
+    Site('radaris', 'https://radaris.com/control-privacy'),
 ]}
 # A letter in one of these states did not reach the company or was turned into a form, so it is no removal that went out.
 NOT_SENT = {'draft', 'bounced', 'id_wall', 'form', 'form_blocked', 'form_followup'}
@@ -85,7 +88,13 @@ def letter_request(person, site):
 
 
 def pass_sent_on(person, site):
-    """The day the people-search pass last filled in this site's form for this person, or None.
+    """The day the people-search pass last filled in this site's form for this person, or None."""
+    stamp = _pass_stamp(person, site)
+    return stamp.date() if stamp else None
+
+
+def _pass_stamp(person, site):
+    """The moment the people-search pass last filled in this site's form for this person, or None.
 
     Read from the tool's own state file, where each entry is keyed by the site's name and, for all but the first
     person, by the person's name too (ps_run.owner)."""
@@ -103,7 +112,7 @@ def pass_sent_on(person, site):
         stamp = ((state.get('optOuts') or {}).get(key) or {}).get('lastSuccess')
         if stamp:
             try:
-                return datetime.fromisoformat(stamp.replace('Z', '+00:00')).date()
+                return datetime.fromisoformat(stamp.replace('Z', '+00:00'))
             except ValueError:
                 continue
     return None
@@ -120,8 +129,11 @@ def route_for(person, site):
 
 
 def _best(record):
-    """Each site's strongest answer in one search, with the first likely listing's link: {key: (outcome, link, why)}."""
-    rank = {outcome: number for number, outcome in enumerate(('listed', 'others', 'unclear', 'not_listed'))}
+    """Each site's strongest answer in one search, with the first likely listing's link: {key: (outcome, link, why)}.
+
+    A page that could not be read ranks above one that showed only other people, so one unclear page keeps a site from
+    being judged gone."""
+    rank = {outcome: number for number, outcome in enumerate(('listed', 'unclear', 'others', 'not_listed'))}
     found = {}
     for result in record.get('results', []):
         link = next((item['link'] for item in result.get('listings', []) if item.get('link')), '')
@@ -147,13 +159,16 @@ def _sent(row, day, today_):
 
 
 def after_search(person, record):
-    """Take what one finished search showed: new listings become rows, and rows whose recheck is due are judged.
+    """Take what one finished search showed: new listings become rows, and every row the search covered is judged.
 
-    Any finished search counts as a recheck for the sites it covers, so a person who searches by hand after the
-    thirty days is not searched again."""
+    A row whose recheck is due is judged for the removal sent; a row still waiting for its removal (found, still
+    listed and waiting for the form, or needing a person) is marked gone when the site shows nobody. Any finished
+    search counts as a recheck for the sites it covers, so a person who searches by hand after the thirty days is not
+    searched again. Removals sent again go out after the rows are saved, outside the lock, since mail and the pass are slow."""
     if record.get('state') != 'done':
         return
     now = today()
+    again = []
     with _ONE_AT_A_TIME:
         for key, (outcome, link, why) in _best(record).items():
             site = SITES.get(key)
@@ -167,10 +182,15 @@ def after_search(person, record):
             else:
                 row.last_search = record['id']
             if row.state in (Removal.SENT, Removal.STILL) and row.recheck_on and row.recheck_on <= now:
-                _judge(person, site, row, outcome, link, why, record, now)
+                if _judge(row, outcome, link, why, record, now):
+                    again.append(row)
+            elif (waiting(row) or row.state == Removal.NEEDS_PERSON) and outcome in ('others', 'not_listed'):
+                _gone(row, outcome, record, now)
             elif outcome == 'listed' and link:
                 row.listing_url = link
             row.save()
+    for row in again:
+        _send_again(person, row.pk, now)
 
 
 def _open(person, site, record, link, row, now):
@@ -186,36 +206,59 @@ def _open(person, site, record, link, row, now):
     return row
 
 
-def _judge(person, site, row, outcome, link, why, record, now):
+def _gone(row, outcome, record, now):
+    row.state, row.gone_on, row.gone_search, row.recheck_on, row.tried_on = Removal.GONE, now, record['id'], None, None
+    row.detail = ('The site shows only other people with the same name.' if outcome == 'others' else 'The site found nobody.')
+
+
+def _judge(row, outcome, link, why, record, now):
+    """Judge a row whose recheck is due. True when its removal is to go out again."""
     if outcome == 'unclear':
         row.tried_on = now
         row.detail = 'The recheck on ' + now.isoformat() + ' could not tell: ' + (why or 'the site did not answer') + ' It tries again.'
     elif outcome == 'listed':
         row.listing_url = link or row.listing_url
-        _still_listed(person, site, row, now)
+        return _still_listed(row, now)
     else:
-        row.state, row.gone_on, row.gone_search, row.recheck_on, row.tried_on = Removal.GONE, now, record['id'], None, None
-        row.detail = ('The site shows only other people with the same name.' if outcome == 'others' else 'The site found nobody.')
+        _gone(row, outcome, record, now)
+    return False
 
 
-def _still_listed(person, site, row, now):
+def _still_listed(row, now):
+    """Mark a listing the recheck still saw. True when its removal is to go out again by its own route."""
     row.state = Removal.STILL
     if row.sends - 1 >= MAX_RESENDS:
         _flag(row, 'Still shown on ' + now.isoformat() + ', after the removal went out ' + str(row.sends) + ' times. It needs a person.')
-        return
+        return False
     if row.route == Removal.FORM:
         row.recheck_on = None  # waits for the member to fill the form in again; the next recheck starts when they record it
         row.detail = 'Still shown on ' + now.isoformat() + '. Fill in the site\'s form again and record it.'
-        return
+        return False
+    row.tried_on = now
+    row.detail = 'Still shown on ' + now.isoformat() + '. Its removal is being sent again.'
+    return True
+
+
+def _send_again(person, row_id, now):
+    row = Removal.objects.get(pk=row_id)
+    site = SITES[row.site_key]
+    problem, flagged = '', False
     try:
         _resend(person, site, row)
-    except CannotResend as problem:
-        _flag(row, str(problem))
-    except Exception as problem:
-        # Mail and the pass fail for reasons of their own (a wrong password, a stopped browser); the row stays due and tries again.
-        row.detail = 'Still shown on ' + now.isoformat() + ', and the removal could not be sent again: ' + str(problem)[:200]
-    else:
-        _sent(row, now, now)
+    except CannotResend as stop:
+        problem, flagged = str(stop), True
+    except Exception as stop:
+        # Mail and the pass fail for reasons of their own (a wrong password, a stopped browser); the row stays due and tries again tomorrow.
+        problem = 'Still shown on ' + now.isoformat() + ', and the removal could not be sent again: ' + str(stop)[:200]
+    with _ONE_AT_A_TIME:
+        row = Removal.objects.get(pk=row_id)
+        if flagged:
+            _flag(row, problem)
+        elif problem:
+            row.detail = problem
+        else:
+            _sent(row, now, now)
+        row.save()
 
 
 def _flag(row, why):
@@ -226,7 +269,7 @@ def _resend(person, site, row):
     if row.route == Removal.LETTER:
         _resend_letter(person, site, row)
     else:
-        _resend_pass(site)
+        _resend_pass(person, site)
 
 
 def _resend_letter(person, site, row):
@@ -246,26 +289,43 @@ def _resend_letter(person, site, row):
     mail.send_as(sender, letter['email'], 'Removal request again: listing for ' + first, body)
 
 
-def _resend_pass(site):
+def _resend_pass(person, site):
     """Run the pass for this one site. The tool takes no person, so it runs the site for everyone in the household's config;
-    each person's earlier removals there are asked again, which a site takes as the same request."""
+    each person's earlier removals there are asked again, which a site takes as the same request.
+
+    A removal counts as sent only when the tool's own record of this person's form moved forward: a clean exit alone
+    does not say it filled this person's form in."""
+    before = _pass_stamp(person, site)
     info = ps_install.require()
     passphrase, _people = ps_config.prepare(household.load()[0])
     done = ps_run.aidr(info['node'], ps_config.run_env(passphrase), ['run', '--only', site.pass_name, '--no-capsolver'])
     if done != 0:
         raise HouseholdError('The people-search pass stopped before it finished ' + site.name + '.')
+    after = _pass_stamp(person, site)
+    if after is None or (before is not None and after <= before):
+        raise HouseholdError('The people-search pass finished, but it did not record a removal sent to ' + site.name + ' for this person.')
 
 
-def send_through_pass(person, row_id):
-    """The pass sends a removal that has not gone out yet, now, from the site: a member's button on a pass listing."""
+def start_pass_send(user, person, row_id):
+    """The pass sends a removal that has not gone out yet, now, as a job on the site like a search: a member's button on a pass listing."""
     with _ONE_AT_A_TIME:
         row = _row(person, row_id)
         if row.route != Removal.PASS or not waiting(row):
             raise HouseholdError('That listing is not waiting for the people-search pass.')
-        _resend_pass(SITES[row.site_key])
-        _sent(row, today(), today())
-        row.save()
-        return row
+        if not ps_install.is_installed():
+            raise HouseholdError('The people-search pass is not installed on this computer, so it cannot send this removal. Nothing was changed.')
+    site = SITES[row.site_key]
+    return jobs.start('removal_pass', person['slug'], [('Running the people-search pass for ' + site.name, lambda: _pass_send(person, row_id))], user, quiet=True)
+
+
+def _pass_send(person, row_id):
+    site = SITES[_row(person, row_id).site_key]
+    _resend_pass(person, site)
+    with _ONE_AT_A_TIME:
+        row = _row(person, row_id)
+        if waiting(row):
+            _sent(row, today(), today())
+            row.save()
 
 
 def record_submitted(person, row_id):
@@ -292,11 +352,13 @@ def _row(person, row_id):
 
 
 def refresh(person):
-    """Take the pass's own record of a form it filled in: a pass listing the pass has since sent starts its 30 days."""
+    """Take what the tools recorded since the row was found: a letter sent later, or a form the pass filled in, starts the 30 days."""
     with _ONE_AT_A_TIME:
-        for row in Removal.objects.filter(person_slug=person['slug'], route=Removal.PASS, state=Removal.FOUND):
-            day = pass_sent_on(person, SITES[row.site_key])
+        for row in Removal.objects.filter(person_slug=person['slug'], state=Removal.FOUND):
+            site = SITES[row.site_key]
+            route, day = route_for(person, site)
             if day:
+                row.route = route
                 _sent(row, day, today())
                 row.detail = ''
                 row.save()
@@ -349,13 +411,30 @@ def rows(person):
     return shown
 
 
-def start_recheck(user, person):
-    """Search again the sites whose thirty days are up. Returns the job, or None when none is due."""
+def pass_note():
+    """What is true about the pass sending a waiting removal: not installed, not yet run by hand, or ready."""
+    if not ps_install.is_installed():
+        return 'not_installed'
+    if not ps_run.load_results().get('first_run_on'):
+        return 'first_run'
+    return 'ready'
+
+
+def start_recheck(user, person, untried_only=False):
+    """Search again the sites whose thirty days are up. Returns the job, or None when none is due.
+
+    Each site is marked tried today as the search starts, so a search that stops, or a removal that fails to go out,
+    is tried again tomorrow, not within the hour. The unattended check leaves out sites already tried today."""
     from . import searches
-    keys = [row.site_key for row in due(person['slug'])]
-    if not keys:
+    now = today()
+    with _ONE_AT_A_TIME:
+        chosen = [row for row in due(person['slug']) if not (untried_only and row.tried_on == now)]
+        for row in chosen:
+            row.tried_on = now
+            row.save(update_fields=['tried_on'])
+    if not chosen:
         return None
-    search = searches.Search(person, started_by='the thirty-day recheck', only=keys, purpose='recheck')
+    search = searches.Search(person, started_by='the thirty-day recheck', only=[row.site_key for row in chosen], purpose='recheck')
     return jobs.start('broker_search', person['slug'], search.steps(), user, quiet=True)
 
 
@@ -363,16 +442,13 @@ def run_due():
     """The unattended check: the first person with sites due gets one recheck, a site tried at most once a day. Returns the jobs."""
     from .models import Job
     started = []
-    now = today()
     if Job.objects.filter(kind='broker_search', state='running').exists():
         return started
     data = household.load()[0]
     for person in data['people']:
         if not (person.get('role') == 'captain' or person.get('self') or person.get('signed_on')):
             continue
-        if any(row.tried_on == now for row in due(person['slug'])):
-            continue
-        job = start_recheck(None, dict(person, alone=hh.runs_alone(person)))
+        job = start_recheck(None, dict(person, alone=hh.runs_alone(person)), untried_only=True)
         if job:
             started.append(job)
             break  # one Chrome window at a time

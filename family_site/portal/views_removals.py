@@ -41,14 +41,15 @@ def through_pass(request, slug):
     if not _may_search(person):
         messages.error(request, 'Nothing runs for this person until they sign.')
         return redirect('person', slug=slug)
+    if Job.objects.filter(kind__in=['broker_search', 'removal_pass'], state='running').exists():
+        messages.error(request, 'A search or the people-search pass is running. One runs at a time. Try again when it finishes.')
+        return redirect('person', slug=slug)
     try:
-        row = removals.send_through_pass(person, _row_id(request))
+        job = removals.start_pass_send(request.user, person, _row_id(request))
     except hh.HouseholdError as problem:
         messages.error(request, str(problem))
-    else:
-        messages.success(request, 'The people-search pass sent the ' + row.site_name + ' removal for ' + hh.first_name(person['name'])
-                         + '. ' + row.site_name + ' is searched again on ' + row.recheck_on.isoformat() + '.')
-    return redirect('person', slug=slug)
+        return redirect('person', slug=slug)
+    return redirect('job', job_id=job.pk)
 
 
 @ready

@@ -41,5 +41,5 @@ def removals_card(context, person, manage):
         'request': context['request'], 'csrf_token': context['csrf_token'], 'person': person, 'manage': manage, 'rows': shown,
         'counts': removals.counts(person['slug']), 'due': [item for item in shown if item['due']],
         'may_search': manage and (person.get('alone') or person.get('signed_on')),
-        'max_resends': removals.MAX_RESENDS, 'days': removals.RECHECK_DAYS,
+        'max_resends': removals.MAX_RESENDS, 'days': removals.RECHECK_DAYS, 'pass_note': removals.pass_note(),
     }

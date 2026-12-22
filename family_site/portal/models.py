@@ -131,7 +131,7 @@ class Removal(models.Model):
     # The day the site was last searched again and could not be read, so an unattended recheck tries a site once a day.
     tried_on = models.DateField(null=True, blank=True)
     gone_on = models.DateField(null=True, blank=True)
-    # The search that no longer showed the listing: DAR-27's history keeps its page pictures and copies.
+    # The search that no longer showed the listing: the person's broker search history keeps its page pictures and copies.
     gone_search = models.CharField(max_length=30, blank=True, default='')
     last_search = models.CharField(max_length=30, blank=True, default='')
     detail = models.CharField(max_length=300, blank=True, default='')
