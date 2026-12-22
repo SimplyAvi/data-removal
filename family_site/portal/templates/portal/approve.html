@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Approve a removal request</h1>
+<p>Read the permission below. To sign, ask for a code, which is mailed to <strong>{{ email }}</strong>, then type it with your full name.</p>
+<div class="permission">{{ body }}</div>
+{% if not code_live %}
+<form method="post" class="card">{% csrf_token %}<input type="hidden" name="step" value="code"><button type="submit">Mail me a 6-digit code</button></form>
+{% else %}
+<p class="ok">A code was mailed to {{ email }}. It works for 10 minutes.</p>
+<form method="post" class="card">{% csrf_token %}{{ form.as_p }}<p class="muted">Type exactly: {{ wanted }}</p><button type="submit">Sign</button></form>
+<form method="post">{% csrf_token %}<input type="hidden" name="step" value="code"><button class="plain">Send a new code</button></form>
+{% endif %}
+{% endblock %}

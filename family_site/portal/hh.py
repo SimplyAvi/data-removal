@@ -1,0 +1,104 @@
+"""The only way the site touches household.json: through family/household.py, under one lock."""
+
+from family import form as family_form, household, ps_config, upstream
+from family.errors import HouseholdError
+
+__all__ = ['HouseholdError', 'session', 'add_relative', 'add_self', 'agent_for', 'runs_alone', 'sender_of', 'form_body', 'first_name', 'person_by_slug']
+
+
+session = household.edit
+
+
+def first_name(name):
+    parts = str(name).split()
+    return parts[0] if parts else 'there'
+
+
+def person_by_slug(data, slug):
+    return next((person for person in data['people'] if person['slug'] == slug), None)
+
+
+def runs_alone(person):
+    """The operator and a member on their own mailbox ask for themselves, so nobody signs for them."""
+    return person.get('role') == 'captain' or bool(person.get('self'))
+
+
+def agent_for(data, person):
+    """The member named as the agent on the form. A relative added from the command line has the operator."""
+    agent = person_by_slug(data, person.get('added_by', '')) if person.get('added_by') else None
+    return agent or household.captain(data)
+
+
+def sender_of(data, person):
+    """Whose mailbox sends this person's letters: the member who added them, or the person themselves."""
+    if not person.get('mailbox_owner'):
+        return person
+    return next((other for other in data['people'] if other['name'] == person['mailbox_owner']), None) or household.captain(data)
+
+
+def add_relative(data, added_by, *, name, emails, city, state, approval_email, zip_code='', phone='', aliases=None, child=False, guardian=''):
+    """Add or update a relative through household.add_or_edit. They stay unsigned, so nothing runs for them."""
+    zip_code = ps_config.clean_zip(zip_code) if zip_code.strip() else ''
+    phone = ps_config.clean_phone(phone) if phone.strip() else ''
+    if not household.EMAIL.fullmatch(approval_email.strip()):
+        raise HouseholdError('Enter the email address that gets the approval link.')
+    operator = household.captain(data)
+    if not operator:
+        raise HouseholdError('The operator has not been set up yet. Run: python3 family.py setup --you')
+    existing = next((p for p in data['people'] if p['name'].casefold() == ' '.join(name.split()).casefold()), None)
+    if existing and existing.get('role') == 'captain':
+        raise HouseholdError('That person is the operator.')
+    if existing and added_by['role'] != 'captain' and existing.get('added_by') != added_by['slug']:
+        raise HouseholdError('That name is already in another household.')
+    person = household.add_or_edit(
+        data, name=name, emails=emails, city=city, state=state, mailbox='', you=False, child=child, guardian=guardian,
+        zip_code=zip_code, phone=phone, aliases=aliases, sender=added_by)
+    person['added_by'] = added_by['slug']
+    person['approval_email'] = approval_email.strip()
+    return person
+
+
+def add_self(data, invited_by, *, name, emails, city, state, mailbox, smtp_server='', private=False, **extra):
+    """A member's own details and mailbox. They are a new record: a name already in the household is never taken over."""
+    wanted = ' '.join(name.split()).casefold()
+    if any(person['name'].casefold() == wanted or person['slug'] == household.slug_for(name, set()) for person in data['people']):
+        raise HouseholdError('Someone with that name is already in the household. If that is you, ask whoever invited you for help.')
+    if upstream.provider(mailbox) == 'other' and not smtp_server.strip():
+        raise HouseholdError('Enter the sending server for ' + mailbox + ', such as smtp.example.com.')
+    if upstream.provider(mailbox) == 'graph':
+        raise HouseholdError('Outlook.com, Hotmail and Live cannot send for a member yet. Use another mailbox, such as Gmail, Yahoo, iCloud or AOL.')
+    person = household.add_or_edit(data, name=name, emails=emails, city=city, state=state, mailbox=mailbox, you=False,
+                                   child=False, guardian='', smtp_server=smtp_server, private=private, own=True, **extra)
+    person['added_by'] = (invited_by or household.captain(data))['slug']
+    return person
+
+
+def form_body(data, person):
+    """The text of family/form.py with the member named as agent, without the page wrapper."""
+    page = family_form.render(person, agent_for(data, person))
+    return page.split('<body>', 1)[1].rsplit('</body>', 1)[0]
+
+
+def edit_person(data, slug, *, city, state, emails, zip_code='', phone='', aliases=None, approval_email=None, guardian=None):
+    """Fix a person's place, emails or other names. Their name is the key, so it stays as it is."""
+    person = person_by_slug(data, slug)
+    if person is None:
+        raise HouseholdError('No such person.')
+    captain = person.get('role') == 'captain'
+    keep = dict(zip_code=ps_config.clean_zip(zip_code) if zip_code.strip() else '',
+                phone=ps_config.clean_phone(phone) if phone.strip() else '', aliases=aliases)
+    own = bool(person.get('self'))
+    sender = None if captain or own else sender_of(data, person)
+    # An empty value keeps what is saved, so a cleared ZIP or phone is written straight to the record afterwards.
+    updated = household.add_or_edit(
+        data, name=person['name'], emails=emails, city=city, state=state, mailbox=person['mailbox'], you=captain,
+        child=bool(person.get('child')), guardian=person.get('guardian', '') if guardian is None else guardian,
+        smtp_server=person.get('smtp_server', ''), graph_client_id=person.get('graph_client_id', ''),
+        private=bool(person.get('mailbox_private')), sender=sender, own=own, **keep)
+    if not zip_code.strip():
+        updated.pop('zip', None)
+    if not phone.strip():
+        updated.pop('phone', None)
+    if not captain and not own and approval_email is not None and household.EMAIL.fullmatch(approval_email.strip()):
+        updated['approval_email'] = approval_email.strip()
+    return updated

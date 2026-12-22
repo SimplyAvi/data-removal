@@ -210,13 +210,151 @@ class SharedMailboxTests(MailboxCase):
                               '--mailbox', 'blair.mail' + AOL)
         self.assertEqual(code, 1)
 
-    def test_changing_the_members_mailbox_names_the_relatives_still_on_the_old_one(self):
+    def started(self, relative):
+        """What `setup --mail smtp --remember` leaves in a folder once the relative's letters were set up."""
+        (Path(relative['home']) / 'mail.json').write_text('{}')
+
+    def mail_saves_after(self, count):
+        return [call for call in self.calls()[count:] if call['argv'][:2] == ['setup', '--mail']]
+
+    def test_changing_the_members_mailbox_saves_it_again_in_each_started_relatives_folder(self):
         self.add_member_and_relative()
-        with mock.patch('sys.stdout') as out:
-            self.assertEqual(self.setup('--you', '--name', 'Avery Example', '--emails', 'avery.example@example.com',
-                                        '--mailbox', 'avery.new' + AOL), 0)
-        printed = ''.join(call.args[0] for call in out.write.call_args_list)
-        self.assertIn('Run setup --member again for each: Blair Example', printed)
+        data, _file = household.load()
+        self.started(data['people'][1])
+        before = len(self.calls())
+        self.assertEqual(self.setup('--you', '--name', 'Avery Example', '--emails', 'avery.example@example.com',
+                                    '--mailbox', 'avery.new' + AOL), 0)
+        saves = self.mail_saves_after(before)
+        self.assertEqual(len(saves), 2)
+        details = [c for c in self.calls()[before:] if c['argv'] == ['setup'] and c['home'] == data['people'][1]['home']]
+        self.assertEqual(details[-1]['stdin'].split('\n')[1], 'avery.new' + AOL)
+        relative_save = saves[-1]
+        self.assertEqual((relative_save['home'], relative_save['sender']), (data['people'][1]['home'], 'Avery Example'))
+        self.assertEqual(relative_save['argv'], ['setup', '--mail', 'smtp', '--remember'])
+        self.assertIn(PASSWORD, relative_save['stdin'])
+        self.assertEqual({p['mailbox'] for p in household.load()[0]['people']}, {'avery.new' + AOL})
+
+    def test_a_new_password_alone_is_saved_again_in_a_started_relatives_folder(self):
+        self.add_member_and_relative()
+        data, _file = household.load()
+        self.started(data['people'][1])
+        before = len(self.calls())
+        self.assertEqual(self.setup('--you', '--name', 'Avery Example', '--emails', 'avery.example@example.com',
+                                    '--mailbox', 'avery.mail' + YAHOO), 0)
+        self.assertEqual(len(self.mail_saves_after(before)), 2)
+
+    def test_a_relative_whose_letters_have_not_started_gets_the_new_mailbox_without_a_save(self):
+        self.add_member_and_relative()
+        before = len(self.calls())
+        self.assertEqual(self.setup('--you', '--name', 'Avery Example', '--emails', 'avery.example@example.com',
+                                    '--mailbox', 'avery.new' + AOL), 0)
+        self.assertEqual(len(self.mail_saves_after(before)), 1)
+        self.assertEqual(household.find(household.load()[0], 'Blair Example')['mailbox'], 'avery.new' + AOL)
+
+
+class MemberMailboxTests(MailboxCase):
+    """The household-mailbox answer: the mailbox of the member who added them sends for a relative."""
+
+    def two_members(self):
+        data, _file = household.load()
+        household.add_or_edit(data, name='Avery Example', emails=['avery.example@example.com'], city='Sampleville', state='California',
+                              mailbox='avery.mail' + YAHOO, you=True, child=False, guardian='')
+        blair = household.add_or_edit(data, name='Blair Example', emails=['blair.example@example.com'], city='Sampleville', state='California',
+                                      mailbox='blair.mail' + AOL, smtp_server='smtp.aol.com', you=False, child=False, guardian='', own=True)
+        return data, blair
+
+    def test_a_relative_takes_the_mailbox_of_the_member_who_added_them(self):
+        data, blair = self.two_members()
+        casey = household.add_or_edit(data, name='Casey Example', emails=['casey.example@example.com'], city='Sampleville', state='California',
+                                      mailbox='', you=False, child=False, guardian='', sender=blair)
+        self.assertEqual((casey['mailbox'], casey['mailbox_owner'], casey['smtp_server']), ('blair.mail' + AOL, 'Blair Example', 'smtp.aol.com'))
+        self.assertEqual(upstream.sender_env(casey)['FAMILY_SENDER_ADDRESS'], 'blair.mail' + AOL)
+
+    def test_a_member_on_their_own_mailbox_sends_for_themselves_and_needs_no_signature(self):
+        data, blair = self.two_members()
+        self.assertEqual((blair['mailbox'], blair['mailbox_owner'], blair['mailbox_private']), ('blair.mail' + AOL, '', False))
+        self.assertEqual(upstream.sender_env(blair), {})
+        self.assertEqual([person['name'] for person in household.eligible(data)], ['Avery Example', 'Blair Example'])
+
+    def test_a_relative_on_another_members_mailbox_is_left_alone_when_the_operator_changes_theirs(self):
+        data, blair = self.two_members()
+        casey = household.add_or_edit(data, name='Casey Example', emails=['casey.example@example.com'], city='Sampleville', state='California',
+                                      mailbox='', you=False, child=False, guardian='', sender=blair)
+        household.save(data, household.load()[1])
+        (Path(casey['home']) / 'mail.json').write_text('{}')
+        before = len(self.calls())
+        self.assertEqual(self.setup('--you', '--name', 'Avery Example', '--emails', 'avery.example@example.com',
+                                    '--mailbox', 'avery.new' + AOL), 0)
+        self.assertEqual(len([c for c in self.calls()[before:] if c['argv'][:2] == ['setup', '--mail']]), 1)
+        self.assertEqual(household.find(household.load()[0], 'Casey Example')['mailbox'], 'blair.mail' + AOL)
+
+
+class WebsiteRecordsTests(MailboxCase):
+    def test_a_changed_operator_mailbox_is_copied_to_every_relative_and_saved_where_letters_started(self):
+        self.assertEqual(self.setup('--you', '--name', 'Avery Example', '--emails', 'avery.example@example.com',
+                                    '--mailbox', 'avery.mail' + YAHOO), 0)
+        data, _file = household.load()
+        casey = household.add_or_edit(data, name='Casey Example', emails=['casey.example@example.com'], city='Sampleville', state='California',
+                                      mailbox='', you=False, child=False, guardian='')
+        casey['added_by'] = 'avery-example'
+        household.save(data, household.load()[1])
+        (Path(casey['home']) / 'mail.json').write_text('{}')
+        before = len(self.calls())
+        self.assertEqual(self.setup('--you', '--name', 'Avery Example', '--emails', 'avery.example@example.com',
+                                    '--mailbox', 'avery.new' + AOL), 0)
+        saves = [c for c in self.calls()[before:] if c['argv'][:2] == ['setup', '--mail']]
+        self.assertEqual([c['home'] for c in saves[1:]], [casey['home']])
+        data, _file = household.load()
+        self.assertEqual({p['mailbox'] for p in data['people']}, {'avery.new' + AOL})
+
+    def test_setup_here_does_not_move_a_person_the_website_added_to_the_operators_mailbox(self):
+        data, blair = self.two_members_for_site()
+        blair['added_by'] = 'avery-example'
+        household.save(data, household.load()[1])
+        with mock.patch('sys.stderr'):
+            code = self.setup('--member', '--name', 'Blair Example', '--emails', 'blair.example@example.com')
+        self.assertEqual(code, 1)
+        again = household.find(household.load()[0], 'Blair Example')
+        self.assertEqual((again['mailbox'], again['mailbox_owner'], again['self']), ('blair.mail' + AOL, '', True))
+
+    def two_members_for_site(self):
+        data, _file = household.load()
+        household.add_or_edit(data, name='Avery Example', emails=['avery.example@example.com'], city='Sampleville', state='California',
+                              mailbox='avery.mail' + YAHOO, you=True, child=False, guardian='')
+        blair = household.add_or_edit(data, name='Blair Example', emails=['blair.example@example.com'], city='Sampleville', state='California',
+                                      mailbox='blair.mail' + AOL, smtp_server='smtp.aol.com', you=False, child=False, guardian='', own=True)
+        return data, blair
+
+
+class OneRecordTests(MailboxCase):
+    """The command line and the website both write household.json, so neither may overwrite the other."""
+
+    def test_a_signature_saved_while_setup_waits_for_the_password_is_kept(self):
+        self.assertEqual(self.setup('--you', '--name', 'Avery Example', '--emails', 'avery.example@example.com',
+                                    '--mailbox', 'avery.mail' + YAHOO), 0)
+        self.assertEqual(self.setup('--member', '--name', 'Blair Example', '--emails', 'blair.example@example.com'), 0)
+
+        def signed_meanwhile(*_prompt):
+            with household.edit() as data:
+                household.find(data, 'Blair Example')['signed_on'] = '2026-12-21'
+            return PASSWORD
+
+        with mock.patch('family.cli._secret', side_effect=signed_meanwhile):
+            main(['setup', '--city', 'Sampleville', '--state', 'California', '--member', '--name', 'Casey Example',
+                  '--emails', 'casey.example@example.com'])
+        data, _file = household.load()
+        self.assertEqual([(p['name'], p['signed_on']) for p in data['people']],
+                         [('Avery Example', None), ('Blair Example', '2026-12-21'), ('Casey Example', None)])
+
+    def test_reading_the_record_through_the_lock_writes_nothing(self):
+        data, file = household.load()
+        household.add_or_edit(data, name='Avery Example', emails=['avery.example@example.com'], city='Sampleville', state='California',
+                              mailbox='avery.mail' + YAHOO, you=True, child=False, guardian='')
+        file.write_text(json.dumps(data), encoding='utf-8')
+        before = file.read_bytes()
+        with household.edit() as seen:
+            self.assertEqual(len(seen['people']), 1)
+        self.assertEqual(file.read_bytes(), before)
 
 
 class LetterTests(unittest.TestCase):

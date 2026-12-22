@@ -1,0 +1,4 @@
+# Pinned for the family site. Install with: python3 family.py site install
+Django==5.2.20
+django-allauth==65.23.2
+waitress==3.0.2

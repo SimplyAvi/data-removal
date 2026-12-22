@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Other names for {{ person.name }}</h1>
+<p class="muted">Brokers often list a person under a short form or without a middle name. Tick the ones that are really theirs. These are guesses, not what a broker lists.</p>
+<form method="post" action="{% url 'add_variants' person.slug %}" class="card">{% csrf_token %}
+{% for option in options %}<label><input type="checkbox" name="variant" value="{{ option }}">{{ option }}</label>{% empty %}<p class="muted">No suggestions for this name.</p>{% endfor %}
+<label>Other names, separated by commas<input type="text" name="other"></label>
+<button type="submit">Save the ticked names</button></form>
+{% endblock %}

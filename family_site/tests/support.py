@@ -1,0 +1,93 @@
+"""Shared fixtures: a scratch household with one operator, a stand-in letters tool and an in-memory outbox."""
+
+import os
+import re
+import sys
+import tempfile
+from pathlib import Path
+from unittest import mock
+
+from django.core import mail
+from django.core.cache import cache
+from django.test import Client, TestCase, override_settings
+
+from django.core.mail.backends.base import BaseEmailBackend
+
+from family import household
+from family_site.portal import accounts
+from family_site.portal.mail import MailError
+from family_site.portal.models import Profile
+
+HERE = Path(__file__).resolve().parent.parent / 'standins'
+OPERATOR_MAILBOX = 'avery.letters@example.com'
+
+
+class RefusingBackend(BaseEmailBackend):
+    """A mail server that takes nothing, as the operator's mailbox does when its password is wrong."""
+
+    def send_messages(self, email_messages):
+        raise MailError('The mail server did not take the message: refused')
+
+
+def code_in(message):
+    return re.search(r'\b(\d{6})\b', message.body).group(1)
+
+
+@override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend', JOBS_INLINE=True)
+class SiteCase(TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name).resolve()
+        patch = mock.patch.dict(os.environ, {
+            'FAMILY_DATA_HOME': str(self.root / 'home'),
+            'FAMILY_UPSTREAM_SCRIPT': str(HERE / 'letters.py'),
+        })
+        patch.start()
+        self.addCleanup(patch.stop)
+        cache.clear()
+        mail.outbox.clear()
+        data, file = household.load()
+        household.add_or_edit(data, name='Avery Example', emails=['avery@example.com'], city='Sampleville', state='California',
+                              mailbox=OPERATOR_MAILBOX, you=True, child=False, guardian='', smtp_server='smtp.example.com')
+        household.save(data, file)
+        accounts.ensure_operator()
+        self.operator = accounts.find(OPERATOR_MAILBOX)
+
+    def household(self):
+        return household.load()[0]
+
+    def person(self, name):
+        return household.find(self.household(), name)
+
+    def sign_in(self, address):
+        """Sign in as a real visitor would: ask for a code, read it from the mail, type it."""
+        client = Client()
+        before = len(mail.outbox)
+        client.post('/sign-in/code/', {'email': address})
+        sent = mail.outbox[before:]
+        self.assertEqual(len(sent), 1, 'one code mail was expected for ' + address)
+        reply = client.post('/sign-in/code/confirm/', {'code': code_in(sent[0])})
+        self.assertEqual(reply.status_code, 302)
+        return client
+
+    def invite_member(self, address='sam@example.com'):
+        client = self.sign_in(OPERATOR_MAILBOX)
+        client.post('/members/invite/', {'first_name': 'Sam', 'email': address})
+        return client
+
+    def make_member(self, address, name, city='Sampleville'):
+        """An invited member who has entered their own details."""
+        accounts.create_account(address, Profile.MEMBER, invited_by=self.operator)
+        client = self.sign_in(address)
+        reply = client.post('/me/', {
+            'name': name, 'city': city, 'state': 'California', 'emails': address.replace('@', '.old@'), 'mailbox': address,
+            'smtp_server': 'smtp.example.com', 'app_password': 'stand-in-app-password-1'})
+        self.assertEqual(reply.status_code, 302, getattr(reply, 'context', None) and reply.context['form'].errors)
+        return client
+
+    def add_relative(self, client, name, approval_email, **extra):
+        fields = {'name': name, 'city': 'Sampleville', 'state': 'California', 'emails': approval_email.replace('@', '.known@'),
+                  'approval_email': approval_email}
+        fields.update(extra)
+        return client.post('/relatives/add/', fields)

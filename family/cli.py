@@ -4,7 +4,7 @@ import argparse
 import getpass
 import sys
 
-from . import checklist, form, household, people_search, ps_config, ps_install, report, schedule, upstream
+from . import checklist, form, household, people_search, ps_config, ps_install, report, schedule, site, upstream
 from .errors import HouseholdError
 
 
@@ -66,6 +66,10 @@ def main(argv=None):
     tel.add_argument('--phone', default=None, help='the phone number they have with it; asked if left out')
     tel.add_argument('--drop', action='store_true', help='it is not theirs: write nothing new to it')
 
+    site_parser = sub.add_parser('site', help='the family website: install, start, stop, status (served on 127.0.0.1 only)')
+    site_parser.add_argument('action', choices=['install', 'start', 'stop', 'status'])
+    site_parser.add_argument('--python', default='', help='Python 3.10 or newer to build the site virtualenv with (install only)')
+
     ps_parser = people_search.add_parser(sub)
 
     args = parser.parse_args(argv)
@@ -75,7 +79,7 @@ def main(argv=None):
     try:
         return {
             'setup': cmd_setup, 'form': cmd_form, 'signed': cmd_signed, 'status': cmd_status,
-            'run': cmd_run, 'schedule': cmd_schedule, 'report': cmd_report, 'checklist': cmd_checklist, 'telecom': cmd_telecom,
+            'run': cmd_run, 'schedule': cmd_schedule, 'site': cmd_site, 'report': cmd_report, 'checklist': cmd_checklist, 'telecom': cmd_telecom,
             'people-search': lambda parsed: people_search.dispatch(parsed, ps_parser),
         }[args.command](args) or 0
     except HouseholdError as problem:
@@ -87,7 +91,7 @@ def main(argv=None):
 
 
 def cmd_setup(args):
-    data, file = household.load()
+    data, _file = household.load()
     name = args.name or _ask('Full legal name')
     if args.you:
         you = True
@@ -96,6 +100,10 @@ def cmd_setup(args):
     else:
         default = 'n' if household.captain(data) else 'y'
         you = _yes(_ask('Is this you, the person running the tool? (y/n)', default))
+    existing = next((person for person in data['people'] if person['name'].casefold() == ' '.join(name.split()).casefold()), None)
+    if existing and 'added_by' in existing:
+        # The website records who adds each person and whose mailbox sends; setup here would hand them to the operator.
+        raise HouseholdError(existing['name'] + ' was added on the website. Change their details there.')
     emails = args.emails or _ask('Emails brokers may already know, separated by commas')
     city = args.city or _ask('City')
     state = args.state or _ask('State')
@@ -125,17 +133,23 @@ def cmd_setup(args):
         if private is None:
             private = _yes(_ask('Is ' + mailbox + ' new, and used only for these requests? Brokers are then not given it to search by. (y/n)', 'n'))
     extra = _people_search_answers(args, data, name)
-    person = household.add_or_edit(
-        data, name=name, emails=_split_emails(emails), city=city, state=state, mailbox=mailbox,
-        you=you, child=child, guardian=guardian, smtp_server=smtp_server, graph_client_id=client_id, private=private, **extra)
     password = ''
     if kind != 'graph':
-        whose = 'the mailbox ' + person['mailbox'] + (' that sends for ' + person['name'] if shared else '')
+        whose = 'the mailbox ' + mailbox + (' that sends for ' + ' '.join(name.split()) if shared else '')
         password = _secret('App password for ' + whose + ' (not shown): ')
         if not password:
             raise HouseholdError('No app password entered. Nothing was saved.')
-    household.save(data, file)
-    stale = [other['name'] for other in data['people'] if other.get('mailbox_owner') and other['mailbox'] != operator_mailbox(data)]
+    # Every question is answered by now, so the record is loaded again: anything the website saved meanwhile stays.
+    with household.edit() as data:
+        person = household.add_or_edit(
+            data, name=name, emails=_split_emails(emails), city=city, state=state, mailbox=mailbox,
+            you=you, child=child, guardian=guardian, smtp_server=smtp_server, graph_client_id=client_id, private=private, **extra)
+        # Each relative's record copies the mailbox that sends for them, so a changed mailbox is copied again.
+        # A new password alone also leaves their folders on the old one, so every relative is saved again below.
+        stale_all = [other for other in data['people'] if other.get('mailbox_owner') == person['name']]
+        for other in stale_all:
+            other.update(mailbox=person['mailbox'], smtp_server=person.get('smtp_server', ''), graph_client_id=person.get('graph_client_id', ''))
+        stale_all = [dict(other) for other in stale_all]
     print('Saved ' + person['name'] + ' in ' + person['home'] + '.')
     if kind == 'graph':
         print('Outlook.com, Hotmail and Live use Microsoft sign-in, so no app password is saved. Follow the sign-in steps shown.')
@@ -143,14 +157,11 @@ def cmd_setup(args):
         print('The app password is not written to the household file. The letters tool stores it in the Keychain.')
     upstream.setup_person(person, password)
     print('Setup finished for ' + person['name'] + '. First opt-out batch was run once.')
-    if stale:
-        print('These relatives still send from the old mailbox. Run setup --member again for each: ' + ', '.join(stale) + '.')
+    for other in stale_all:
+        if upstream.keeps_mailbox(other):
+            upstream.save_mailbox(other, password)
+            print('Saved the new mailbox password for ' + other['name'] + '.')
     return 0
-
-
-def operator_mailbox(data):
-    operator = household.captain(data)
-    return operator['mailbox'] if operator else ''
 
 
 def _people_search_answers(args, data, name):
@@ -183,10 +194,9 @@ def cmd_form(args):
 
 
 def cmd_signed(args):
-    data, file = household.load()
-    person = household.find(data, args.name)
-    target = household.record_signature(person, args.file)
-    household.save(data, file)
+    with household.edit() as data:
+        person = household.find(data, args.name)
+        target = household.record_signature(person, args.file)
     print('Recorded the signed form for ' + person['name'] + ' on ' + person['signed_on'] + '.')
     print(target)
     return 0
@@ -231,6 +241,25 @@ def cmd_schedule(args):
     return 0
 
 
+def cmd_site(args):
+    if args.action == 'install':
+        site.install(args.python or None)
+        print('Installed the site software in ' + str(site.venv_dir()) + '. Start it with: python3 family.py site start')
+    elif args.action == 'start':
+        print('Started the site job.')
+        print(site.start())
+        link = site.setup_link()
+        print('Open ' + (link or site.url()) + ' on this Mac. Nothing is published to the internet.')
+        if link:
+            print('That link sets you up in the browser. It works once.')
+    elif args.action == 'stop':
+        site.stop()
+        print('Stopped the site job.')
+    else:
+        print('\n'.join(site.status_lines()))
+    return 0
+
+
 def cmd_report(args):
     data, _file = household.load()
     path = report.write(data)
@@ -239,13 +268,14 @@ def cmd_report(args):
 
 
 def cmd_checklist(args):
-    data, file = household.load()
+    data, _file = household.load()
     person = household.find(data, args.name)
     if args.done and args.undo:
         raise HouseholdError('Use --done or --undo, not both.')
     if args.done or args.undo:
-        checklist.mark(person, args.done or args.undo, done=bool(args.done), today=household.today())
-        household.save(data, file)
+        with household.edit() as fresh:
+            person = household.find(fresh, args.name)
+            checklist.mark(person, args.done or args.undo, done=bool(args.done), today=household.today())
     extra = _more_lines(person)
     print('\n'.join(checklist.lines_for(person, extra)))
     return 0
