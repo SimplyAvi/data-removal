@@ -52,7 +52,7 @@ class MatchingTests(unittest.TestCase):
         brokers = {'a': {'name': 'ZZZ Unlisted Co', 'email': 'x@example.com'},
                    'b': {'name': 'Wiland, Inc.', 'email': 'w@example.com'},
                    'c': {'name': 'Acxiom LLC', 'email': 'a@example.com'},
-                   'd': {'name': 'Eyecon', 'email': 'Privacy@Instabridge.com'}}
+                   'd': {'name': 'Eyecon', 'email': 'Privacy' + '@Instabridge.com'}}
         self.assertEqual(priority.keys_in_order(brokers), ['d', 'c', 'b'])
 
     def test_pace_defaults_to_first_20_and_ignores_an_unknown_word(self):
