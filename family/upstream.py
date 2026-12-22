@@ -128,19 +128,21 @@ def sender_env(person):
             'FAMILY_SENDER_FOR': 'guardian' if person.get('child') else 'person'}
 
 
-def run(home, argv, lines, secret='', extra_env=None, stream=False):
+def run(home, argv, lines, secret='', extra_env=None, stream=False, program=''):
     """Run one upstream command. `secret` is removed from anything this function prints.
 
     `stream` leaves the tool's output on the terminal: Microsoft's sign-in prints a code to type
     into a web page, and that must be seen while the tool waits. `lines` None also leaves the
-    keyboard to the person, for a command whose questions they answer themselves.
+    keyboard to the person, for a command whose questions they answer themselves. `program` runs another
+    script in the person's folder in place of the letters tool.
     """
     env = os.environ.copy()
     env['FDB_HOME'] = str(home)
     for name in ('FAMILY_UPSTREAM_SCRIPT', 'FAMILY_SENDER_NAME', 'FAMILY_SENDER_ADDRESS', 'FAMILY_SENDER_FOR'):
         env.pop(name, None)
     env.update(extra_env or {})
-    command = [sys.executable, script(), *argv]
+    command = [sys.executable, program or script(), *argv]
+    what = ' '.join(argv) or Path(program).stem.replace('_', ' ')
     stream = stream or lines is None
     try:
         completed = subprocess.run(
@@ -150,14 +152,14 @@ def run(home, argv, lines, secret='', extra_env=None, stream=False):
         raise HouseholdError('Could not start the letters tool: ' + _short(problem)) from problem
     if stream:
         if completed.returncode != 0:
-            raise HouseholdError('The letters tool failed (' + ' '.join(argv) + ').')
+            raise HouseholdError('The letters tool failed (' + what + ').')
         return completed
     shown = _redact(completed.stdout, secret)
     if shown.strip():
         print(shown, end='' if shown.endswith('\n') else '\n')
     if completed.returncode != 0:
         detail = _redact((completed.stderr or completed.stdout or 'the letters tool stopped').strip(), secret)
-        raise HouseholdError('The letters tool failed (' + ' '.join(argv) + '): ' + _short(detail))
+        raise HouseholdError('The letters tool failed (' + what + '): ' + _short(detail))
     return completed
 
 
@@ -223,6 +225,26 @@ def at_terminal(person, argv):
     return run(Path(person['home']), argv, None, extra_env=sender_env(person))
 
 
+def answer_warning(person):
+    """Save the person's yes to the letters tool's warning before new first letters, in their own folder.
+
+    The tool asks it only in its own send, at a terminal. The family site asks it on the person's page instead.
+    """
+    return run(Path(person['home']), [], [], program=str(ROOT / 'family' / 'answer_warning.py'))
+
+
+def new_letters_held(state):
+    """The companies whose new first letters the letters tool's scheduled send leaves unsent until the person's
+    warning is answered, by the test its routine makes (tracker.routine). A one-time regional batch is not among
+    them: the scheduled send never sends one."""
+    _source_on_path()
+    from fuck_data_brokers import records, tracker
+    if not tracker.needs_letters_warning(state):
+        return []
+    queue = tracker.send_queue(state, len(records.unsent(state)), scheduled=True)
+    return [item['broker'] for item in queue if item['label'] == 'request']
+
+
 def waiting(person):
     """What waits in this person's folder for the family layer to point at: letters `run` sends, the
     references of forms the person submits themselves and then records with `family.py sent`, whether the
@@ -235,11 +257,8 @@ def waiting(person):
         try:
             from fuck_data_brokers import records, storage, tracker
             state = storage.load()
-            warning = tracker.needs_letters_warning(state)
-            # The test the letters tool's scheduled send makes before it leaves new letters unsent (tracker.routine).
-            held_new = warning and any(item['label'] == 'request' for item in tracker.send_queue(state, 1, scheduled=True))
             return {'letters': len(records.unsent(state)), 'forms': sorted(r['ref'] for r in records.forms_waiting(state)),
-                    'warning': warning, 'held_new': held_new}
+                    'warning': tracker.needs_letters_warning(state), 'held_new': bool(new_letters_held(state))}
         except Exception as problem:
             raise HouseholdError('Could not read what waits in ' + person['name'] + '’s folder: ' + _short(problem)) from problem
 

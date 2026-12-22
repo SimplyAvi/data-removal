@@ -4,7 +4,7 @@
 <h1>{% if role == 'operator' %}Everyone{% elif role == 'member' %}Your household{% else %}Your results{% endif %}</h1>
 {% for row in rows %}
 <div class="card"><div class="row"><div><a href="{% url 'person' row.person.slug %}"><strong>{{ row.person.name }}</strong></a>
-<span class="muted">{{ row.person.city }}, {{ row.person.state }}</span>{% if row.forms %} · <a href="{% url 'forms' row.person.slug %}">{{ row.forms }} form{{ row.forms|pluralize }} to fill in</a>{% endif %}</div>
+<span class="muted">{{ row.person.city }}, {{ row.person.state }}</span>{% if row.forms %} · <a href="{% url 'forms' row.person.slug %}">{{ row.forms }} form{{ row.forms|pluralize }} to fill in</a>{% endif %}{% if row.new_letters %} · <a href="{% url 'person' row.person.slug %}#new-letters">{{ row.new_letters }} new letter{{ row.new_letters|pluralize }} wait{{ row.new_letters|pluralize:'s,' }} for your answer</a>{% endif %}</div>
 <span class="pill {% if row.person.signed_on or row.alone %}ok{% endif %}">{% if row.person.role == 'captain' %}operator{% elif row.alone %}asks for themselves{% elif row.again %}signed {{ row.person.signed_on }}, brokers only{% elif row.person.signed_on %}signed {{ row.person.signed_on }}{% else %}waiting for approval{% endif %}</span></div></div>
 {% empty %}<p class="muted">No one is here yet.</p>{% endfor %}
 {% if again_count %}<div class="card"><p>{{ again_count }} relative{{ again_count|pluralize }} signed the earlier permission, which covers data brokers only. The steps that ask companies to stop marketing calls, texts and mail wait until they sign the wider one.</p>

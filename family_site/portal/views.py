@@ -11,7 +11,7 @@ from django.utils.safestring import mark_safe
 
 from family import checklist, form as family_form, household, paths, report, stop
 
-from . import accounts, approvals, company_forms, forms, hh, jobs, mail, notify, scope
+from . import accounts, approvals, company_forms, forms, hh, jobs, mail, new_letters, notify, scope
 from .models import Profile, ViewAccess
 
 SCAN_TYPES = {
@@ -62,7 +62,8 @@ def _row(person, user):
     manage = scope.can_manage(user, person)
     alone = hh.runs_alone(person)
     again = not alone and bool(person.get('signed_on')) and not stop.permission_current(person)
-    return {'person': person, 'manage': manage, 'alone': alone, 'again': again, 'forms': company_forms.count(person) if manage else 0}
+    return {'person': person, 'manage': manage, 'alone': alone, 'again': again, 'forms': company_forms.count(person) if manage else 0,
+            'new_letters': len(new_letters.held(person)) if manage else 0}
 
 
 @ready
@@ -172,6 +173,8 @@ def person_page(request, slug):
     context = {
         'person': person, 'agent': agent, 'manage': manage, 'results': _results(person),
         'role': request.user.profile.role, 'forms_waiting': company_forms.count(person) if manage else 0,
+        'new_letters': new_letters.held(person) if manage else [], 'own': person['slug'] == request.user.profile.person_slug,
+        'first': hh.first_name(person['name']),
         'scan_form': forms.ScanForm(), 'invite_form': forms.InviteViewerForm(),
         'viewers': ViewAccess.objects.filter(person_slug=slug).select_related('user') if manage else [],
     }

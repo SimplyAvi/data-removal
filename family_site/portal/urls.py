@@ -16,6 +16,7 @@ urlpatterns = [
     path('jobs/<int:job_id>/', views_more.job_page, name='job'),
     path('me/mailbox/', views_more.my_mailbox, name='my_mailbox'),
     path('people/<slug:slug>/letters/', views_more.send_letters, name='send_letters'),
+    path('people/<slug:slug>/letters/new/', views_more.answer_new_letters, name='answer_new_letters'),
     path('people/<slug:slug>/edit/', views_more.edit_details, name='edit_details'),
     path('people/<slug:slug>/names/', views_more.suggestions, name='suggestions'),
     path('people/<slug:slug>/names/add/', views_more.add_variants, name='add_variants'),

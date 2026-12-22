@@ -8,7 +8,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 
 from family import household, upstream
 
-from . import accounts, company_forms, forms, hh, history, jobs, mail, names, scope, setup
+from . import accounts, company_forms, forms, hh, history, jobs, mail, names, new_letters, scope, setup
 from .models import Job, Profile
 from .views import _person_or_404, _managed, ready
 
@@ -55,7 +55,9 @@ def job_page(request, job_id):
     if not scope.can_manage(request.user, person):
         raise Http404()
     forms_waiting = company_forms.count(person) if job.kind == 'first_letters' and job.state != 'running' else 0
-    return render(request, 'portal/job.html', {'job': job, 'person': person, 'forms_waiting': forms_waiting})
+    answered = job.kind == 'new_letters' and job.state == 'failed' and new_letters.answered(person)
+    return render(request, 'portal/job.html', {'job': job, 'person': person, 'forms_waiting': forms_waiting,
+                                               'first': hh.first_name(person['name']), 'answered': answered})
 
 
 @ready
@@ -82,6 +84,18 @@ def send_letters(request, slug):
         messages.error(request, str(problem))
         return redirect('person', slug=slug)
     job = jobs.start('first_letters', slug, steps, request.user)
+    return redirect('job', job_id=job.pk)
+
+
+@ready
+@require_POST
+def answer_new_letters(request, slug):
+    """Yes to the letters tool's warning about companies that may not hold this person yet, then send what waited."""
+    person = _managed(request, slug)
+    if not new_letters.held(person):
+        messages.error(request, 'No new letters wait for an answer for ' + hh.first_name(person['name']) + '. Nothing was changed.')
+        return redirect('person', slug=slug)
+    job = jobs.start('new_letters', slug, jobs.new_letters_steps(person), request.user)
     return redirect('job', job_id=job.pk)
 
 
