@@ -225,7 +225,7 @@ class Search:
     def line(self, result):
         if result['outcome'] == 'listed':
             count = len(result['listings'])
-            return 'listed (' + ('1 listing' if count == 1 else str(count) + ' listings') + ' that look like ' + self.person['name'].split()[0] + ').'
+            return 'listed (' + ('1 listing that looks' if count == 1 else str(count) + ' listings that look') + ' like ' + self.person['name'].split()[0] + ').'
         if result['outcome'] == 'not_listed':
             return 'not listed.'
         if result['outcome'] == 'others':

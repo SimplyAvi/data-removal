@@ -29,7 +29,8 @@ CITY_STATE = re.compile(r"((?:[A-Z][A-Za-z.'\-]*" + SP + r"){0,3}[A-Z][A-Za-z.'\
 STREET = re.compile(r"\b(\d{1,6}(?:" + SP + r"1/2)?(?:" + SP + r"+[A-Za-z0-9#.'/\-]+){1,8}?)," + SP + r"+((?:[A-Za-z.'\-]+" + SP + r"?){1,4})," + SP +
                     r"+([A-Z]{2})" + SP + r"+(\d{5})(?:-\d{4})?\b")
 PHONE = re.compile(r"\(?\b(\d{3})\)?(?:" + SP + r"|[.\-])?(\d{3})(?:" + SP + r"|[.\-])(\d{4})\b")
-AGE = re.compile(r"\bage\b\s*:?\s*(\d{1,3})", re.I)
+# "Age 40s" is a range some sites show instead of an age, so a number followed by "s" is no age.
+AGE = re.compile(r"\bage\b\s*:?\s*(\d{1,3})(?![\ds])", re.I)
 WORD = re.compile(r"^[A-Za-z][A-Za-z.'\-]*$")
 # Words of the site's own buttons and links ("View Free Details", "Full Report"), which follow a list of names.
 NOT_NAMES = {'view', 'free', 'details', 'detail', 'report', 'reports', 'records', 'record', 'profile', 'see', 'full', 'more',

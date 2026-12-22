@@ -120,6 +120,9 @@ class ReadingListings(unittest.TestCase):
         self.assertEqual(detail['addresses'], ['1208 S Walnut St, Springfield, IL 62704', '77 Elm Ct, Peoria, IL 61602'])
         self.assertEqual(detail['phones'], ['2175550143'])
 
+    def test_an_age_range_is_never_read_as_an_age(self):
+        self.assertIsNone(listings.read('Maria Rivera\nSpringfield, IL\nAge 40s\nPHONE NUMBER ' + MARIA_PHONE)['age'])
+
     def test_a_street_suffix_is_never_read_as_a_state(self):
         # Some sites write addresses in capitals, where CT reads like Connecticut's code: the address gives Peoria, IL only.
         self.assertEqual(listings.places_in('77 ELM CT, PEORIA, IL 61602'), ['Peoria, IL'])
