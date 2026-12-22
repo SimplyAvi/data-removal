@@ -9,13 +9,13 @@ python3 family.py site status
 python3 family.py site stop
 ```
 
-After `site install` and `site start`, nothing else needs Terminal: open the setup link, enter your details and mailbox app password, and the first letters go out with their progress shown. Outlook.com, Hotmail and Live sign in through Microsoft and still use `python3 family.py setup --you`.
+After `site install` and `site start`, nothing else needs Terminal: open the setup link, enter your details and mailbox app password, and the first letters go out with their progress shown. Then turn on the Monday run on the household list. Outlook.com, Hotmail and Live sign in through Microsoft and still use `python3 family.py setup --you`.
 
 ## Who can do what
 
 | Person | Sees | Can |
 | --- | --- | --- |
-| Operator (the one who ran setup) | everyone | invite members, add relatives, send letters, record or mark forms, answer the new letters warning, log unwanted contacts and send stop requests |
+| Operator (the one who ran setup) | everyone | invite members, add relatives, send letters, record or mark forms, answer the new letters warning, log unwanted contacts and send stop requests, turn on the Monday run |
 | Member (invited by the operator) | their household | add relatives, mail approval links, upload scans, fix details, invite a relative to view, send first letters, record or mark forms, answer the new letters warning, log unwanted contacts and send stop requests |
 | Viewer (invited by a member, optional) | only their own results | read |
 
@@ -30,6 +30,10 @@ A member enters their own details and their own mailbox (Gmail, Yahoo, iCloud, A
 ## Forms to fill in
 
 Some companies take requests only through their own form, and some answer a letter by asking for theirs. The household list and each person's page show how many forms wait in that person's letters folder, and the first letters page points to them too. The forms page lists each one with a link to their form, the details to give and the request text. Each card also says when the company has no email address, so no letter can go to it, or when it answered the person's letter by asking for this form. After submitting a form on the company's site, press I submitted it: the site runs the letters tool's `sent` in that person's own folder, through the family launcher, and shows the date their answer is due. A form that demands a photo of ID gets It demands ID instead, which runs the tool's `noid`, and one that fails, or whose confirmation link fails, gets It does not work, which runs its `formproblem REF broken`, both in the same folder. The site then says what follows: a refusal to complain about when the company has no email address, a letter that waits to be sent, or a request on hold. A relative's forms show only once their signed form is recorded, because their requests go with that permission. The operator and the member who manages the person see the page; a viewer does not.
+
+## The Monday run
+
+`python3 family.py run` writes new letters and reminders for the operator, each member and each signed relative, sends them, and reads replies. Each Monday at 9:00 AM it starts by itself, but only once its launchd job is on. The operator's household list shows whether it is on, the next Monday it runs, when it last ran and the end of what it printed. Turn on the Monday run writes and loads the same job as `python3 family.py schedule install`, for the household folder the site uses. Nothing turns it on by itself, because it mails for everyone in the household each week. If the Mac is asleep at 9:00 AM, it runs when it wakes. Members and viewers do not see it. Turning it off still takes Terminal: `python3 family.py schedule uninstall`.
 
 ## New letters each week
 

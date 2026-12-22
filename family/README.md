@@ -37,6 +37,10 @@ Each run's new letters go first to a list of about 80 companies that feed calls,
 
 `python3 family.py pace` shows how many new letters each run writes for each person, and `python3 family.py pace first-50` raises it from `first-20` (20 a week, the default) to 50 a week. The operator can also set it on the site. The new-letters warning is answered once per person with `family.py send`, as above, and that send keeps up with the pace.
 
+## Every Monday
+
+`python3 family.py schedule install` saves a launchd job that runs `python3 family.py run` every Monday at 9:00 AM, so new letters, reminders and reply reading need nobody at the keyboard. If the Mac is asleep then, it runs when it wakes. `schedule status` says whether it is on, and `schedule uninstall` removes it. On the family site, the operator turns the same job on from the household list.
+
 ## The website
 
 `python3 family.py site install`, then `site start`, runs the family site on this Mac at 127.0.0.1 only, so setup, relatives, approvals, first letters and recording or marking forms happen in the browser. See `family_site/README.md`.

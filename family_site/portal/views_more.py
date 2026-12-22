@@ -4,11 +4,13 @@ from django.contrib import messages
 from django.contrib.auth import login
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils import dateformat, timezone
 from django.views.decorators.http import require_http_methods, require_POST
 
-from family import household, upstream
+from family import household, schedule, upstream
 
-from . import accounts, company_forms, forms, hh, history, jobs, mail, names, new_letters, scope, setup
+from . import accounts, company_forms, forms, hh, history, jobs, mail, names, new_letters, scope, setup, weekly
 from .models import Contact, Job, Profile
 from .views import _person_or_404, _managed, ready
 
@@ -97,6 +99,24 @@ def answer_new_letters(request, slug):
         return redirect('person', slug=slug)
     job = jobs.start('new_letters', slug, jobs.new_letters_steps(person), request.user)
     return redirect('job', job_id=job.pk)
+
+
+@ready
+@require_POST
+def turn_on_weekly(request):
+    """Write and load the Monday family.py run, as `family.py schedule install` does. The operator's choice alone:
+    it mails for everyone in the household each week."""
+    if request.user.profile.role != Profile.OPERATOR:
+        raise Http404()
+    try:
+        schedule.install()
+    except hh.HouseholdError as problem:
+        messages.error(request, 'The Monday run did not turn on: ' + str(problem))
+    else:
+        start = weekly.next_run(timezone.localtime())
+        messages.success(request, 'The Monday run is on. It first runs on ' + dateformat.format(start, 'l j F') + ' at '
+                         + dateformat.format(start, 'g:i A') + '.')
+    return redirect(reverse('index') + '#monday-run')
 
 
 @ready

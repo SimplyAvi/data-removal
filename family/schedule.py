@@ -1,8 +1,8 @@
 """A launchd job every Monday at 9:00 AM local time.
 
-launchd counts Sunday as 0 and as 7, so Monday is 1. If the Mac is asleep at
-that minute, launchd starts the job at the next wake. That is StartCalendarInterval’s
-own rule, so this plist adds no second catch-up key.
+If the Mac is asleep at that minute, launchd starts the job at the next wake.
+That is StartCalendarInterval’s own rule, so this plist adds no second catch-up key.
+`family.py schedule install` writes it, and so does the operator's Turn on button on the family site.
 """
 
 import os
@@ -15,6 +15,8 @@ from . import ROOT, paths
 from .errors import HouseholdError
 
 LABEL = 'com.familydataremoval.weekly'
+# launchd counts Sunday as 0 and as 7, so Monday is 1.
+WHEN = {'Weekday': 1, 'Hour': 9, 'Minute': 0}
 
 
 def agents_dir():
@@ -40,15 +42,20 @@ def launchctl():
 def job():
     root = paths.data_root()
     logs = paths.private_dir(root / 'logs')
-    return {
+    plan = {
         'Label': LABEL,
         'ProgramArguments': [sys.executable, str(ROOT / 'family.py'), 'run'],
         'WorkingDirectory': str(ROOT),
-        'StartCalendarInterval': {'Weekday': 1, 'Hour': 9, 'Minute': 0},
+        'StartCalendarInterval': dict(WHEN),
         'StandardOutPath': str(logs / 'weekly.log'),
         'StandardErrorPath': str(logs / 'weekly.err'),
         'RunAtLoad': False,
     }
+    if os.environ.get('FAMILY_DATA_HOME'):
+        # launchd starts the run without the environment of whoever turned it on, so without this it would
+        # read the default household folder, not the one its logs and the family site use.
+        plan['EnvironmentVariables'] = {'FAMILY_DATA_HOME': str(root)}
+    return plan
 
 
 def install(plan=None):

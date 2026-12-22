@@ -11,7 +11,7 @@ from django.utils.safestring import mark_safe
 
 from family import checklist, form as family_form, household, paths, report, stop
 
-from . import accounts, approvals, company_forms, forms, hh, jobs, mail, new_letters, notify, scope
+from . import accounts, approvals, company_forms, forms, hh, jobs, mail, new_letters, notify, scope, weekly
 from .models import Profile, ViewAccess
 
 SCAN_TYPES = {
@@ -78,6 +78,7 @@ def index(request):
         'relative_form': forms.RelativeForm() if role != Profile.VIEWER else None,
         'member_form': forms.InviteMemberForm() if role == Profile.OPERATOR else None,
         'members': Profile.objects.filter(role=Profile.MEMBER).select_related('user') if role == Profile.OPERATOR else [],
+        'weekly': weekly.status() if role == Profile.OPERATOR else None,
     }
     return render(request, 'portal/index.html', context)
 

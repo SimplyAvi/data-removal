@@ -10,6 +10,17 @@
 {% if again_count %}<div class="card"><p>{{ again_count }} relative{{ again_count|pluralize }} signed the earlier permission, which covers data brokers only. The steps that ask companies to stop marketing calls, texts and mail wait until they sign the wider one.</p>
 <form method="post" action="{% url 'resign_all' %}">{% csrf_token %}<button>Mail each of them a new approval link</button></form></div>{% endif %}
 {% if relative_form %}<p><a href="{% url 'add_relative' %}"><button>Add a relative</button></a></p>{% endif %}
+{% if weekly %}
+<h2 id="monday-run">Monday run <span class="pill {% if weekly.state == 'on' %}ok{% endif %}" style="font-weight:400">{% if weekly.state == 'on' %}on{% elif weekly.state == 'saved' %}not loaded{% else %}off{% endif %}</span></h2>
+<div class="card">
+{% if weekly.state == 'on' %}<p style="margin-top:0">Every {{ weekly.next|date:'l' }} at {{ weekly.next|date:'g:i A' }} this Mac writes new letters and reminders, sends them and reads replies, for you, each member and each signed relative. Next: {{ weekly.next|date:'l j F' }}.</p>
+<p style="margin-bottom:0">{% if weekly.last %}It last ran {{ weekly.last|date:'l j F' }} at {{ weekly.last|date:'g:i A' }}.{% else %}It has not run yet.{% endif %} If the Mac is asleep at that time, it runs when it wakes.</p>
+{% else %}<p style="margin-top:0">{% if weekly.state == 'saved' %}The Monday run is saved but not loaded, so it does not start.{% else %}The Monday run is off.{% endif %} No new letters or reminders are written or sent each week, and no replies are read.</p>
+<p class="muted">Once on, this Mac runs it every {{ weekly.next|date:'l' }} at {{ weekly.next|date:'g:i A' }}, for you, each member and each signed relative. If the Mac is asleep then, it runs when it wakes.</p>
+<form method="post" action="{% url 'weekly_on' %}">{% csrf_token %}<button>Turn on the Monday run</button></form>{% endif %}
+{% if weekly.printed or weekly.problems %}<details style="margin-top:0.6rem"><summary>What it printed</summary>{% if weekly.printed %}<pre class="log">{{ weekly.printed }}</pre>{% endif %}{% if weekly.problems %}<p class="bad">Problems it reported:</p><pre class="log">{{ weekly.problems }}</pre>{% endif %}</details>{% endif %}
+</div>
+{% endif %}
 {% if member_form %}
 <h2>Invite a member</h2>
 <p class="muted">A member can add relatives and invite them to view their own results.</p>

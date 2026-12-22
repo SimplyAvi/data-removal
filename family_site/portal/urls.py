@@ -12,6 +12,7 @@ urlpatterns = [
     path('people/<slug:slug>/scan/', views.upload_scan, name='upload_scan'),
     path('people/<slug:slug>/invite/', views.invite_viewer, name='invite_viewer'),
     path('members/invite/', views.invite_member, name='invite_member'),
+    path('weekly/on/', views_more.turn_on_weekly, name='weekly_on'),
     path('start/<str:token>/', views_more.start_setup, name='start_setup'),
     path('jobs/<int:job_id>/', views_more.job_page, name='job'),
     path('me/mailbox/', views_more.my_mailbox, name='my_mailbox'),

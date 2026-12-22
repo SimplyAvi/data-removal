@@ -1,4 +1,4 @@
-"""Shared fixtures: a scratch household with one operator, a stand-in letters tool and an in-memory outbox."""
+"""Shared fixtures: a scratch household with one operator, a stand-in letters tool and launchctl, and an in-memory outbox."""
 
 import json
 import os
@@ -39,9 +39,20 @@ class SiteMixin:
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name).resolve()
+        # The operator's household list reads the Monday run's launchd job, and its button loads one. A stand-in
+        # launchctl keeps every test away from this Mac's own launchd and its saved jobs: it records each call and
+        # answers print for a job once one was bootstrapped.
+        self.launchctl_calls = self.root / 'launchctl.log'
+        launchctl = self.root / 'launchctl'
+        launchctl.write_text('#!/bin/sh\necho "$@" >> "%s"\n[ "$1" = print ] && ! grep -q "^bootstrap" "%s" && exit 113\nexit 0\n'
+                             % (self.launchctl_calls, self.launchctl_calls))
+        launchctl.chmod(0o755)
+        self.launch_agents = self.root / 'agents'
         patch = mock.patch.dict(os.environ, {
             'FAMILY_DATA_HOME': str(self.root / 'home'),
             'FAMILY_UPSTREAM_SCRIPT': str(HERE / 'letters.py'),
+            'FAMILY_LAUNCH_AGENTS': str(self.launch_agents),
+            'FAMILY_LAUNCHCTL': str(launchctl),
         })
         patch.start()
         self.addCleanup(patch.stop)
