@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block head %}{% if job.state == 'running' %}<meta http-equiv="refresh" content="3">{% endif %}{% endblock %}
+{% block content %}
+<h1>{{ person.name }}: {% if job.kind == 'first_letters' %}first letters{% elif job.kind == 'mailbox' %}saving the mailbox{% else %}saving changes{% endif %}</h1>
+<p>{% if job.state == 'running' %}<strong>Working.</strong> This page refreshes by itself.{% elif job.state == 'done' %}<strong class="ok">Finished.</strong>{% else %}<strong class="bad">Stopped.</strong> Nothing more was sent. Fix what the last line says, then try again.{% endif %}</p>
+<pre class="log">{{ job.log }}</pre>
+<p><a href="{% url 'person' person.slug %}">Back to {{ person.name }}</a> · <a href="{% url 'history' person.slug %}">What was sent</a></p>
+{% endblock %}

@@ -1,0 +1,179 @@
+"""Setup, letters, history and fixing details: the steps that used to need Terminal."""
+
+from django.contrib import messages
+from django.contrib.auth import login
+from django.http import Http404
+from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.http import require_http_methods, require_POST
+
+from family import household, upstream
+
+from . import accounts, forms, hh, history, jobs, mail, names, scope, setup
+from .models import Job, Profile
+from .views import _person_or_404, _managed, ready
+
+BACKEND = 'allauth.account.auth_backends.AuthenticationBackend'
+
+
+@require_http_methods(['GET', 'POST'])
+def start_setup(request, token):
+    """The operator's first visit, from the link `site start` prints. It works once, and only while no operator exists."""
+    if not setup.valid(token):
+        raise Http404()
+    form = forms.SetupForm(request.POST or None)
+    if request.method == 'POST' and form.is_valid():
+        data = form.cleaned_data
+        password = data['app_password']
+        try:
+            person = setup.create_operator(
+                name=data['name'], emails=forms._split(data['emails']), city=data['city'], state=data['state'],
+                mailbox=data['mailbox'], smtp_server=data['smtp_server'], private=data['privacy_only'],
+                zip_code=_clean(data['zip_code'], 'zip'), phone=_clean(data['phone'], 'phone'), aliases=forms._split(data['aliases']))
+        except hh.HouseholdError as problem:
+            form.add_error(None, str(problem))
+        else:
+            accounts.ensure_operator()
+            user = accounts.find(person['mailbox'])
+            login(request, user, backend=BACKEND)
+            setup.finish()
+            job = jobs.start('first_letters', person['slug'], jobs.first_letters_steps(person, password), user)
+            return redirect('job', job_id=job.pk)
+    return render(request, 'portal/setup.html', {'form': form})
+
+
+def _clean(value, kind):
+    from family import ps_config
+    if not value.strip():
+        return ''
+    return ps_config.clean_zip(value) if kind == 'zip' else ps_config.clean_phone(value)
+
+
+@ready
+def job_page(request, job_id):
+    job = get_object_or_404(Job, pk=job_id)
+    person, _agent = _person_or_404(request, job.person_slug)
+    if not scope.can_manage(request.user, person):
+        raise Http404()
+    return render(request, 'portal/job.html', {'job': job, 'person': person})
+
+
+@ready
+@require_POST
+def send_letters(request, slug):
+    """Send the first letters from the mailbox of the member who added the person, using its saved password."""
+    person = _managed(request, slug)
+    if not person.get('alone') and not person.get('signed_on'):
+        messages.error(request, 'Nothing runs for this person until they sign.')
+        return redirect('person', slug=slug)
+    if Job.objects.filter(person_slug=slug, kind='first_letters', state__in=['running', 'done']).exists():
+        messages.error(request, 'The first letters were already started for this person.')
+        return redirect('person', slug=slug)
+    try:
+        with hh.session() as data:
+            sender = hh.sender_of(data, person)['slug']
+        password = mail.connection_for(sender)[2]
+    except mail.MailError as problem:
+        messages.error(request, str(problem))
+        return redirect('person', slug=slug)
+    try:
+        steps = jobs.first_letters_steps(person, password)
+    except hh.HouseholdError as problem:
+        messages.error(request, str(problem))
+        return redirect('person', slug=slug)
+    job = jobs.start('first_letters', slug, steps, request.user)
+    return redirect('job', job_id=job.pk)
+
+
+@ready
+@require_http_methods(['GET', 'POST'])
+def edit_details(request, slug):
+    person = _managed(request, slug)
+    initial = {
+        'city': person['city'], 'state': person['state'], 'zip_code': person.get('zip', ''), 'phone': person.get('phone', ''),
+        'aliases': ', '.join(person.get('aliases') or []), 'emails': ', '.join(person.get('emails') or []),
+        'approval_email': person.get('approval_email', '')}
+    form = forms.EditForm(request.POST or None, initial=initial)
+    if request.method == 'POST' and form.is_valid():
+        data = form.cleaned_data
+        try:
+            with hh.session() as record:
+                updated = hh.edit_person(
+                    record, slug, city=data['city'], state=data['state'], emails=forms._split(data['emails']),
+                    zip_code=data['zip_code'], phone=data['phone'], aliases=forms._split(data['aliases']),
+                    approval_email=data['approval_email'] or None)
+                updated = dict(updated)
+        except hh.HouseholdError as problem:
+            form.add_error(None, str(problem))
+        else:
+            messages.success(request, 'Saved.')
+            if Job.objects.filter(person_slug=slug, kind='first_letters', state='done').exists():
+                job = jobs.start('update_details', slug, jobs.update_details_steps(updated), request.user)
+                return redirect('job', job_id=job.pk)
+            return redirect('person', slug=slug)
+    return render(request, 'portal/edit.html', {'form': form, 'person': person})
+
+
+@ready
+def suggestions(request, slug):
+    person = _managed(request, slug)
+    have = [person['name']] + list(person.get('aliases') or [])
+    return render(request, 'portal/variants.html', {'person': person, 'options': names.suggestions(person['name'], have)})
+
+
+@ready
+@require_POST
+def add_variants(request, slug):
+    person = _managed(request, slug)
+    chosen = [item.strip() for item in request.POST.getlist('variant') if item.strip()][:8]
+    extra = [item.strip() for item in request.POST.get('other', '').split(',') if item.strip()][:8]
+    try:
+        with hh.session() as record:
+            current = hh.person_by_slug(record, slug)
+            merged = list(current.get('aliases') or [])
+            for item in chosen + extra:
+                if item.casefold() not in (existing.casefold() for existing in merged) and item.casefold() != current['name'].casefold():
+                    merged.append(item)
+            hh.edit_person(record, slug, city=current['city'], state=current['state'], emails=list(current['emails']),
+                           zip_code=current.get('zip', ''), phone=current.get('phone', ''), aliases=merged)
+    except hh.HouseholdError as problem:
+        messages.error(request, str(problem))
+    else:
+        messages.success(request, 'Saved the other names.')
+    return redirect('person', slug=slug)
+
+
+@ready
+def history_page(request, slug):
+    person, _agent = _person_or_404(request, slug)
+    return render(request, 'portal/history.html', {'person': person, 'rows': history.rows(person)})
+
+
+@ready
+@require_http_methods(['GET', 'POST'])
+def my_mailbox(request):
+    """The operator or a member saves their mailbox password again, after a wrong or revoked one. The address stays as it was."""
+    with hh.session() as data:
+        person = hh.person_by_slug(data, request.user.profile.person_slug) or (
+            household.captain(data) if request.user.profile.role == Profile.OPERATOR else None)
+        person = dict(person) if person else None
+    if person is None:
+        raise Http404()
+    form = forms.MailboxForm(request.POST or None, initial={'smtp_server': person.get('smtp_server', '')})
+    if request.method == 'POST' and form.is_valid():
+        server = form.cleaned_data['smtp_server'].strip() or person.get('smtp_server', '')
+        if upstream.provider(person['mailbox']) == 'other' and not server:
+            form.add_error('smtp_server', 'Enter the sending server for ' + person['mailbox'] + '.')
+        else:
+            with hh.session() as data:
+                saved = hh.person_by_slug(data, person['slug'])
+                saved['smtp_server'] = server
+                person = dict(saved)
+                everyone = [other for other in data['people'] if other.get('mailbox_owner') == person['name']]
+                for other in everyone:
+                    other['smtp_server'] = server
+                relatives = [dict(other) for other in everyone if upstream.keeps_mailbox(other)]
+            password = form.cleaned_data['app_password']
+            steps = jobs.mailbox_steps(person, password) + jobs.relatives_mailbox_steps(relatives, password)
+            job = jobs.start('mailbox', person['slug'], steps, request.user)
+            return redirect('job', job_id=job.pk)
+    return render(request, 'portal/mailbox.html', {'form': form, 'person': person})

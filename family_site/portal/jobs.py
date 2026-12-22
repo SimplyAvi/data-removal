@@ -1,0 +1,90 @@
+"""Run the letters tool for a person in the background, as family.py setup does, and keep what it printed."""
+
+import contextlib
+import io
+import threading
+from pathlib import Path
+
+from django.conf import settings
+from django.db import connection
+from django.utils import timezone
+
+from family import upstream
+from family.errors import HouseholdError
+
+from .models import Job
+
+# One run at a time: the tool's progress is read from standard output, which the whole process shares.
+_ONE_AT_A_TIME = threading.Lock()
+
+
+def first_letters_steps(person, password):
+    """The same three calls as family.upstream.setup_person, so the stored data and the Keychain are handled as before."""
+    home = Path(person['home'])
+    extra = upstream.sender_env(person)
+    lines = upstream.mail_lines(password, person['mailbox'], person.get('smtp_server', ''))
+    return [
+        ('Saving the details in the letters tool', lambda: upstream.run(home, ['setup'], upstream.profile_lines(person), secret=password, extra_env=extra)),
+        ('Saving the mailbox password in the Keychain', lambda: upstream.run(home, ['setup', '--mail', 'smtp', '--remember'], lines, secret=password, extra_env=extra)),
+        ('Writing and sending the first letters', lambda: upstream.run(home, ['optout-all'], upstream.optout_lines(home), secret=password, extra_env=extra)),
+    ]
+
+
+def mailbox_steps(person, password):
+    """Save a member's own mailbox: the first two calls of the first letters, with no letters sent."""
+    return first_letters_steps(person, password)[:2]
+
+
+def relatives_mailbox_steps(relatives, password):
+    """Each relative's folder keeps its own copy of the sender's mailbox password, so it is saved there again too."""
+    steps = []
+    for relative in relatives:
+        first = relative['name'].split()[0]
+        steps += [('For ' + first + ': ' + label, action) for label, action in first_letters_steps(relative, password)[:2]]
+    return steps
+
+
+def update_details_steps(person):
+    home = Path(person['home'])
+    extra = upstream.sender_env(person)
+    return [('Saving the changed details in the letters tool', lambda: upstream.run(home, ['setup'], upstream.profile_lines(person), extra_env=extra))]
+
+
+def start(kind, person_slug, steps, user):
+    """Create the job and run it. In tests it runs inline, so the result is there when this returns."""
+    job = Job.objects.create(kind=kind, person_slug=person_slug, started_by=user)
+    if getattr(settings, 'JOBS_INLINE', False):
+        run(job.pk, steps)
+    else:
+        threading.Thread(target=run, args=(job.pk, steps), daemon=True).start()
+    return job
+
+
+def _append(job_id, text):
+    job = Job.objects.get(pk=job_id)
+    job.log += text
+    job.save(update_fields=['log'])
+
+
+def run(job_id, steps):
+    try:
+        with _ONE_AT_A_TIME:
+            failed = ''
+            for number, (label, action) in enumerate(steps, 1):
+                _append(job_id, 'Step ' + str(number) + ' of ' + str(len(steps)) + ': ' + label + '\n')
+                shown = io.StringIO()
+                try:
+                    with contextlib.redirect_stdout(shown):
+                        action()
+                except HouseholdError as problem:
+                    failed = str(problem)
+                except Exception as problem:  # a crash must end the job, never leave it looking busy
+                    failed = 'The letters tool stopped unexpectedly (' + type(problem).__name__ + ').'
+                _append(job_id, shown.getvalue())
+                if failed:
+                    _append(job_id, 'Stopped: ' + failed + '\n')
+                    break
+            Job.objects.filter(pk=job_id).update(state='failed' if failed else 'done', finished=timezone.now())
+    finally:
+        if not getattr(settings, 'JOBS_INLINE', False):
+            connection.close()

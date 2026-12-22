@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Fix details for {{ person.name }}</h1>
+<p class="muted">Correct a wrong place or an email brokers may know. Their name stays as written; to change it, add them again under the right name.</p>
+<form method="post" class="card">{% csrf_token %}{{ form.as_p }}<button type="submit">Save</button></form>
+{% endblock %}

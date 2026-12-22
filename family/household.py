@@ -1,5 +1,7 @@
 """The household record: who may be written for, and where their folder is."""
 
+import contextlib
+import fcntl
 import json
 import re
 import shutil
@@ -35,6 +37,25 @@ def save(data, file):
     paths.private_file(file, json.dumps(data, indent=1, ensure_ascii=False) + '\n')
 
 
+@contextlib.contextmanager
+def edit():
+    """Load the record under one lock, let the caller change it, and save only if it changed.
+
+    The command line and the website both write this file. Loading again under the lock is what keeps a
+    signature or relative saved by one from being overwritten by the other, which loaded before it.
+    """
+    with open(str(paths.private_dir(paths.data_root()) / 'household.lock'), 'a') as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        try:
+            data, file = load()
+            before = json.dumps(data, sort_keys=True)
+            yield data
+            if json.dumps(data, sort_keys=True) != before:
+                save(data, file)
+        finally:
+            fcntl.flock(handle, fcntl.LOCK_UN)
+
+
 def captain(data):
     return next((person for person in data['people'] if person.get('role') == 'captain'), None)
 
@@ -50,7 +71,8 @@ def find(data, name):
 
 
 def eligible(data):
-    """The operator runs for themselves. Everyone else needs a recorded signature.
+    """The operator and a member who set themselves up on their own mailbox run for themselves.
+    Everyone else needs a recorded signature.
 
     policy.md section 8 allows use for yourself or a person who asked you to act
     for them. A missing signature means that ask is not on record, so run skips them.
@@ -62,7 +84,7 @@ def eligible(data):
     for person in data['people']:
         if person.get('role') == 'captain':
             continue
-        if person.get('signed_on'):
+        if person.get('signed_on') or person.get('self'):
             chosen.append(person)
     return chosen
 
@@ -108,7 +130,9 @@ def check_emails(emails, mailbox, allow_same=False):
     return cleaned
 
 
-def add_or_edit(data, *, name, emails, city, state, mailbox, you, child, guardian, smtp_server='', graph_client_id='', private=False, zip_code='', phone='', aliases=None):
+def add_or_edit(data, *, name, emails, city, state, mailbox, you, child, guardian, smtp_server='', graph_client_id='', private=False, zip_code='', phone='', aliases=None, sender=None, own=False):
+    """`sender` is the member whose mailbox sends for a relative (the operator when left out).
+    `own` is a member entering themselves on their own mailbox: nobody signs for them."""
     name = ' '.join(name.split())
     city = ' '.join(city.split())
     state = ' '.join(state.split())
@@ -121,15 +145,17 @@ def add_or_edit(data, *, name, emails, city, state, mailbox, you, child, guardia
     operator = captain(data)
     owner = ''
     if not you:
-        private = True
         if not operator:
             raise HouseholdError('Set yourself up first, then add family members.')
-        # The member who runs the tool sends for every relative, so a relative never has a mailbox of their own.
-        mailbox = operator['mailbox']
-        owner = operator['name']
-        smtp_server = operator.get('smtp_server', '')
-        graph_client_id = operator.get('graph_client_id', '')
-    emails = check_emails(emails, mailbox, allow_same=bool(you) and not private)
+    if not you and not own:
+        # The member who adds a relative sends for them, so a relative never has a mailbox of their own.
+        private = True
+        sender = sender or operator
+        mailbox = sender['mailbox']
+        owner = sender['name']
+        smtp_server = sender.get('smtp_server', '')
+        graph_client_id = sender.get('graph_client_id', '')
+    emails = check_emails(emails, mailbox, allow_same=bool(you or own) and not private)
     if child and not guardian:
         raise HouseholdError('A parent or guardian signs for a child. Enter the guardian’s name.')
     if child and you:
@@ -145,6 +171,7 @@ def add_or_edit(data, *, name, emails, city, state, mailbox, you, child, guardia
         person.update(name=name, emails=emails, city=city, state=state, place=place, mailbox=mailbox,
                       mailbox_owner=owner, mailbox_private=bool(private), smtp_server=smtp_server, graph_client_id=graph_client_id,
                       child=bool(child), guardian=guardian if child else '')
+        person['self'] = bool(own)
         _set_people_search(person, zip_code, phone, aliases)
         if you:
             person['role'] = 'captain'
@@ -154,7 +181,7 @@ def add_or_edit(data, *, name, emails, city, state, mailbox, you, child, guardia
             'slug': slug, 'name': name, 'emails': emails, 'city': city, 'state': state, 'place': place,
             'mailbox': mailbox, 'mailbox_owner': owner, 'mailbox_private': bool(private), 'smtp_server': smtp_server,
             'graph_client_id': graph_client_id, 'role': 'captain' if you else 'member', 'child': bool(child),
-            'guardian': guardian if child else '', 'signed_on': None, 'signed_file': None,
+            'guardian': guardian if child else '', 'self': bool(own), 'signed_on': None, 'signed_file': None,
             'checklist': {}, 'added': today(),
         }
         data['people'].append(person)
@@ -209,7 +236,8 @@ def record_signature(person, source, when=None):
 def mailbox_line(data):
     operator = captain(data)
     whose = operator['mailbox'] if operator else 'the member who runs the tool'
-    return 'Mailbox: ' + whose + ' sends for everyone, at any provider. Each relative’s letter says so, with their signed permission.'
+    return ('Mailbox: ' + whose + ' sends for the people the operator added, at any provider. A member who adds relatives sends for them from their own mailbox. '
+            'Each relative’s letter says so, with their signed permission.')
 
 
 def status_lines(data):
@@ -217,7 +245,7 @@ def status_lines(data):
         return ['No one is set up yet. Run: python3 family.py setup']
     rows = [mailbox_line(data), '']
     for person in data['people']:
-        signed = 'signed ' + person['signed_on'] if person.get('signed_on') else 'form waiting'
+        signed = 'signed ' + person['signed_on'] if person.get('signed_on') else ('runs for themselves' if person.get('self') else 'form waiting')
         role = 'you' if person.get('role') == 'captain' else ('child' if person.get('child') else 'family')
         rows.append(person['name'] + ' (' + role + ', ' + signed + ')')
         rows.append('  ' + person.get('city', '') + ', ' + person.get('state', ''))

@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}Enter your code{% endblock %}
+{% block content %}
+<h1>Enter your code</h1>
+<p class="muted">If {{ email }} has an account, a 6-digit code is on its way. It works for 10 minutes and you have 3 tries.</p>
+<form method="post" action="{% url 'account_confirm_login_code' %}">{% csrf_token %}{{ form.as_p }}{{ redirect_field }}<button type="submit">Sign in</button></form>
+<p><a href="{% url 'account_request_login_code' %}">Use another address</a></p>
+{% endblock %}

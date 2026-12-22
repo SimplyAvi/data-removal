@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block content %}
+{% if operator_missing %}<div class="card bad">The operator is not set up yet. Run <code>python3 family.py site start</code> and open the setup link it prints.</div>{% endif %}
+<h1>{% if role == 'operator' %}Everyone{% elif role == 'member' %}Your household{% else %}Your results{% endif %}</h1>
+{% for row in rows %}
+<div class="card"><div class="row"><div><a href="{% url 'person' row.person.slug %}"><strong>{{ row.person.name }}</strong></a>
+<span class="muted">{{ row.person.city }}, {{ row.person.state }}</span></div>
+<span class="pill {% if row.person.signed_on or row.alone %}ok{% endif %}">{% if row.person.role == 'captain' %}operator{% elif row.alone %}asks for themselves{% elif row.person.signed_on %}signed {{ row.person.signed_on }}{% else %}waiting for approval{% endif %}</span></div></div>
+{% empty %}<p class="muted">No one is here yet.</p>{% endfor %}
+{% if relative_form %}<p><a href="{% url 'add_relative' %}"><button>Add a relative</button></a></p>{% endif %}
+{% if member_form %}
+<h2>Invite a member</h2>
+<p class="muted">A member can add relatives and invite them to view their own results.</p>
+<form method="post" action="{% url 'invite_member' %}" class="card">{% csrf_token %}{{ member_form.as_p }}<button type="submit">Send invitation</button></form>
+{% if members %}<h2>Members</h2>{% for member in members %}<div class="card">{{ member.user.email }} <span class="muted">{% if member.person_slug %}details entered{% else %}has not signed in yet{% endif %}</span></div>{% endfor %}{% endif %}
+{% endif %}
+{% endblock %}

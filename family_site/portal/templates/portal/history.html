@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>What was sent for {{ person.name }}</h1>
+<p class="muted">Each row is a broker, what the letters tool did and when. Open a row to read the letter that was sent. "They say deleted" is the broker's word, not proof.</p>
+{% for row in rows %}
+<div class="card"><div class="row"><strong>{{ row.broker }}</strong><span class="pill">{{ row.status }}</span></div>
+<p class="muted">{% if row.sent %}Sent {{ row.sent }}{% if row.to %} to {{ row.to }}{% endif %}{% elif row.via_form %}A web form to fill in{% else %}Not sent yet{% endif %}</p>
+{% if row.letter %}<details><summary>{{ row.subject|default:"The letter" }}</summary><pre class="log">{{ row.letter }}</pre></details>{% endif %}</div>
+{% empty %}<p class="muted">Nothing was sent yet.</p>{% endfor %}
+<p class="muted">What each broker lists about this person needs the live search, which comes in a second step.</p>
+{% endblock %}

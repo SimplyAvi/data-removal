@@ -1,0 +1,49 @@
+# Family site
+
+A small website for the family layer. People sign in with a 6-digit code mailed to any address, add relatives, approve once by e-signature, and read what was sent. It runs on this Mac at `127.0.0.1` only. Nothing is published to the internet.
+
+```
+python3 family.py site install     # once: Python 3.10+, installs the pinned packages into ~/FamilyDataRemoval/site-venv
+python3 family.py site start       # launchd job; prints a one-time setup link
+python3 family.py site status
+python3 family.py site stop
+```
+
+After `site install` and `site start`, nothing else needs Terminal: open the setup link, enter your details and mailbox app password, and the first letters go out with their progress shown. Outlook.com, Hotmail and Live sign in through Microsoft and still use `python3 family.py setup --you`.
+
+## Who can do what
+
+| Person | Sees | Can |
+| --- | --- | --- |
+| Operator (the one who ran setup) | everyone | invite members, add relatives, send letters |
+| Member (invited by the operator) | their household | add relatives, mail approval links, upload scans, fix details, invite a relative to view, send first letters |
+| Viewer (invited by a member, optional) | only their own results | read |
+
+There is no sign-up page. An account exists only because someone invited that address. Sign-in codes last 10 minutes, allow 3 tries, and are rate-limited. The site's own mail goes from the operator's mailbox using the letters tool's saved settings (the Keychain entry beside them) and names first names only.
+
+## Approval
+
+A member adds a relative (full name, city, state; ZIP, phone, other names optional) through `family/household.py`, so `household.json` stays the one record. The relative gets a mailed link, asks for a code to the same address, reads the `family/form.py` text naming the member as agent, types their full name and ticks the box. The site saves the signed copy with date, time and address, and sets `signed_on`. A paper scan can be uploaded instead, and a guardian signs for a child. Nothing runs for a relative until signed.
+
+A member enters their own details and their own mailbox (Gmail, Yahoo, iCloud, AOL, or another provider with its sending server; not Outlook, Hotmail or Live yet; the app password goes into the Keychain through the letters tool). Their relatives' letters go from that mailbox, naming the member as the sender, and the member's own record asks for themselves, so nobody signs for them. The operator's mailbox sends only the operator's people and the site's own mail. The Your mailbox page lets a member or the operator save the app password again, which also refreshes the folders of their relatives whose letters have started. Dates use the Mac's own time zone.
+
+## Tests
+
+```
+python3 -m unittest                                                       # the repository gate
+~/FamilyDataRemoval/site-venv/bin/python -m unittest discover -s family_site/tests -t .   # the site's tests
+~/FamilyDataRemoval/site-venv/bin/python -m family_site.simulate --out <folder>           # made-up households, stand-in mail
+```
+
+The simulation drives the real server over HTTP with a stand-in mail server (TLS, with the certificate checked) and a stand-in letters tool that sends nothing.
+
+## Where to host it (prices checked December 2026)
+
+| Option | Cost | Good | Gives up |
+| --- | --- | --- | --- |
+| This Mac, 127.0.0.1 only (now) | $0 | Nothing leaves the Mac; mailbox password and household stay put | Only people on this Mac can open it |
+| This Mac plus Tailscale Funnel on the free Personal plan | $0 | Relatives reach it from anywhere; data stays on the Mac | Offline while the Mac sleeps; Funnel's free availability should be confirmed on Tailscale's pricing page before relying on it |
+| Oracle Cloud Always Free (Arm, now about 2 cores and 12 GB) | $0 with a card on file | Always on | Oracle halved this allowance in 2026 and deletes instances over the limit; the household and mailbox password would live in the cloud, so it needs its own sync step |
+| Hetzner Cloud CAX11 | about 6 euros a month, roughly 70 to 80 dollars a year | Always on, simple | Same cloud-data trade-off; prices rose twice in 2026 |
+
+Recommendation: keep it on the Mac at $0, and add Tailscale Funnel when relatives need to reach it from their own phones. Move to a rented server only if the Mac sleeping becomes the problem, and then to the Hetzner plan, not the free Oracle tier, because Oracle's free allowance has already been cut once.

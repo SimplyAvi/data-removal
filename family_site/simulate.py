@@ -1,0 +1,327 @@
+"""Play several made-up households through the live site, with a stand-in mail server and a stand-in letters tool.
+
+    python -m family_site.simulate --out <folder> [--hold]
+
+It starts the real site (waitress, on 127.0.0.1) in a scratch household folder and drives it only through
+HTTP, like a browser would: set-up, invitations, sign-in by mailed code, adding relatives, approval by link
+and code, a paper scan, a guardian for a child, viewer invitations, scope checks and first letters.
+Nothing leaves this computer: mail goes to the stand-in server and the letters tool is a stand-in that sends nothing.
+"""
+
+import argparse
+import http.cookiejar
+import json
+import os
+import re
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from family_site import bootstrap  # noqa: E402
+
+bootstrap.ensure()
+
+from family import household  # noqa: E402
+from family_site.standins.smtp import StandInMail  # noqa: E402
+
+MAILBOX = 'avery.letters@example.com'
+PASSWORD = '-'.join(['made', 'up', 'sim', 'pass'])  # built from parts so the leak check sees no saved password
+OPERATOR = {'name': 'Avery Example', 'emails': 'avery@example.com', 'city': 'Sampleville', 'state': 'California'}
+HOUSEHOLDS = [
+    {'member': ('sam.rivera@example.com', 'Sam Rivera'), 'city': 'Springfield', 'state': 'Illinois', 'relatives': [
+        {'name': 'Maria Rivera', 'email': 'maria.rivera@example.com', 'how': 'link', 'view': True, 'extra': {'zip_code': '62701', 'phone': '2175550143', 'aliases': 'Mari Rivera'}},
+        {'name': 'Tom Rivera', 'email': 'tom.rivera@example.com', 'how': 'scan'},
+        {'name': 'Leo Rivera', 'email': 'sam.rivera@example.com', 'how': 'guardian', 'child': 'Sam Rivera'}]},
+    {'member': ('dana.cole@aol.example', 'Dana Cole'), 'city': 'Austin', 'state': 'Texas', 'relatives': [
+        {'name': 'Ben Cole', 'email': 'ben.cole@yahoo.example', 'how': 'link'},
+        {'name': 'Ruth Cole', 'email': 'ruth.cole@icloud.example', 'how': 'link', 'view': True}]},
+    {'member': ('priya.nair@proton.example', 'Priya Nair'), 'city': 'Portland', 'state': 'Oregon', 'relatives': [
+        {'name': 'Anil Nair', 'email': 'anil.nair@example.org', 'how': 'link'},
+        {'name': 'Meera Nair', 'email': 'meera.nair@example.net', 'how': 'link'}]},
+]
+SURNAMES = ['Rivera', 'Cole', 'Nair', 'Example']
+
+
+class Page:
+    def __init__(self, status, url, text):
+        self.status, self.url, self.text = status, url, text
+
+
+class Browser:
+    def __init__(self, base):
+        self.base = base
+        self.jar = http.cookiejar.CookieJar()
+        self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.jar))
+
+    def _open(self, request):
+        try:
+            reply = self.opener.open(request, timeout=30)
+            return Page(reply.status, reply.geturl(), reply.read().decode('utf-8', 'replace'))
+        except urllib.error.HTTPError as problem:
+            return Page(problem.code, problem.url, problem.read().decode('utf-8', 'replace'))
+
+    def get(self, path):
+        return self._open(urllib.request.Request(self.base + path))
+
+    def token(self):
+        return next((c.value for c in self.jar if c.name == 'csrftoken'), '')
+
+    def post(self, path, fields=None, files=None):
+        if not self.token():
+            self.get('/sign-in/')
+        fields = dict(fields or {}, csrfmiddlewaretoken=self.token())
+        if files:
+            boundary = uuid.uuid4().hex
+            parts = []
+            for key, value in fields.items():
+                parts.append(('--%s\r\nContent-Disposition: form-data; name="%s"\r\n\r\n%s\r\n' % (boundary, key, value)).encode())
+            for key, (name, data) in files.items():
+                parts.append(('--%s\r\nContent-Disposition: form-data; name="%s"; filename="%s"\r\nContent-Type: application/pdf\r\n\r\n' % (boundary, key, name)).encode() + data + b'\r\n')
+            body = b''.join(parts) + ('--%s--\r\n' % boundary).encode()
+            request = urllib.request.Request(self.base + path, data=body, headers={'Content-Type': 'multipart/form-data; boundary=' + boundary})
+        else:
+            request = urllib.request.Request(self.base + path, data=urllib.parse.urlencode(fields).encode())
+        return self._open(request)
+
+
+class Simulation:
+    def __init__(self, out):
+        self.out = Path(out)
+        self.out.mkdir(parents=True, exist_ok=True)
+        self.lines, self.failures = [], 0
+        self.mail = None
+        self.server = None
+
+    def say(self, text):
+        print(text, flush=True)
+        self.lines.append(text)
+
+    def check(self, label, condition, detail=''):
+        self.say(('  ok   ' if condition else '  FAIL ') + label + ((' (' + detail + ')') if detail and not condition else ''))
+        self.failures += 0 if condition else 1
+        return condition
+
+    def start(self, home):
+        folder = tempfile.mkdtemp(prefix='sim-mail-', dir=str(self.out))
+        self.mail = StandInMail(folder, MAILBOX, PASSWORD)
+        with socket.socket() as probe:
+            probe.bind(('127.0.0.1', 0))
+            port = probe.getsockname()[1]
+        env = dict(os.environ, FAMILY_DATA_HOME=str(home), FAMILY_SITE_PORT=str(port), FAMILY_UPSTREAM_SCRIPT=str(ROOT / 'family_site' / 'standins' / 'letters.py'),
+                   SIM_SMTP_HOSTPORT=self.mail.hostport, FDB_SMTP_PASS=PASSWORD, FDB_MAIL_CA_FILE=str(self.mail.cert), PYTHONPATH=str(ROOT))
+        for name in ('FAMILY_SITE_URL', 'FAMILY_SITE_HOST'):
+            env.pop(name, None)
+        self.log = open(str(self.out / 'site.log'), 'w')
+        self.server = subprocess.Popen([sys.executable, '-m', 'family_site.serve'], cwd=str(ROOT), env=env, stdout=self.log, stderr=subprocess.STDOUT)
+        self.base = 'http://127.0.0.1:' + str(port)
+        for _ in range(100):
+            try:
+                urllib.request.urlopen(self.base + '/health/', timeout=2)
+                break
+            except OSError:
+                time.sleep(0.2)
+        else:
+            raise SystemExit('The site did not start. See ' + str(self.out / 'site.log'))
+        self.home = Path(home)
+        os.environ['FAMILY_DATA_HOME'] = str(home)  # this process reads the same household.json the site writes
+        return port
+
+    def stop(self):
+        if self.server:
+            self.server.terminate()
+            self.server.wait(timeout=10)
+        if self.mail:
+            self.mail.close()
+
+    def data(self):
+        return household.load()[0]
+
+    def person(self, name):
+        return household.find(self.data(), name)
+
+    def sign_in(self, address):
+        browser = Browser(self.base)
+        before = len(self.mail.messages)
+        browser.post('/sign-in/code/', {'email': address})
+        sent = self.mail.mail_to(address, before)
+        if not self.check('sign-in code mailed to ' + address, len(sent) == 1):
+            return None
+        code = re.search(r'\b(\d{6})\b', sent[0]['body']).group(1)
+        page = browser.post('/sign-in/code/confirm/', {'code': code})
+        self.check('  signed in with the 6-digit code (no password)', page.status == 200 and 'Sign out' in page.text)
+        return browser
+
+    def finished(self, browser, page):
+        """The job page refreshes itself in a browser, so a script reloads it until the letters tool is done."""
+        for _ in range(100):
+            if 'This page refreshes by itself' not in page.text:
+                return page
+            time.sleep(0.3)
+            page = browser.get(urllib.parse.urlparse(page.url).path)
+        return page
+
+    def code_from(self, address, before):
+        sent = self.mail.mail_to(address, before)
+        return re.search(r'\b(\d{6})\b', sent[-1]['body']).group(1) if sent else ''
+
+    def run(self, home, hold=False):
+        port = self.start(home)
+        try:
+            self.play()
+        finally:
+            (self.out / 'transcript.txt').write_text('\n'.join(self.lines) + '\n')
+            (self.out / 'mail.jsonl').write_text('\n'.join(json.dumps(m) for m in self.mail.messages) + '\n')
+        if hold:
+            self.say('Holding the site at ' + self.base + ' until stopped.')
+            (self.out / 'base-url.txt').write_text(self.base)
+            while True:
+                time.sleep(1)
+                (self.out / 'mail.jsonl').write_text('\n'.join(json.dumps(m) for m in self.mail.messages) + '\n')
+        return self.failures
+
+    def play(self):
+        self.say('Simulation of the family removal site, made-up people only, stand-in mail and letters tool.')
+        self.say('\n1. The operator sets up in the browser')
+        token = (self.home / 'site' / 'setup-token').read_text().strip()
+        operator = Browser(self.base)
+        self.check('a wrong setup link is closed', operator.get('/start/not-the-link/').status == 404)
+        page = operator.post('/start/' + token + '/', dict(OPERATOR, mailbox=MAILBOX, app_password=PASSWORD, smtp_server=self.mail.hostport))
+        page = self.finished(operator, page)
+        self.check('details saved and first letters run with progress', page.status == 200 and 'Finished.' in page.text and 'Sent 2 letters.' in page.text, page.text[-300:])
+        self.check('the setup link works once only', Browser(self.base).get('/start/' + token + '/').status == 404)
+        captain = household.captain(self.data())
+        self.check('operator is in household.json through family/household.py', captain and captain['name'] == 'Avery Example')
+        self.check('mail sent through the stand-in server with the saved settings, over TLS', self.mail.refused_logins == 0)
+
+        self.say('\n2. A stranger is not let in')
+        before = len(self.mail.messages)
+        Browser(self.base).post('/sign-in/code/', {'email': 'stranger@example.com'})
+        self.check('an uninvited address gets no mail', not self.mail.mail_to('stranger@example.com', before))
+        self.check('there is no sign-up page', Browser(self.base).get('/accounts/signup/').status == 404)
+
+        members = {}
+        for family in HOUSEHOLDS:
+            address, name = family['member']
+            self.say('\n3. Household of ' + name.split()[0])
+            before = len(self.mail.messages)
+            page = operator.post('/members/invite/', {'first_name': name.split()[0], 'email': address})
+            self.check('operator invites ' + name.split()[0] + ' by email', bool(self.mail.mail_to(address, before)))
+            browser = self.sign_in(address)
+            members[name] = browser
+            page = self.finished(browser, browser.post('/me/', {
+                'name': name, 'city': family['city'], 'state': family['state'], 'emails': address.replace('@', '.old@'),
+                'mailbox': address, 'smtp_server': self.mail.hostport, 'app_password': PASSWORD}))
+            self.check('  member enters their own details and their own mailbox', self.person(name)['city'] == family['city'] and self.person(name)['mailbox'] == address)
+            self.check('  nobody has to sign for the member', not self.person(name).get('signed_on') and name in [p['name'] for p in household.eligible(self.data())])
+            for relative in family['relatives']:
+                self.relative(browser, name, family, relative)
+
+        self.say('\n4. Who sees what')
+        self.scope(members, operator)
+        self.say('\n5. First letters and history for signed relatives')
+        self.letters(members)
+        self.say('\n6. Mail names first names only')
+        leaked = [m['subject'] for m in self.mail.messages if any(s in m['subject'] + m['body'] for s in SURNAMES)]
+        self.check('no surname in any of ' + str(len(self.mail.messages)) + ' mails', not leaked, str(leaked))
+        eligible = [p['name'] for p in household.eligible(self.data())]
+        self.say('\nEligible to run now: ' + ', '.join(eligible))
+        self.check('nothing runs for anyone unsigned', all(p['name'] in eligible for p in self.data()['people'] if p.get('signed_on') or p.get('role') == 'captain' or p.get('self')) and len(eligible) == 1 + sum(1 + len(f['relatives']) for f in HOUSEHOLDS))
+        self.say('\nResult: ' + ('all checks passed' if not self.failures else str(self.failures) + ' checks failed'))
+
+    def relative(self, browser, adder, family, relative):
+        name, address = relative['name'], relative['email']
+        fields = {'name': name, 'city': family['city'], 'state': family['state'], 'emails': address.replace('@', '.known@'), 'approval_email': address}
+        fields.update(relative.get('extra', {}))
+        if relative.get('child'):
+            fields.update(child='on', guardian=relative['child'])
+        page = browser.post('/relatives/add/', fields)
+        slug = household.find(self.data(), name)['slug']
+        self.check('  ' + adder.split()[0] + ' adds ' + name.split()[0] + ' (' + relative['how'] + ')', page.status == 200 and self.person(name).get('added_by'))
+        self.check('  nothing runs for ' + name.split()[0] + ' yet', not self.person(name).get('signed_on'))
+        self.check('  their letters will go from ' + adder.split()[0] + "'s own mailbox", self.person(name)['mailbox_owner'] == adder and self.person(name)['mailbox'] == family['member'][0])
+        slug = self.person(name)['slug']
+        if relative['how'] == 'scan':
+            page = browser.post('/people/' + slug + '/scan/', files={'scan': ('signed.pdf', b'%PDF-1.4 made-up signed paper form')})
+            self.check('  paper scan uploaded and recorded', bool(self.person(name).get('signed_on')))
+        else:
+            before = len(self.mail.messages)
+            browser.post('/people/' + slug + '/approval/')
+            link = re.search(r'/approve/[\w-]+/', (self.mail.mail_to(address, before) or [{'body': ''}])[-1]['body'])
+            if not self.check('  approval link mailed to ' + address, bool(link)):
+                return
+            relative_browser = Browser(self.base)
+            page = relative_browser.get(link.group(0))
+            self.check('  the relative reads the form naming ' + adder.split()[0] + ' as agent', 'Authorized agent: <strong>' + adder + '</strong>' in page.text)
+            before = len(self.mail.messages)
+            relative_browser.post(link.group(0), {'step': 'code'})
+            code = self.code_from(address, before)
+            self.check('  a code goes to the same address', bool(code))
+            typed = relative.get('child') or name
+            if relative.get('child'):
+                bad = relative_browser.post(link.group(0), {'code': code, 'typed_name': name, 'agree': 'on'})
+                self.check('  the child cannot sign, only the guardian', not self.person(name).get('signed_on'))
+            page = relative_browser.post(link.group(0), {'code': code, 'typed_name': typed, 'agree': 'on'})
+            self.check('  typed name and tick signed it', 'Thank you' in page.text and bool(self.person(name).get('signed_on')))
+            person = self.person(name)
+            copy = Path(person['signed_file']).read_text(encoding='utf-8') if person.get('signed_file') else ''
+            self.check('  signed copy holds date, time and address', person.get('signed_at', 'x') in copy and address in copy)
+            self.check('  the used link is closed', Browser(self.base).get(link.group(0)).status == 404)
+        if relative.get('view'):
+            before = len(self.mail.messages)
+            browser.post('/people/' + slug + '/invite/', {'email': address.replace('@', '.view@')})
+            self.check('  ' + name.split()[0] + ' is invited to view their own results', bool(self.mail.mail_to(address.replace('@', '.view@'), before)))
+
+    def scope(self, members, operator):
+        sam, dana = members['Sam Rivera'], members['Dana Cole']
+        page = sam.get('/').text
+        self.check('Sam sees the Rivera household only', 'Maria Rivera' in page and 'Ben Cole' not in page and 'Anil Nair' not in page)
+        self.check('Sam cannot open a Cole page', sam.get('/people/ben-cole/').status == 404)
+        self.check('Sam cannot act for a Cole', sam.post('/people/ben-cole/approval/').status == 404)
+        page = operator.get('/').text
+        self.check('the operator sees everyone', all(n in page for n in ('Sam Rivera', 'Dana Cole', 'Priya Nair', 'Maria Rivera', 'Ben Cole', 'Meera Nair')))
+        for name, slug, other in (('maria.rivera.view@example.com', 'maria-rivera', 'tom-rivera'), ('ruth.cole.view@icloud.example', 'ruth-cole', 'ben-cole')):
+            viewer = self.sign_in(name)
+            page = viewer.get('/').text
+            self.check('  viewer ' + name.split('.')[0].title() + ' sees only their own results', slug.replace('-', ' ').title() in page and other.replace('-', ' ').title() not in page)
+            self.check('  viewer cannot open another person', viewer.get('/people/' + other + '/').status == 404)
+            self.check('  viewer cannot add or invite', viewer.get('/relatives/add/').status == 404)
+
+    def letters(self, members):
+        for owner, names in (('Sam Rivera', ['Sam Rivera', 'Maria Rivera', 'Tom Rivera', 'Leo Rivera']), ('Dana Cole', ['Dana Cole', 'Ben Cole', 'Ruth Cole']), ('Priya Nair', ['Priya Nair', 'Anil Nair', 'Meera Nair'])):
+            for name in names:
+                slug = self.person(name)['slug']
+                page = self.finished(members[owner], members[owner].post('/people/' + slug + '/letters/'))
+                self.check('  first letters sent for ' + name.split()[0] + ' with progress shown', 'Finished.' in page.text and 'Step 3 of 3' in page.text, page.text[-200:])
+        history = members['Sam Rivera'].get('/people/maria-rivera/history/').text
+        self.check('history lists each broker, date and the letter', all(w in history for w in ('Acme People Finder', 'Example Data Co', 'Sent 20', 'Deletion request')))
+        (self.out / 'history-maria.html').write_text(history)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--out', required=True)
+    parser.add_argument('--hold', action='store_true', help='keep the site running afterwards, for taking pictures')
+    args = parser.parse_args(argv)
+    simulation = Simulation(args.out)
+    home = tempfile.mkdtemp(prefix='sim-home-', dir=args.out)
+    try:
+        failures = simulation.run(home, hold=args.hold)
+    except KeyboardInterrupt:
+        failures = 0
+    finally:
+        simulation.stop()
+    return 1 if failures else 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

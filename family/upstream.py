@@ -182,6 +182,23 @@ def setup_person(person, password):
     run(home, ['optout-all'], optout_lines(home), secret=secret, extra_env=extra)
 
 
+def keeps_mailbox(person):
+    """Whether the person's folder already holds the letters tool's mail settings, so it needs the new password too."""
+    return provider(person['mailbox']) != 'graph' and (Path(person['home']) / 'mail.json').exists()
+
+
+def save_mailbox(person, password):
+    """Save the details and then the mailbox again in the person's folder, with the password the sender just gave.
+
+    The letters tool takes the mailbox address for the mail settings from the folder's saved details, so a changed
+    address needs the details step first.
+    """
+    home, extra = Path(person['home']), sender_env(person)
+    run(home, ['setup'], profile_lines(person), secret=password, extra_env=extra)
+    run(home, ['setup', '--mail', 'smtp', '--remember'], mail_lines(password, person['mailbox'], person.get('smtp_server', '')),
+        secret=password, extra_env=extra)
+
+
 def auto(person):
     return run(Path(person['home']), ['auto', '--send', '--inbox'], [], extra_env=sender_env(person))
 

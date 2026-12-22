@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>{{ person.name }}</h1>
+<p class="muted">{{ person.city }}, {{ person.state }}{% if not person.alone %} · added by {{ agent.name|truncatechars:60 }}{% endif %}</p>
+<div class="card"><div class="row"><strong>Permission</strong>
+<span class="{% if person.signed_on or person.alone %}ok{% endif %}">{% if person.role == 'captain' %}This is the operator, who runs for themselves.{% elif person.alone %}This member asks for themselves, so nobody signs for them.{% elif person.signed_on %}Signed {{ person.signed_on }}{% else %}Not signed yet. Nothing runs for this person.{% endif %}</span></div>
+{% if manage and person.alone or manage and person.signed_on %}<form method="post" action="{% url 'send_letters' person.slug %}">{% csrf_token %}<button>Send the first letters</button></form>{% endif %}
+{% if person.signed_at %}<p class="muted">Signed {{ person.signed_at }}{% if person.signed_name %} as {{ person.signed_name }}{% endif %}.</p>{% endif %}
+{% if manage and not person.alone and not person.signed_on %}
+<form method="post" action="{% url 'send_approval' person.slug %}">{% csrf_token %}<button>Mail the approval link to {{ person.approval_email }}</button></form>
+<form method="post" action="{% url 'upload_scan' person.slug %}" enctype="multipart/form-data">{% csrf_token %}{{ scan_form.as_p }}<button class="plain">Upload a signed paper form</button></form>
+{% endif %}
+</div>
+<p>{% if manage %}<a href="{% url 'edit_details' person.slug %}">Fix a wrong place or email</a> · <a href="{% url 'suggestions' person.slug %}">Other names</a> · {% endif %}<a href="{% url 'history' person.slug %}">What was sent</a>{% if manage and person.alone and request.user.profile.person_slug == person.slug %} · <a href="{% url 'my_mailbox' %}">Your mailbox</a>{% endif %}</p>
+<h2>Results</h2>
+<div class="card">
+<table><tr><th>Sent</th><th>Said deleted</th><th>No record</th><th>Refused</th><th>ID demanded</th><th>Waiting</th></tr>
+<tr><td>{{ results.counts.sent }}</td><td>{{ results.counts.said_deleted }}</td><td>{{ results.counts.no_record }}</td><td>{{ results.counts.refused }}</td><td>{{ results.counts.id_demanded }}</td><td>{{ results.counts.waiting }}</td></tr></table>
+<p class="muted">"Said deleted" means the broker said so. It is not proof the listing is gone.</p>
+{{ results.people_search }}
+</div>
+{% if manage and not person.alone %}
+<h2>Let them see their own results</h2>
+<p class="muted">Optional. They get an account for this address and see only their own page.</p>
+<form method="post" action="{% url 'invite_viewer' person.slug %}" class="card">{% csrf_token %}{{ invite_form.as_p }}<button>Send invitation</button></form>
+{% for view in viewers %}<p class="muted">{{ view.user.email }} can view.</p>{% endfor %}
+{% endif %}
+{% endblock %}

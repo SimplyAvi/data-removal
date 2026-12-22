@@ -11,10 +11,14 @@
 
 ## Whose mailbox sends
 
-Your mailbox sends for every relative. A relative gets no mailbox of their own, and setup does not ask for one. Their letter stays their own first-person request, plus one sentence saying you send it for them with their signed permission and that replies go to your address. Setup asks for your app password again when it adds a relative, because each person's folder keeps its own saved copy. If you change your mailbox later, setup names the relatives still on the old one; run `setup --member` again for each.
+The mailbox of the member who adds a relative sends for them: yours when you add them here, a member's own when they add them on the website. A relative gets no mailbox of their own, and setup does not ask for one. Their letter stays their own first-person request, plus one sentence saying you send it for them with their signed permission and that replies go to your address. Setup asks for your app password again when it adds a relative, because each person's folder keeps its own saved copy. If you change your mailbox later, setup copies it to your relatives and saves it again, with the password you just entered, in the folder of each one whose letters were already set up, whether added here or on the website.
 
 When you set yourself up, setup asks once whether your mailbox is new and used only for these requests (default no, or `--privacy-only` / `--no-privacy-only`). If it is, brokers are not given it to search by and letters say so. If not, brokers may find you by it.
 
 Relatives share one inbox. A broker's reply that only matches by the broker's mail domain, without the request reference, is listed as needing a person under each relative who wrote to that broker. It is not assigned to anyone.
 
 The people-search forms give the member's mailbox as each relative's email, so every confirmation comes to that mailbox and relatives do nothing.
+
+## The website
+
+`python3 family.py site install`, then `site start`, runs the family site on this Mac at 127.0.0.1 only, so setup, relatives, approvals and first letters happen in the browser. See `family_site/README.md`.
