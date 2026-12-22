@@ -14,12 +14,10 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-import tests.test_family_support as support  # noqa: F401  (installs the family package finder)
+import tests.test_family_support as support  # installs the family package finder; keep it above the family imports
 from family import site
 from family.cli import main
 from family.errors import HouseholdError
-
-ROOT = Path(__file__).resolve().parents[1]
 
 
 class SiteCommandTests(unittest.TestCase):
@@ -48,7 +46,7 @@ class SiteCommandTests(unittest.TestCase):
     def test_the_job_runs_waitress_through_the_site_virtualenv_and_keeps_itself_alive(self):
         job = site.job()
         self.assertEqual(job['ProgramArguments'], [str(self.root / 'home' / 'site-venv' / 'bin' / 'python'), '-m', 'family_site.serve'])
-        self.assertEqual(job['WorkingDirectory'], str(ROOT))
+        self.assertEqual(job['WorkingDirectory'], str(support.ROOT))
         self.assertTrue(job['KeepAlive'] and job['RunAtLoad'])
         self.assertEqual(job['EnvironmentVariables']['FAMILY_SITE_PORT'], '8799')
 
@@ -93,8 +91,8 @@ class SiteCommandTests(unittest.TestCase):
         self.assertTrue(all('==' in line for line in lines))
 
     def test_the_server_refuses_any_address_but_loopback(self):
-        result = subprocess.run([sys.executable, '-m', 'family_site.serve'], cwd=str(ROOT), capture_output=True, text=True,
-                                env=dict(os.environ, FAMILY_SITE_HOST='0.0.0.0'))
+        result = subprocess.run([sys.executable, '-m', 'family_site.serve'], cwd=str(support.ROOT), capture_output=True,
+                                text=True, env=dict(os.environ, FAMILY_SITE_HOST='0.0.0.0'))
         self.assertEqual(result.returncode, 2)
         self.assertIn('127.0.0.1 only', result.stderr)
 
