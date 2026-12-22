@@ -1,13 +1,13 @@
 """The people-search layer beside the family layer.
 
-Intent: DAR-4 part 2 as approved. A pinned release installs with its LICENSE
-and only if its checksum matches. The config holds the captain and each signed
-person, and is encrypted. The generic pass, noise mode and email brokers stay
-off. A pass asks the tool's 35 form sites for each person, with no scan step
-(2.2.0 can search only 6 of its 48 sites; the captain's review answer
-chose forms-no-scan). CAPTCHAs are answered by hand only (review answer
-remove-switch). Setup asks ZIP and phone only once the tool is installed, and
-phone may stay blank. The monthly job runs the 1st at 10 AM. The report shows found, submitted,
+Intent: the approved people-search spec. A pinned release installs with its
+LICENSE and only if its checksum matches. The config holds the captain and
+each signed person, and is encrypted. The generic pass, noise mode and email
+brokers stay off. A pass asks the tool's 35 form sites for each person with no
+scan step, because 2.2.0 can search only 6 of its 48 sites and a scan-first
+pass would never ask the rest. CAPTCHAs are answered by hand only. Setup asks
+ZIP and phone only once the tool is installed, and phone may stay blank. The
+monthly job runs the 1st at 10 AM. The report shows found, submitted,
 confirmed and needs you.
 
 The tool itself is replaced by tiny node scripts that record how they were
