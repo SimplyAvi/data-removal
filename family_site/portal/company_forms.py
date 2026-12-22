@@ -66,10 +66,25 @@ def waiting(person):
             # A held check's note tells the person to run the tool's checkform; the page says it in its own words.
             'note': '' if hold else note, 'hold': hold,
             'details': [] if hold or regions.private_form(broker, key) else _details(tool_person, profile, phone),
-            'text': request.get('body', ''),
+            'text': request.get('body', ''), 'why': _why(request, broker),
         })
     found.sort(key=lambda form: (form['company'].casefold(), form['ref']))
     return found
+
+
+def _why(request, broker):
+    """Why this form waits, as far as the folder shows: 'only_form' for a company with no email address, 'asked' for one
+    that answered a letter by asking for its form, and '' when the folder does not say.
+
+    A letter went when the request has a send time and the company an email address: the letters tool's noid uses the
+    same test to answer by letter. The no-email test comes first, because a form reminder carries the send time of the
+    form it follows. A bounced letter also moves a request to the company's form, so a bounce gets no claim.
+    """
+    if not broker.get('email'):
+        return 'only_form'
+    if request.get('sent_at') and not request.get('bounced_to'):
+        return 'asked'
+    return ''
 
 
 def _details(tool_person, profile, phone):

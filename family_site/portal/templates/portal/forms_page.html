@@ -1,11 +1,13 @@
 {% extends "base.html" %}
 {% block content %}
 <h1>Forms to fill in for {{ person.name }}</h1>
-{% if not unsigned %}<p class="muted">These companies take requests only through their own form, so no letter can go to them. For each one, open their form, give them only what is shown here, do their CAPTCHA and submit it yourself. Then press <strong>I submitted it</strong>: that starts the time they have to answer.</p>
+{% if not unsigned %}<p class="muted">Each company here takes {{ first }}'s request through its own form. For each one, open their form, give them only what is shown here, do their CAPTCHA and submit it yourself. Then press <strong>I submitted it</strong>: that starts the time they have to answer.</p>
 <p class="muted">First check that the page takes privacy requests, and avoid signup and trial forms. Choose "delete" and "do not sell or share" where offered. If a form demands a photo of ID, do not send one: press <strong>It demands ID</strong>. If the form or its confirmation link fails, press <strong>It does not work</strong>. Either one takes the form off this page and says what happens next.</p>{% endif %}
 {% for form in forms %}
 <div class="card">
 <div class="row"><strong>{{ form.company }}</strong><span class="muted">{% if form.reminder %}reminder · {% endif %}reference {{ form.ref }}</span></div>
+{% if form.why == 'only_form' %}<p>{{ form.company }} takes requests only through this form, so no letter can go to them.</p>
+{% elif form.why == 'asked' %}<p>{{ form.company }} answered {{ first }}'s letter by asking for this form.</p>{% endif %}
 {% if form.url %}<p><a href="{{ form.url }}" target="_blank" rel="noopener noreferrer">Open their form</a></p>{% endif %}
 {% if form.guidance %}<p>{{ form.guidance }}</p>{% endif %}
 {% if form.needs %}<p><strong>It needs:</strong> {{ form.needs }}.</p>{% endif %}

@@ -8,6 +8,9 @@ Intent, asked next: a member marks a waiting form as demanding ID or not working
 mark lands in that person's own folder, as the letters tool's noid and formproblem do. The page used to say to leave
 a form that demands ID waiting, so it stayed listed and counted with no way to close it.
 
+Intent, asked after that: the page's opening is true both for a company with no email address and for one that
+answered a letter by asking for its own form. It used to say that no letter can go to any company on the page.
+
 The form is real: the real letters tool writes a Verizon form request in the relative's folder, as the
 checklist's carrier step does, and the site's buttons run the real letters tool's sent, noid and formproblem.
 The household itself, and a signed relative's first letters, are made through the site with the stand-in
@@ -160,16 +163,40 @@ class EmailedCompanyFormTests(FormsCase):
     """A company already written to by email that answers "use our form" puts the request on the forms page, as the
     weekly run's inbox reading does. Then the letters tool writes a letter instead of a refusal or a hold."""
 
-    def asked_for_their_form(self, company):
+    def answered_a_letter(self, company, answer):
+        """A letter to the company, recorded as sent, and its answer read by the letters tool. Returns the reference."""
         self.tool('letters', '--match', company, '--limit', '1', lines=['y', 'y'])
         [ref] = [ref for ref, request in self.requests().items() if request['state'] == 'draft' and request.get('via') != 'form']
         reply = self.root / (ref + '.txt')
-        reply.write_text('Thank you for contacting ' + company + '. To process your request, please submit it through our online form '
-                         'at our privacy center. We cannot process requests sent by email.\n', encoding='utf-8')
+        reply.write_text(answer, encoding='utf-8')
         self.tool('sent', ref)
         self.tool('reply', ref, str(reply))
         self.assertEqual(self.requests()[ref]['state'], 'form')
         return ref
+
+    def asked_for_their_form(self, company):
+        return self.answered_a_letter(company, 'Thank you for contacting ' + company + '. To process your request, please submit it '
+                                               'through our online form at our privacy center. We cannot process requests sent by email.\n')
+
+    def test_each_card_says_whether_a_letter_already_went_to_that_company(self):
+        acxiom = self.asked_for_their_form('Acxiom')
+        # A bounce also moves the request to the company's form; it neither asked for the form nor has no address.
+        equifax = self.answered_a_letter('Equifax Information', 'Delivery Status Notification (Failure)\nAddress not found. The email '
+                                                                'account that you tried to reach does not exist.\n')
+        forms_page = re.search(r'<a href="([^"]+)">3 forms to fill in</a>', self.text(self.sam, '/')).group(1)
+        opening, *cards = html.unescape(self.text(self.sam, forms_page)).split('<div class="card">')
+        card = {re.search(r'<strong>(.*?)</strong>', each).group(1): each for each in cards}
+        self.assertEqual(sorted(card), ['Acxiom LLC', 'Equifax Information Services LLC', CARRIER])
+        self.assertIn('reference ' + acxiom, card['Acxiom LLC'])
+        self.assertIn('reference ' + equifax, card['Equifax Information Services LLC'])
+
+        self.assertIn("Each company here takes Maria's request through its own form.", opening)
+        self.assertNotIn('no letter can go', opening)
+        self.assertIn(CARRIER + ' takes requests only through this form, so no letter can go to them.', card[CARRIER])
+        self.assertIn("Acxiom LLC answered Maria's letter by asking for this form.", card['Acxiom LLC'])
+        self.assertNotIn('no letter can go', card['Acxiom LLC'])
+        for claim in ('no letter can go', 'letter by asking for this form'):
+            self.assertNotIn(claim, card['Equifax Information Services LLC'])
 
     def test_each_mark_writes_a_letter_that_waits_to_be_sent(self):
         acxiom, equifax = self.asked_for_their_form('Acxiom'), self.asked_for_their_form('Equifax Information')
@@ -190,6 +217,28 @@ class EmailedCompanyFormTests(FormsCase):
         self.assertNotIn('reference ' + acxiom, after)
         self.assertNotIn('reference ' + equifax, after)
         self.assertEqual(mail.outbox, [])
+
+
+class FormReminderTests(FormsCase):
+    # The site's first letters come from the stand-in letters tool, whose requests carry no law, and the real tool's
+    # chase reads the law of every request in the folder. So the signed form is recorded without sending them.
+    signed = False
+
+    def test_a_reminder_form_still_says_no_letter_can_go_to_a_company_without_an_email_address(self):
+        """A form that went in and got no answer comes back as a reminder form, carrying the time the first form went in."""
+        self.upload_signed_form()
+        self.tool('sent', self.form['ref'])
+        state_file = Path(self.maria['home']) / 'state.json'
+        state = json.loads(state_file.read_text(encoding='utf-8'))
+        state['requests'][self.form['ref']]['due_at'] = int(time.time()) - 1  # the time Verizon had to answer has run out
+        state_file.write_text(json.dumps(state), encoding='utf-8')
+        self.tool('chase')
+        self.assertTrue(self.requests()[self.form['ref']]['reminded'])
+
+        page = html.unescape(self.text(self.sam, '/people/maria-rivera/forms/'))
+        self.assertIn('reminder · reference ' + self.form['ref'], page)
+        self.assertIn(CARRIER + ' takes requests only through this form, so no letter can go to them.', page)
+        self.assertNotIn('letter by asking for this form', page)
 
 
 class WhoCanRecordTests(FormsCase):
