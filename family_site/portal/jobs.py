@@ -44,6 +44,17 @@ def relatives_mailbox_steps(relatives, password):
     return steps
 
 
+def new_letters_steps(person):
+    """family.py send's two parts, as page steps: save the yes to the letters tool's warning in the person's folder,
+    then run the tool's own send there, which no longer asks and sends what waited from the saved mailbox."""
+    home = Path(person['home'])
+    extra = upstream.sender_env(person)
+    return [
+        ('Saving the answer in the letters tool', lambda: upstream.answer_warning(person)),
+        ('Sending the letters that waited', lambda: upstream.run(home, ['send'], [], extra_env=extra)),
+    ]
+
+
 def update_details_steps(person):
     home = Path(person['home'])
     extra = upstream.sender_env(person)
