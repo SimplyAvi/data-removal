@@ -47,6 +47,7 @@ def main(argv=None):
     signed = sub.add_parser('signed', help='copy a signed scan into that person’s folder and record the date')
     signed.add_argument('name')
     signed.add_argument('file')
+    signed.add_argument('--wider', action='store_true', help='the scan shows “Permission wording number: 2”, the one that covers marketing calls, texts and mail')
 
     sub.add_parser('status', help='list each person and whether their form is signed')
     sub.add_parser('run', help='letters-tool auto --send --inbox for you and each signed person only, '
@@ -57,7 +58,7 @@ def main(argv=None):
 
     sub.add_parser('report', help='write this quarter’s local HTML report')
 
-    check = sub.add_parser('checklist', help='17 free anti-scam steps for one person')
+    check = sub.add_parser('checklist', help='the 17 free anti-scam steps, and the newer call, text and mail steps, for one person')
     check.add_argument('name')
     check.add_argument('--done', default='', help='mark a step done, by its id')
     check.add_argument('--undo', default='', help='clear a step')
@@ -226,9 +227,11 @@ def cmd_form(args):
 def cmd_signed(args):
     with household.edit() as data:
         person = household.find(data, args.name)
-        target = household.record_signature(person, args.file)
+        target = household.record_signature(person, args.file, wording=form.SCOPE if args.wider else 1)
     print('Recorded the signed form for ' + person['name'] + ' on ' + person['signed_on'] + '.')
     print(target)
+    if person['signed_scope'] < form.SCOPE:
+        print('Recorded as the earlier, brokers-only permission. Steps that ask companies to stop marketing wait for a form that shows wording number ' + str(form.SCOPE) + '; record it with --wider.')
     if person.get('first_batch_held'):
         print('The next python3 family.py run sends their first opt-out batch, drafted at setup.')
     return 0

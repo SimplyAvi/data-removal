@@ -33,7 +33,7 @@ def approval_link(to, agent_name, person_name, token, guardian_first='', again=F
     if again:
         _send(to, 'Please approve a wider permission',
               'Hi ' + greeting + ',\n\n' + hh.first_name(agent_name) + ' would like to do more for ' + who + ': ask companies to stop marketing calls, texts and mail, '
-              'including by adding ' + ('your child' if guardian_first else 'your') + ' numbers and address to do-not-call and do-not-mail lists. '
+              'including by adding ' + ('your child’s' if guardian_first else 'your') + ' numbers and address to do-not-call and do-not-mail lists. '
               'Your earlier permission only covers data brokers and people-search sites.\n\n'
               'Open this link, ask for a code to this address, read the wider permission and sign it:\n' + _url('approve', token) + '\n\n'
               'The link works for 7 days. Until you sign, the new steps wait and the earlier permission stays as it was.\n')

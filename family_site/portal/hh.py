@@ -105,7 +105,7 @@ def edit_person(data, slug, *, city, state, emails, zip_code='', phone='', alias
 
 
 def set_phone_profile(data, slug, *, carrier, phone_os, landline, mail_for):
-    """What decides which stop steps apply. Empty means unknown, so every step that might apply is shown."""
+    """What decides which stop steps apply. An unknown phone shows both the iPhone and Android steps; an unknown carrier shows no carrier-specific step."""
     person = person_by_slug(data, slug)
     if person is None:
         raise HouseholdError('No such person.')

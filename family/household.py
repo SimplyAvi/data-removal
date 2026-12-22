@@ -212,7 +212,8 @@ def place_for_state(state_name):
     return 'us_other'
 
 
-def record_signature(person, source, when=None):
+def record_signature(person, source, when=None, wording=1):
+    """`wording` is the permission number the signed paper shows; the default is the earlier, brokers-only one."""
     source = Path(source)
     if not source.is_file() or source.is_symlink():
         raise HouseholdError('Give the path of the signed scan, a real file.')
@@ -228,10 +229,9 @@ def record_signature(person, source, when=None):
         number += 1
     shutil.copyfile(source, target)
     target.chmod(0o600)
-    from . import form
     person['signed_on'] = when
     person['signed_file'] = str(target)
-    person['signed_scope'] = form.SCOPE
+    person['signed_scope'] = wording
     return target
 
 

@@ -43,13 +43,13 @@ class StepListTests(unittest.TestCase):
     def test_every_step_names_what_it_stops_its_price_a_link_and_who_does_it(self):
         for row in stop.steps_for(person('California', carrier='tmobile', landline=True, mail_for='deceased')):
             self.assertTrue(row['stops'] and row['price'] and row['url'].startswith('https://'), row['id'])
-            self.assertIn(row['who'], ('site', 'member', 'person'), row['id'])
+            self.assertIn(row['who'], ('site', 'member', 'person', 'terminal'), row['id'])
 
-    def test_a_californian_on_t_mobile_with_an_iphone_and_a_landline_gets_the_old_17_and_16_new(self):
-        # New: report-calls, carrier-blocker, iphone-screen, truecaller, privacy-tmobile, landline x3, iphone-filter,
-        # reply-stop, optoutprescreen, catalog-choice, yellow-pages, valpak, dmachoice, california-drop.
+    def test_a_californian_on_t_mobile_with_an_iphone_and_a_landline_gets_the_old_17_and_14_new(self):
+        # New: report-calls, truecaller, privacy-tmobile, landline x3, iphone-filter, reply-stop, optoutprescreen,
+        # catalog-choice, yellow-pages, valpak, dmachoice, california-drop. The blocker and Ask Reason ride on old ids.
         rows = stop.steps_for(person('California', carrier='tmobile', landline=True, phone_os='iphone'))
-        self.assertEqual(len(rows), 17 + 16)
+        self.assertEqual(len(rows), 17 + 14)
 
     def test_each_naag_state_gets_its_own_list_and_other_states_do_not(self):
         for name, code in NAAG_STATES.items():
@@ -63,7 +63,7 @@ class StepListTests(unittest.TestCase):
         self.assertNotIn('california-drop', ids(person('Oregon')))
 
     def test_the_carrier_blocker_is_named_for_the_carrier(self):
-        title = lambda carrier: next(r['title'] for r in stop.steps_for(person(carrier=carrier)) if r['id'] == 'carrier-blocker')
+        title = lambda carrier: next(r['title'] for r in stop.steps_for(person(carrier=carrier)) if r['id'] == 'carrier-spam')
         self.assertIn('T-Mobile Scam Shield', title('tmobile'))
         self.assertIn('Verizon Call Filter', title('verizon'))
         self.assertIn('AT&T ActiveArmor', title('att'))
@@ -79,9 +79,10 @@ class StepListTests(unittest.TestCase):
     def test_landline_and_phone_choices_and_mail_lists_show_only_where_they_apply(self):
         self.assertNotIn('landline-star77', ids(person()))
         self.assertEqual({'landline-star77', 'landline-blocking', 'blocker-box'} - set(ids(person(landline=True))), set())
-        self.assertIn('iphone-screen', ids(person(phone_os='iphone')))
+        self.assertIn('screen-unknown', ids(person(phone_os='iphone')))
+        self.assertNotIn('screen-unknown', ids(person(phone_os='android')))
         self.assertNotIn('android-screen', ids(person(phone_os='iphone')))
-        self.assertIn('iphone-screen', ids(person()))
+        self.assertIn('screen-unknown', ids(person()))
         self.assertIn('android-screen', ids(person()))
         self.assertIn('dmachoice-deceased', ids(person(mail_for='deceased')))
         self.assertIn('dmachoice-caregiver', ids(person(mail_for='caregiver')))
@@ -111,6 +112,26 @@ class PermissionTests(unittest.TestCase):
     def test_signing_the_current_form_clears_the_wait_and_a_member_on_their_own_never_waits(self):
         self.assertFalse(any(r['waiting'] for r in stop.steps_for(person('California'))))
         self.assertFalse(any(r['waiting'] for r in stop.steps_for(person('California', signed_on=None, signed_scope=None, self=True))))
+
+    def test_the_national_list_and_five_year_prescreen_wait_too_but_their_old_dates_stay(self):
+        old = person(signed_scope=None, checklist={'do-not-call': '2026-03-01'})
+        waiting = {r['id'] for r in stop.steps_for(old) if r['waiting']}
+        self.assertEqual({'do-not-call', 'prescreen'} - waiting, set())
+        self.assertEqual(next(r['done'] for r in stop.steps_for(old) if r['id'] == 'do-not-call'), '2026-03-01')
+        with self.assertRaises(HouseholdError):
+            checklist.mark(old, 'prescreen', True, '2026-12-22')
+
+    def test_the_page_rows_have_no_placeholder_and_terminal_steps_say_so(self):
+        rows = {r['id']: r for r in stop.steps_for(person())}
+        self.assertNotIn('{person}', rows['carrier-data']['detail'])
+        self.assertIn('family.py telecom blair-example', rows['carrier-data']['detail'])
+        self.assertIn('Terminal', rows['carrier-data']['who_label'])
+        self.assertIn('Terminal', rows['password-leak']['who_label'])
+
+    def test_each_action_shows_once_the_screening_step_asks_for_ask_reason(self):
+        rows = stop.steps_for(person(phone_os='iphone'))
+        self.assertEqual(sum('Ask Reason' in r['detail'] for r in rows), 1)
+        self.assertEqual(sum('Silence' in r['detail'] for r in rows), 0)
 
     def test_marking_a_waiting_step_is_refused_and_the_old_mark_is_kept(self):
         old = person(signed_scope=None, checklist={'freeze-credit': '2026-11-02'})
@@ -147,14 +168,37 @@ class RecordTests(unittest.TestCase):
         self.assertEqual(record['freeze-credit'], '2026-10-05')
         self.assertEqual(record['catalog-choice'], household.today())
 
-    def test_a_signature_records_the_wording_it_was_given_under(self):
+    def test_a_paper_scan_counts_as_the_wider_wording_only_when_it_is_said_to_show_it(self):
         scan = self.root / 'scan.pdf'
         scan.write_bytes(b'%PDF-made-up')
         data = household.load()[0]
         who = data['people'][0]
         who['home'] = str(self.root / 'home' / 'people' / 'avery')
         household.record_signature(who, scan, when='2026-12-22')
+        self.assertEqual(who['signed_scope'], 1)
+        household.record_signature(who, scan, when='2026-12-23', wording=form.SCOPE)
         self.assertEqual(who['signed_scope'], form.SCOPE)
+
+    def test_the_printed_form_carries_the_wording_number_and_signed_from_the_terminal_needs_wider_to_count(self):
+        self.assertIn('Permission wording number: ' + str(form.SCOPE), form.render(person(), None))
+        with household.edit() as data:
+            household.add_or_edit(data, name='Casey Example', emails=['casey@example.com'], city='Sampleville', state='California',
+                                  mailbox='casey.privacy' + support.GMAIL, you=False, child=False, guardian='')
+        scan = self.root / 'scan.pdf'
+        scan.write_bytes(b'%PDF-made-up')
+        main(['signed', 'Casey Example', str(scan)])
+        self.assertEqual(household.find(household.load()[0], 'Casey Example')['signed_scope'], 1)
+        main(['signed', 'Casey Example', str(scan), '--wider'])
+        self.assertEqual(household.find(household.load()[0], 'Casey Example')['signed_scope'], form.SCOPE)
+
+    def test_the_terminal_listing_names_each_newer_step_id_to_mark(self):
+        import io
+        from contextlib import redirect_stdout
+        out = io.StringIO()
+        with redirect_stdout(out):
+            main(['checklist', 'Avery Example'])
+        self.assertIn('catalog-choice: Catalog Choice [not done]', out.getvalue())
+        self.assertIn('california-drop: California DROP', out.getvalue())
 
     def test_an_unknown_step_is_refused(self):
         with self.assertRaises(HouseholdError):

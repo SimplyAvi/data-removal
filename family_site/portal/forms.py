@@ -55,6 +55,7 @@ class InviteViewerForm(forms.Form):
 
 class ScanForm(forms.Form):
     scan = forms.FileField(label='Signed paper form (PDF or picture)')
+    wider = forms.BooleanField(label='The scan shows “Permission wording number: ” followed by the current number (2)', required=False)
 
 
 class SignForm(forms.Form):

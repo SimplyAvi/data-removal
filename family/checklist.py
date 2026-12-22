@@ -17,9 +17,9 @@ STEPS = (
     {'id': 'carrier-spam', 'group': 'Phone', 'title': 'Carrier spam filter',
      'url': 'https://www.fcc.gov/consumers/guides/stop-unwanted-robocalls-and-texts', 'tool': False,
      'detail': 'Turn on the free spam and scam filter in your phone carrier’s app or account.'},
-    {'id': 'screen-unknown', 'group': 'Phone', 'title': 'Screen unknown callers',
+    {'id': 'screen-unknown', 'group': 'Phone', 'title': 'Screen unknown callers, set to Ask Reason',
      'url': 'https://support.apple.com/guide/iphone/screen-unknown-callers-iphe4b3f7838/ios', 'tool': False,
-     'detail': 'On an iPhone, turn on Silence Unknown Callers. Unknown numbers go to voicemail.'},
+     'detail': 'On an iPhone with iOS 26: Settings, Apps, Phone, Screen Unknown Callers, then Ask Reason. An unknown caller has to say why they call before the phone rings.'},
     {'id': 'caller-id', 'group': 'Phone', 'title': 'Caller-ID unlisting',
      'url': 'https://www.fcc.gov/consumers/guides/stop-unwanted-robocalls-and-texts', 'tool': True,
      'detail': 'The people-search pass unlists caller-ID apps once that part is installed. This letters tool does not.'},
@@ -90,7 +90,7 @@ def step(step_id):
 def mark(person, step_id, done, today):
     found = step(step_id)
     from . import stop
-    stop.check_mark(person, step_id, done)
+    stop.check_mark(person, stop.by_id(found["id"]), done)
     done_map = person.setdefault('checklist', {})
     if done:
         done_map[found['id']] = today
@@ -124,8 +124,14 @@ def lines_for(person, extra=()):
     rows.append('Paid, optional: ' + PAID['title'] + ', ' + PAID['price'])
     rows.append('   ' + PAID['url'])
     rows.append('   ' + PAID['detail'])
+    from . import stop
+    newer = [row for row in stop.steps_for(person) if row['id'] not in BY_ID]
     rows.append('')
-    rows.append('More steps for calls, texts and mail are on the family site, on each person’s Stop calls, texts and mail page. They are marked here with: python3 family.py checklist NAME --done STEP')
+    rows.append('More steps for calls, texts and mail are on the family site, on each person’s Stop calls, texts and mail page. '
+                'Mark one here with: python3 family.py checklist ' + person['slug'] + ' --done STEP, using the id before its title.')
+    for row in newer:
+        mark_word = 'done ' + row['done'] if row['done'] else ('waiting for a signature' if row['waiting'] else 'not done')
+        rows.append('   ' + row['id'] + ': ' + row['title'] + ' [' + mark_word + ']')
     if extra:
         rows.append('')
         rows.append('Also, from the letters tool for this state:')

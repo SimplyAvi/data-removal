@@ -12,7 +12,8 @@ from pathlib import Path
 from . import household, paths
 
 # Bumped when the permission's wording widens. 1 covered data brokers and people-search sites only;
-# 2 also covers companies that market by phone, text or mail. A signature records the number it was given under.
+# 2 also covers companies that market by phone, text or mail. The page prints this number. An electronic signature
+# records it; a paper scan records 2 only when the person recording it says the scan shows it, so an old printout never counts.
 SCOPE = 2
 
 # Public regulation text, not a paraphrase. A broker asked for proof gets this page.
@@ -110,6 +111,7 @@ Emails brokers may already know: ''' + (emails or '(none)') + '''<br>
 <p>A business may still ask the person to verify their identity, or to confirm this permission, directly. Showing this form does not waive that.</p>
 ''' + signature + '''
 <p class="meta">Date signed: ____________________ &nbsp;&nbsp; Printed name: ____________________</p>
+<p>Permission wording number: ''' + str(SCOPE) + '''</p>
 <p>This wording is the regulation text, not legal advice. Have a lawyer read it before anyone uses it outside the family.</p>
 </body>
 </html>

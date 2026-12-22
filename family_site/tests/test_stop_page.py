@@ -64,9 +64,17 @@ class StopPageTests(SiteCase):
     def test_saving_their_carrier_and_mail_choices_changes_which_steps_apply(self):
         self.sign_by_link()
         self.assertNotContains(self.sam.get(self.page), 'T-Mobile Scam Shield')
-        self.sam.post(self.page + 'profile/', {'carrier': 'tmobile', 'phone_os': 'iphone', 'landline': 'on', 'mail_for': 'deceased'})
+        # A browser sends the page's own token; the plain test client would skip the check that failed the real Save.
+        strict = Client(enforce_csrf_checks=True)
+        strict.cookies = self.sam.cookies
+        profile_form = self.sam.get(self.page).content.decode().split('stop/profile/')[1].split('</form>')[0]
+        token = re.search(r'name="csrfmiddlewaretoken" value="([^"]+)"', profile_form).group(1)
+        reply = strict.post(self.page + 'profile/', {'carrier': 'tmobile', 'phone_os': 'iphone', 'landline': 'on', 'mail_for': 'deceased',
+                                                      'csrfmiddlewaretoken': token})
+        self.assertEqual(reply.status_code, 302)
+        self.assertEqual(strict.post(self.page + 'profile/', {'carrier': 'verizon'}).status_code, 403)
         html = self.sam.get(self.page).content.decode()
-        for words in ('T-Mobile Scam Shield', 'T-Mobile privacy switches', 'Landline: *77', 'DMAchoice Deceased Do Not Contact list', 'iPhone: Screen Unknown Callers'):
+        for words in ('T-Mobile Scam Shield', 'T-Mobile privacy switches', 'Landline: *77', 'DMAchoice Deceased Do Not Contact list', 'Screen unknown callers, set to Ask Reason'):
             self.assertIn(words, html)
         self.assertNotIn('Android: call screening', html)
 
@@ -100,6 +108,19 @@ class StopPageTests(SiteCase):
         self.assertContains(self.sam.post('/approvals/again/', follow=True), 'Nobody needs to sign again')
         self.assertEqual(mail.outbox, [])
 
+    def test_a_paper_scan_opens_the_company_steps_only_when_ticked_as_the_wider_wording(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        self.sign_old()
+        scan = lambda: SimpleUploadedFile('scan.pdf', b'%PDF-1.4 made up', content_type='application/pdf')
+        self.sam.post('/people/maria-rivera/scan/', {'scan': scan()})
+        self.assertEqual(self.person('Maria Rivera')['signed_scope'], 1)
+        self.sam.post(self.page + 'mark/', {'step': 'catalog-choice', 'action': 'done'})
+        self.assertNotIn('catalog-choice', self.person('Maria Rivera')['checklist'])
+        self.sam.post('/people/maria-rivera/scan/', {'scan': scan(), 'wider': 'on'})
+        self.assertEqual(self.person('Maria Rivera')['signed_scope'], form.SCOPE)
+        self.sam.post(self.page + 'mark/', {'step': 'catalog-choice', 'action': 'done'})
+        self.assertIn('catalog-choice', self.person('Maria Rivera')['checklist'])
+
     def test_the_phone_page_is_mailed_printed_and_marked_by_the_person_without_signing_in(self):
         self.sign_by_link()
         mail.outbox.clear()
@@ -116,6 +137,12 @@ class StopPageTests(SiteCase):
         printed = self.sam.get(self.page + 'phone/').content.decode()
         self.assertIn('Truecaller unlisting', printed)
         self.assertNotIn('Catalog Choice', printed)
+
+    def test_the_phone_page_is_mailed_at_most_three_times_a_day_and_a_refused_mail_leaves_no_link(self):
+        self.sign_by_link()
+        for _ in range(4):
+            self.sam.post(self.page + 'phone/send/')
+        self.assertEqual(PhoneLink.objects.count(), 3)
 
     def test_a_phone_link_that_expired_or_was_never_sent_shows_nothing(self):
         self.sign_by_link()

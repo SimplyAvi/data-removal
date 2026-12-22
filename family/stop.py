@@ -11,28 +11,31 @@ person; for a relative it waits until they have signed the permission that names
 from . import checklist, form
 from .errors import HouseholdError
 
-WHO = {'site': 'The site', 'member': 'The member, on the web', 'person': 'The person, on their phone'}
+WHO = {'site': 'The site', 'member': 'The member, on the web', 'person': 'The person, on their phone',
+       'terminal': 'The operator, with a command in Terminal'}
 
 # What the older 17 stop, who does them. Their wording lives in checklist.STEPS and stays there.
 LEGACY = {
-    'do-not-call': ('member', 'Telemarketing calls from companies that obey the list'),
-    'carrier-spam': ('person', 'Spam and scam calls the carrier can spot'),
-    'screen-unknown': ('person', 'Calls from numbers not in contacts'),
-    'caller-id': ('site', 'Your number showing in caller-ID apps'),
-    'scam-texts': ('person', 'Repeat scam texts, by reporting them'),
-    'carrier-data': ('site', 'The carrier selling or sharing customer data'),
-    'password-leak': ('site', 'Nothing by itself; it finds a reused password'),
-    'breach-alerts': ('member', 'Nothing by itself; it warns of a leak'),
-    'report-phishing': ('member', 'Phishing mail and texts, by reporting them'),
-    'aliases': ('member', 'A leak exposing the main inbox'),
-    'freeze-credit': ('member', 'New accounts opened in the person’s name'),
-    'prescreen': ('member', 'Prescreened credit and insurance offers by mail'),
-    'irs-pin': ('member', 'A thief filing a tax return'),
-    'google-results': ('member', 'Your phone number and address in search results'),
-    'identity-plan': ('member', 'Nothing by itself; it is the recovery plan'),
-    'code-word': ('person', 'Family-emergency voice scams'),
-    'hang-up': ('person', 'Callers who pretend to be a company or relative'),
+    'do-not-call': ('member', 'Telemarketing calls from companies that obey the list', True),
+    'carrier-spam': ('person', 'Spam and scam calls the carrier can spot', False),
+    'screen-unknown': ('person', 'Calls from numbers not in contacts, until the caller says why they call', False),
+    'caller-id': ('site', 'Your number showing in caller-ID apps', False),
+    'scam-texts': ('person', 'Repeat scam texts, by reporting them', False),
+    'carrier-data': ('terminal', 'The carrier selling or sharing customer data', False),
+    'password-leak': ('terminal', 'Nothing by itself; it finds a reused password', False),
+    'breach-alerts': ('member', 'Nothing by itself; it warns of a leak', False),
+    'report-phishing': ('member', 'Phishing mail and texts, by reporting them', False),
+    'aliases': ('member', 'A leak exposing the main inbox', False),
+    'freeze-credit': ('member', 'New accounts opened in the person’s name', False),
+    'prescreen': ('member', 'Prescreened credit and insurance offers by mail, for five years', True),
+    'irs-pin': ('member', 'A thief filing a tax return', False),
+    'google-results': ('member', 'Your phone number and address in search results', False),
+    'identity-plan': ('member', 'Nothing by itself; it is the recovery plan', False),
+    'code-word': ('person', 'Family-emergency voice scams', False),
+    'hang-up': ('person', 'Callers who pretend to be a company or relative', False),
 }
+# Older steps that fit only one kind of phone.
+LEGACY_WHEN = {'screen-unknown': ('os', 'iphone')}
 
 CARRIERS = {
     'tmobile': 'T-Mobile', 'metro': 'Metro by T-Mobile', 'mint': 'Mint Mobile', 'xfinity': 'Xfinity Mobile',
@@ -41,9 +44,7 @@ CARRIERS = {
 OSES = {'iphone': 'iPhone', 'android': 'Android phone'}
 MAIL_FOR = {'': 'Mail for a living person', 'deceased': 'Mail for someone who has died', 'caregiver': 'Mail for someone in my care'}
 
-CHECKED = '2026-12-22'
-
-# State lists run by the state itself. Each page was read or searched on CHECKED; `note` says what to watch.
+# State lists run by the state itself. Each page was read or searched on 2026-12-22; `note` says what to watch.
 STATE_LISTS = {
     'CO': ('Colorado No-Call List', 'https://www.coloradonocall.com/default.aspx', 'Free. Online, or by phone.'),
     'FL': ('Florida Do Not Call list', 'https://www.fdacs.gov/Consumer-Resources/Florida-Do-Not-Call', 'Free, and the number stays listed.'),
@@ -74,7 +75,6 @@ BLOCKERS = {
 }
 
 FREE = 'Free'
-FALLBACK_URL = 'https://www.fcc.gov/consumers/guides/stop-unwanted-robocalls-and-texts'
 
 
 def _s(step_id, group, title, stops, price, url, who, detail, agent=False, optional=False, when=None):
@@ -87,11 +87,6 @@ NEW_STEPS = (
        FREE, '', 'member', 'Add the person’s numbers to their own state’s list, as well as the national one.', agent=True, when=('state_list',)),
     _s('report-calls', 'Calls', 'Report unwanted calls at donotcall.gov', 'Nothing at once; it feeds the cases against callers',
        FREE, 'https://www.donotcall.gov/report.html', 'member', 'Report each unwanted call with the date, number and what was said. The FTC uses reports to pursue callers.'),
-    _s('carrier-blocker', 'Calls', 'The carrier’s free call blocker', 'Spam and scam calls the carrier can recognise',
-       FREE, '', 'person', 'Turn on the free blocker from the carrier, in its app.'),
-    _s('iphone-screen', 'Calls', 'iPhone: Screen Unknown Callers, set to Ask Reason', 'Calls from numbers not in contacts, until the caller says why they call',
-       FREE, 'https://support.apple.com/guide/iphone/screen-unknown-callers-iphe4b3f7838/ios', 'person',
-       'Settings, then Apps, then Phone, then Screen Unknown Callers, then Ask Reason (iOS 26). Needs iOS 26.', when=('os', 'iphone')),
     _s('android-screen', 'Calls', 'Android: call screening', 'Unknown callers, answered by the Google Phone app’s assistant',
        FREE, 'https://support.google.com/phoneapp/answer/9118387', 'person',
        'In the Phone app, open Settings, then Caller ID and spam, and turn on spam filtering and Call Screen where the phone offers it.', when=('os', 'android')),
@@ -153,12 +148,10 @@ NEW_STEPS = (
        agent=True, when=('state', 'CA')),
 )
 
-NEW_BY_ID = {item['id']: item for item in NEW_STEPS}
-
 
 def _legacy_step(item):
-    who, stops = LEGACY[item['id']]
-    return dict(item, who=who, stops=stops, price=FREE, agent=False, optional=False, when=None)
+    who, stops, agent = LEGACY[item['id']]
+    return dict(item, who=who, stops=stops, price=FREE, agent=agent, optional=False, when=LEGACY_WHEN.get(item['id']))
 
 
 def all_steps():
@@ -208,9 +201,10 @@ def waiting(person, item):
 def _titled(item, person):
     """The blocker step names the carrier's own app; the state step names the state's own list."""
     item = dict(item)
-    if item['id'] == 'carrier-blocker':
-        name, url, price = BLOCKERS.get(person.get('carrier', ''), ('the carrier’s own app', FALLBACK_URL, FREE))
-        item.update(title='Carrier call blocker: ' + name, url=url, price=price)
+    if item['id'] == 'carrier-spam':
+        name, url, price = BLOCKERS.get(person.get('carrier', ''), ('the carrier’s own app', item['url'], FREE))
+        item.update(title='Carrier call blocker: ' + name, url=url, price=price,
+                    detail='Turn on the carrier’s free spam and scam blocker, in its app: ' + name + '.')
     if item['id'] == 'state-dnc':
         name, url, note = STATE_LISTS[state_code(person)]
         item.update(title='State list: ' + name, url=url, detail=item['detail'] + ' ' + note)
@@ -225,6 +219,7 @@ def steps_for(person):
         if not applies(item, person):
             continue
         item = _titled(item, person)
+        item['detail'] = item['detail'].replace('{person}', person.get('slug', ''))
         item['done'] = done.get(item['id'], '')
         item['waiting'] = waiting(person, item)
         item['who_label'] = WHO[item['who']]
@@ -241,11 +236,8 @@ def progress(person):
     return sum(1 for row in rows if row['done']), len(rows)
 
 
-def check_mark(person, step_id, done):
+def check_mark(person, item, done):
     """Refuse a mark that the permission does not yet allow. The one place both the site and the terminal ask."""
-    item = by_id(step_id)
-    if item is None:
-        raise HouseholdError('Unknown step ' + step_id + '.')
     if done and waiting(person, item):
         raise HouseholdError(item['title'] + ' waits until ' + person['name'] + ' signs the wider permission.')
     if not applies(item, person):

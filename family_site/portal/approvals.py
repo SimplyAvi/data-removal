@@ -10,7 +10,7 @@ from datetime import datetime, timedelta, timezone as tz
 from django.db import transaction
 from django.utils import timezone
 
-from family import household, paths, stop
+from family import form, household, paths, stop
 
 from . import hh, notify
 from .models import Approval
@@ -61,7 +61,7 @@ def ask_again(people, requested_by):
     """Mail a new link to each relative who signed the earlier, narrower permission. Returns (names mailed, problems)."""
     mailed, problems = [], []
     for person in people:
-        if person.get('role') == 'captain' or person.get('self') or not person.get('signed_on') or stop.permission_current(person):
+        if not person.get('signed_on') or stop.permission_current(person):
             continue
         try:
             issue(person, requested_by)
@@ -144,7 +144,7 @@ def sign(approval, code, typed_name, ticked, address):
         draft = paths.private_dir(paths.data_root() / 'site') / ('signing-' + secrets.token_hex(6) + '.html')
         paths.private_file(draft, copy)
         try:
-            household.record_signature(person, draft, when=local.date().isoformat())
+            household.record_signature(person, draft, when=local.date().isoformat(), wording=form.SCOPE)
         except Exception:
             Approval.objects.filter(pk=approval.pk).update(used_at=None)
             raise

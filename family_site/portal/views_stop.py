@@ -4,6 +4,7 @@ import secrets
 from datetime import timedelta
 
 from django.contrib import messages
+from django.db import transaction
 from django.http import Http404
 from django.shortcuts import redirect, render
 from django.utils import timezone
@@ -17,6 +18,7 @@ from .models import PhoneLink
 from .views import _managed, _person_or_404, ready
 
 PHONE_LINK_DAYS = 30
+PHONE_LINKS_PER_DAY = 3
 GROUPS = ('Calls', 'Texts', 'Mail', 'Phone', 'Email', 'Identity', 'Family')
 
 
@@ -85,21 +87,27 @@ def phone_print(request, slug):
 @require_POST
 def phone_send(request, slug):
     person = _managed(request, slug)
-    address = person.get('approval_email') or (person.get('emails') or [''])[0]
+    address = person.get('approval_email') or ''
     rows = stop.phone_steps(person)
     if not address or not rows:
         messages.error(request, 'There is no address to send the phone page to.')
         return redirect('stop', slug=slug)
+    recent = PhoneLink.objects.filter(person_slug=slug, created__gte=timezone.now() - timedelta(days=1)).count()
+    if recent >= PHONE_LINKS_PER_DAY:
+        messages.error(request, 'The phone page was already mailed three times today. Use the latest mail, or try again tomorrow.')
+        return redirect('stop', slug=slug)
     token = secrets.token_urlsafe(32)
     with hh.session() as data:
         agent = dict(hh.agent_for(data, person))
+    # A link that was never mailed must not count toward the daily limit, so the row is kept only once the mail went out.
     try:
-        notify.phone_page(address, agent['name'], person['name'], token, [row['title'] for row in rows])
+        with transaction.atomic():
+            PhoneLink.objects.create(person_slug=slug, token_digest=_digest(token), sent_to=address, created_by=request.user,
+                                     expires=timezone.now() + timedelta(days=PHONE_LINK_DAYS))
+            notify.phone_page(address, agent['name'], person['name'], token, [row['title'] for row in rows])
     except mail.MailError as problem:
         messages.error(request, 'The mail did not go out: ' + str(problem))
         return redirect('stop', slug=slug)
-    PhoneLink.objects.create(person_slug=slug, token_digest=_digest(token), sent_to=address, created_by=request.user,
-                             expires=timezone.now() + timedelta(days=PHONE_LINK_DAYS))
     messages.success(request, 'The phone page was mailed to ' + address + '.')
     return redirect('stop', slug=slug)
 

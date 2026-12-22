@@ -37,7 +37,7 @@ Each person's page links to a Stop calls, texts and mail page: their 17 older st
 
 Phone-only steps go to the person as one page, printed or mailed as a link that works for 30 days and shows only those steps. Either the person or the member may mark them.
 
-The permission in `family/form.py` now also covers asking companies to stop marketing calls, texts and mail, including on do-not-call lists. A relative who signed the earlier, brokers-only form (no `signed_scope` in their record) has the company-facing steps shown as waiting. The home page offers to mail each of them a new approval link, and the steps open once they sign again. The operator and a member on their own mailbox never wait.
+The permission in `family/form.py` now also covers asking companies to stop marketing calls, texts and mail, including on do-not-call lists. A relative who signed the earlier, brokers-only form (no `signed_scope` in their record) has the company-facing steps shown as waiting. The home page offers to mail each of them a new approval link, and the steps open once they sign again. The operator and a member on their own mailbox never wait. The printed form carries “Permission wording number: 2”. A paper scan counts as the wider permission only when the uploader ticks that the scan shows that number (`family.py signed NAME FILE --wider` in Terminal); an unticked scan is recorded as the earlier, brokers-only permission.
 
 State lists, carrier pages and prices were read or searched on 22 December 2026. Re-check a price before relying on it. Some sites (OptOutPrescreen, Mississippi, Massachusetts, Mint, Spectrum, California's privacy page) refuse automated reads, so those links were not opened by a program.
 

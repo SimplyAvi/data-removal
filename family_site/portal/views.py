@@ -9,7 +9,7 @@ from django.shortcuts import redirect, render
 from django.views.decorators.http import require_http_methods, require_POST
 from django.utils.safestring import mark_safe
 
-from family import checklist, household, paths, report, stop
+from family import checklist, form as family_form, household, paths, report, stop
 
 from . import accounts, approvals, company_forms, forms, hh, jobs, mail, notify, scope
 from .models import Profile, ViewAccess
@@ -157,7 +157,7 @@ def _person_or_404(request, slug):
         person = hh.person_by_slug(data, slug)
         allowed = person is not None and any(item['slug'] == slug for item in scope.visible(request.user, data))
         person = dict(person, alone=hh.runs_alone(person), permission_current=stop.permission_current(person),
-                      needs_signature=not hh.runs_alone(person) and not (person.get('signed_on') and stop.permission_current(person))) if allowed else None
+                      needs_signature=not stop.permission_current(person)) if allowed else None
         agent = hh.agent_for(data, person) if person else None
         agent = dict(agent) if agent else None
     if not person:
@@ -218,7 +218,7 @@ def upload_scan(request, slug):
     try:
         with hh.session() as data:
             current = hh.person_by_slug(data, slug)
-            household.record_signature(current, draft)
+            household.record_signature(current, draft, wording=family_form.SCOPE if form.cleaned_data['wider'] else 1)
             current['signed_name'] = ''
             current['signed_at'] = household.today()
             current['signed_email'] = 'paper scan uploaded by ' + request.user.email

@@ -4,8 +4,8 @@
 <p class="muted">{{ person.name }} · {{ done }} of {{ total }} steps done{% if waiting %} · {{ waiting }} waiting for a signature{% endif %} · <a href="{% url 'person' person.slug %}">Back to {{ person.name }}</a></p>
 {% if waiting %}<div class="card"><p>{{ waiting }} step{{ waiting|pluralize }} below ask companies to stop marketing for {{ person.name }}. They wait until {{ person.name }} signs the wider permission. <a href="{% url 'person' person.slug %}">Ask them to sign</a></p></div>{% endif %}
 {% if manage %}
-<form method="post" action="{% url 'stop_profile' person.slug %}" class="card"><strong>Their phone and mail</strong>
-<p class="muted">This picks which steps apply. Leave a choice as not sure and every step that might apply stays.</p>
+<form method="post" action="{% url 'stop_profile' person.slug %}" class="card">{% csrf_token %}<strong>Their phone and mail</strong>
+<p class="muted">This picks which steps apply. Left as not sure, a phone shows both the iPhone and the Android steps. The carrier’s own steps, such as its privacy switches, appear once a carrier is chosen.</p>
 {{ profile_form.as_p }}<button class="plain" type="submit">Save</button></form>
 {% endif %}
 <div class="card"><div class="row"><strong>Steps only they can do on their phone: {{ phone_count }}</strong>
