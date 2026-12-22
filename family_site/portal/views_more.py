@@ -88,7 +88,8 @@ def send_letters(request, slug):
 @ready
 def forms_page(request, slug):
     person = _managed(request, slug)
-    return render(request, 'portal/forms.html', {'person': person, 'forms': company_forms.waiting(person), 'first': hh.first_name(person['name'])})
+    return render(request, 'portal/forms.html', {'person': person, 'forms': company_forms.waiting(person), 'first': hh.first_name(person['name']),
+                                                 'unsigned': company_forms.waits_for_signature(person)})
 
 
 @ready

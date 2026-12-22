@@ -29,7 +29,7 @@ A member enters their own details and their own mailbox (Gmail, Yahoo, iCloud, A
 
 ## Forms to fill in
 
-Some companies take requests only through their own form. The household list and each person's page show how many forms wait in that person's letters folder, and the first letters page points to them too. The forms page lists each one with a link to their form, the details to give and the request text. After submitting a form on the company's site, press I submitted it: the site runs the letters tool's `sent` in that person's own folder, through the family launcher, and shows the date their answer is due. The operator and the member who manages the person see the page; a viewer does not.
+Some companies take requests only through their own form. The household list and each person's page show how many forms wait in that person's letters folder, and the first letters page points to them too. The forms page lists each one with a link to their form, the details to give and the request text. After submitting a form on the company's site, press I submitted it: the site runs the letters tool's `sent` in that person's own folder, through the family launcher, and shows the date their answer is due. A relative's forms show only once their signed form is recorded, because their requests go with that permission. The operator and the member who manages the person see the page; a viewer does not.
 
 ## Tests
 

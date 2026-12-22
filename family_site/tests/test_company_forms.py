@@ -4,9 +4,10 @@ Intent: the family site lists each household member's forms waiting and records 
 member's own letters folder, so nobody needs the terminal for it. The letters tool's own output and forms
 page say to run its sent, which looks in the tool's default folder.
 
-The form is real: after the relative's first letters, the real letters tool writes a Verizon form request in
-her folder, as the checklist's carrier step does, and the site's button runs the real letters tool's sent.
-The household itself is made through the site with the stand-in letters tool, which writes no Keychain entry.
+The form is real: the real letters tool writes a Verizon form request in the relative's folder, as the
+checklist's carrier step does, and the site's button runs the real letters tool's sent. The household itself,
+and a signed relative's first letters, are made through the site with the stand-in letters tool, which writes
+no Keychain entry.
 """
 
 import contextlib
@@ -34,14 +35,17 @@ NO_NETWORK = 'http://127.0.0.1:9'
 
 
 class FormsCase(SiteCase):
+    signed = True
+
     def setUp(self):
         super().setUp()
         self.sam = self.make_member('sam@example.com', 'Sam Rivera')
         self.add_relative(self.sam, 'Maria Rivera', 'maria@example.com')
-        self.sam.post('/people/maria-rivera/scan/', {'scan': SimpleUploadedFile('signed.pdf', b'%PDF-1.4 signed paper form')})
-        self.write_mail_settings('sam-rivera', 'sam@example.com')
-        self.first_letters = self.sam.post('/people/maria-rivera/letters/')['Location']
-        self.assertRegex(self.first_letters, r'^/jobs/\d+/$')
+        if self.signed:
+            self.upload_signed_form()
+            self.write_mail_settings('sam-rivera', 'sam@example.com')
+            self.first_letters = self.sam.post('/people/maria-rivera/letters/')['Location']
+            self.assertRegex(self.first_letters, r'^/jobs/\d+/$')
 
         self.account = self.root / 'account'
         self.account.mkdir()
@@ -57,6 +61,9 @@ class FormsCase(SiteCase):
             upstream.run(home, ['setup'], upstream.profile_lines(self.maria), extra_env=extra)
             upstream.run(home, ['telecom', CARRIER, '--phone', PHONE], [], extra_env=extra)
         [self.form] = [request for request in self.requests().values() if request.get('via') == 'form']
+
+    def upload_signed_form(self):
+        self.sam.post('/people/maria-rivera/scan/', {'scan': SimpleUploadedFile('signed.pdf', b'%PDF-1.4 signed paper form')})
 
     def requests(self):
         return json.loads((Path(self.maria['home']) / 'state.json').read_text(encoding='utf-8'))['requests']
@@ -111,3 +118,26 @@ class WhoCanRecordTests(FormsCase):
             self.assertEqual(client.post('/people/maria-rivera/forms/submitted/', {'ref': self.form['ref']}).status_code, 404)
         self.assertNotIn('form to fill in', self.text(viewer, '/'))
         self.assertEqual(self.requests()[self.form['ref']]['state'], 'draft')
+
+
+class UnsignedRelativeTests(FormsCase):
+    """Setup from Terminal drafts a relative's first batch, its form requests included, before their signed form is
+    recorded, and keeps it back until then (family/README.md, A relative's first letters). The site keeps their forms
+    back by the same rule."""
+
+    signed = False
+
+    def test_a_relatives_forms_wait_on_the_site_until_their_signed_form_is_recorded(self):
+        self.assertNotIn('form to fill in', self.text(self.sam, '/'))
+        self.assertNotIn('Open the forms page', self.text(self.sam, '/people/maria-rivera/'))
+        page = self.text(self.sam, '/people/maria-rivera/forms/')
+        self.assertNotIn(self.form['ref'], page)
+        self.assertIn("Nothing is submitted for Maria until Maria's signed form is recorded.", html.unescape(page))
+
+        reply = self.sam.post('/people/maria-rivera/forms/submitted/', {'ref': self.form['ref']}, follow=True)
+        self.assertIn("Nothing was recorded. Maria's signed form is not recorded yet", html.unescape(reply.content.decode()))
+        self.assertEqual(self.requests()[self.form['ref']]['state'], 'draft')
+
+        self.upload_signed_form()
+        self.assertIn('1 form to fill in', self.text(self.sam, '/'))
+        self.assertIn('reference ' + self.form['ref'], self.text(self.sam, '/people/maria-rivera/forms/'))

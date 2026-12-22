@@ -23,7 +23,18 @@ def _state(person):
     return state
 
 
+def waits_for_signature(person):
+    """A relative's requests go with their signed permission, so none is submitted before it is recorded.
+
+    This is run's rule (household.eligible, policy.md section 8). A relative set up from Terminal before signing
+    already has form requests drafted in their folder, which setup and run keep back until then.
+    """
+    return not hh.runs_alone(person) and not person.get('signed_on')
+
+
 def count(person):
+    if waits_for_signature(person):
+        return 0
     from fuck_data_brokers import records
     state = _state(person)
     return len(records.forms_waiting(state)) if state['requests'] else 0
@@ -31,6 +42,8 @@ def count(person):
 
 def waiting(person):
     """Each form waiting in this person's folder, with what the letters tool's own forms page shows for it."""
+    if waits_for_signature(person):
+        return []
     state = _state(person)
     if not state['requests']:
         return []
@@ -70,6 +83,9 @@ def _details(tool_person, profile, phone):
 def record(person, ref):
     """Record one waiting form as submitted, in this person's own folder. Returns the company and the local day its answer is due."""
     first = hh.first_name(person['name'])
+    if waits_for_signature(person):
+        raise HouseholdError('Nothing was recorded. ' + first + "'s signed form is not recorded yet, and nothing is submitted for "
+                             + first + ' before it is.')
     form = next((item for item in waiting(person) if item['ref'] == ref), None)
     if form is None:
         raise HouseholdError('That form is no longer waiting for ' + first + '. Nothing was changed.')
