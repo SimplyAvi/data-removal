@@ -81,10 +81,11 @@ def requests_in(person):
     return json.loads((Path(person['home']) / 'state.json').read_text(encoding='utf-8'))['requests']
 
 
-def pointed_command(out):
+def pointed_command(test, out):
     """The command family.py says records a submitted form, as the person would copy it."""
-    line = next(line for line in out.splitlines() if 'python3 family.py sent' in line)
-    return line.split('run: ', 1)[1]
+    lines = [line for line in out.splitlines() if 'python3 family.py sent' in line]
+    test.assertEqual(len(lines), 1, out)
+    return lines[0].split('run: ', 1)[1]
 
 
 class ToolStepJourneyTests(unittest.TestCase):
@@ -141,7 +142,7 @@ class ToolStepJourneyTests(unittest.TestCase):
         [form] = requests_in(self.relative).values()
         self.assertEqual(form['state'], 'draft')
         self.assertNotIn('python3 family.py run sends', out, 'a form-only carrier has no letter for run to send')
-        recorded = pointed_command(out)
+        recorded = pointed_command(self, out)
         self.assertEqual(recorded, 'python3 family.py sent blair-example ' + form['ref'])
 
         out = self.typed(shlex.split(recorded))
@@ -183,7 +184,7 @@ class FormPointerTests(unittest.TestCase):
             code = main(['setup', '--you', '--name', 'Avery Example', '--emails', 'avery.example@example.com', '--mailbox', MAILBOX,
                          '--city', 'Sampleville', '--state', 'California', '--no-privacy-only'])
         self.assertEqual(code, 0)
-        self.assertEqual(pointed_command(out.getvalue()),
+        self.assertEqual(pointed_command(self, out.getvalue()),
                          'python3 family.py sent avery-example REF, with the reference beside it on the forms page')
 
     def test_run_names_the_command_for_the_person_whose_forms_wait(self):
@@ -191,7 +192,7 @@ class FormPointerTests(unittest.TestCase):
         with contextlib.redirect_stdout(out):
             self.assertEqual(main(['run']), 0)
         self.assertIn('For Avery Example, once a form is submitted', out.getvalue())
-        self.assertEqual(pointed_command(out.getvalue()),
+        self.assertEqual(pointed_command(self, out.getvalue()),
                          'python3 family.py sent avery-example REF, with the reference beside it on the forms page')
 
 
