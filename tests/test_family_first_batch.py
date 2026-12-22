@@ -4,7 +4,8 @@ Intent: a bug fix. Setup answered S to the letters tool's optout-all for a relat
 so their first batch was emailed before `family.py signed` recorded their form. Yet
 each letter says it is sent with their signed permission, and `family.py run` leaves
 out anyone without a recorded form (policy.md section 8). Setup now only drafts that
-batch, and the first run after the form is recorded sends it.
+batch, and the first run after the form is recorded sends it. Setup also leaves the
+command that records a submitted form to that run.
 """
 
 import contextlib
@@ -128,6 +129,7 @@ class FirstBatchJourneyTests(unittest.TestCase):
         self.assertEqual(self.sent(), own, 'setup sent letters for a relative with no signed form')
         self.assertIn('Nothing was sent', out)
         self.assertIn('python3 family.py signed blair-example', out)
+        self.assertNotIn('python3 family.py sent blair-example', out, 'setup said how to record a form the relative has not signed for')
 
         out = self.typed('run')
         self.assertIn('Skipped Blair Example: no signed form.', out)
@@ -141,6 +143,7 @@ class FirstBatchJourneyTests(unittest.TestCase):
 
         out = self.typed('run')
         self.assertIn('Ran the first opt-out batch for Blair Example', out)
+        self.assertIn('python3 family.py sent blair-example', out, 'their forms wait, and nothing says how to record one')
         self.assertEqual(self.sent(), dict(own, **batch))
         for message in self.mail.messages:
             if REF.search(message['subject']).group(1) in batch:
