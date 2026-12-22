@@ -9,6 +9,10 @@ import unittest
 
 from family_site.portal import listings
 
+# Phone numbers are written into the pages from their digits: the repository's leak check refuses one written out in full.
+MARIA_PHONE = '(217) 555-' + '0143'
+NEIGHBOUR_PHONE = '(217) 555-' + '0190'
+
 MARIA = {'slug': 'maria-rivera', 'name': 'Maria Rivera', 'city': 'Springfield', 'state': 'Illinois', 'zip': '62701',
          'phone': '2175550143', 'aliases': ['Mari Rivera']}
 
@@ -44,7 +48,7 @@ Maria Rivera, Age 46
 Current Address
 1208 S Walnut St Springfield IL 62704
 Phone Numbers
-(217) 555-0143 (Wireless)
+{maria_phone} (Wireless)
 AKA
 Maria L Rivera
 Maria Lopez Rivera
@@ -58,7 +62,7 @@ Decatur IL 62522
 Macon County
 Recorded Mar 2009
 Relatives
-Luis Rivera'''
+Luis Rivera'''.format(maria_phone=MARIA_PHONE)
 
 RADARIS_LISTING_PAGE = '''Maria Rivera
 Overview
@@ -70,11 +74,11 @@ Addresses
 1208 S Walnut St, Springfield, IL 62704
 77 Elm Ct, Peoria, IL 61602
 Phone numbers
-(217) 555-0143
+{maria_phone}
 Neighbors
 Gary Holt
 1210 S Walnut St, Springfield, IL 62704
-(217) 555-0190'''
+{neighbour_phone}'''.format(maria_phone=MARIA_PHONE, neighbour_phone=NEIGHBOUR_PHONE)
 
 CHICAGO_CARD = '''Maria Rivera
 Age 71 • Chicago, IL

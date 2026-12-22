@@ -26,7 +26,7 @@ except ImportError:
 
 from family import household
 from family_site import simulate
-from family_site.standins.brokers import StandInBrokers
+from family_site.standins.brokers import PHONE_SHOWN, StandInBrokers
 
 LISTED = ['FastPeopleSearch', 'SearchPeopleFree', 'Spokeo', 'TruePeopleSearch', 'Whitepages (411.com)']
 CHECK_NOTE = 'TruePeopleSearch asks you to confirm you are a person.'
@@ -120,7 +120,7 @@ class BrokerSearchJourney(unittest.TestCase):
         self.assertIn('The site showed: https://www.whitepages.com/name/Maria-Rivera/Springfield-IL', text)
         self.assertIn('The site refused the visit.', text)
         self.assertIn('1 other listing on this page did not show their city, phone number or ZIP code.', text)
-        self.assertIn('Phone numbers: (217) 555-0143', text)
+        self.assertIn('Phone numbers: ' + PHONE_SHOWN, text)
         self.assertIn('Addresses: 1208 S Walnut St, Springfield, IL 62704; 77 Elm Ct, Peoria, IL 61602', text)
         # The page allows no scripts, so the test cannot wait in the page; its load event waits for every picture.
         sam.wait_for_load_state('load')

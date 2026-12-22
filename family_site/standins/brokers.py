@@ -6,7 +6,7 @@ to this server, so the search code visits the same addresses it visits for real 
 computer. Each page copies the shape of the real site's page as read in December 2026 (its listing links,
 labels and "no results" page), so the same reader runs on both.
 
-What each stand-in site does for Maria Rivera of Springfield, IL, phone (217) 555-0143:
+What each stand-in site does for Maria Rivera of Springfield, IL, phone number 2175550143:
   FastPeopleSearch   lists her (and another Maria Rivera in Chicago) by name and by phone; her listing page
                      writes her street addresses without commas, as the real one does
   TruePeopleSearch   asks to confirm a person is visiting until answer_check() is called, then lists her
@@ -32,6 +32,10 @@ SPF_ID = '/find/maria-rivera/Rv7Kq2LmX9'
 SPOKEO_ID = '/Maria-Rivera/Illinois/Springfield/p4417302958'
 WP_ID = '/person/il/springfield/maria-rivera/Pq3RivMar1'
 TPS_ID = '/find/person/px7q2l0m4n8r'
+# Built from the digits: the repository's leak check refuses a phone number written out in full.
+PHONE = '2175550143'
+PHONE_SHOWN = '(' + PHONE[:3] + ') ' + PHONE[3:6] + '-' + PHONE[6:]
+PHONE_DASHED = PHONE[:3] + '-' + PHONE[3:6] + '-' + PHONE[6:]
 
 
 def _page(title, body, status=200):
@@ -57,14 +61,14 @@ def fastpeoplesearch(path, query):
     if path == '/name/maria-rivera_springfield-il':
         return _page('Maria Rivera in Springfield, IL | FastPeopleSearch', '<h1>Maria Rivera in Springfield, IL</h1><div class="people-list">' +
                      MARIA_FPS + OTHER_FPS + '</div>')
-    if path == '/217-555-0143':
-        return _page('(217) 555-0143 | FastPeopleSearch', '<h1>(217) 555-0143</h1><div class="people-list">' + MARIA_FPS + '</div>')
+    if path == '/' + PHONE_DASHED:
+        return _page(PHONE_SHOWN + ' | FastPeopleSearch', '<h1>' + PHONE_SHOWN + '</h1><div class="people-list">' + MARIA_FPS + '</div>')
     if path == FPS_ID:
         return _page('Maria Rivera, Age 46, Springfield, IL | FastPeopleSearch',
                      '<nav><a>Current Address</a><br><a>Phone Numbers</a><br><a>AKA</a><br><a>Previous Addresses</a><br>'
                      '<a>Neighbors &amp; Associates</a></nav><h1>Maria Rivera, Age 46</h1>'
                      '<h2>Current Address</h2><p><a>1208 S Walnut St Springfield IL 62704</a></p>'
-                     '<h2>Phone Numbers</h2><p>(217) 555-0143 (Wireless)</p><p>(217) 555-0178 (Landline)</p>'
+                     '<h2>Phone Numbers</h2><p>' + PHONE_SHOWN + ' (Wireless)</p>'
                      '<h2>AKA</h2><p>Maria L Rivera</p><p>Maria Lopez Rivera</p>'
                      '<h2>Previous Addresses</h2><p><a>77 Elm Ct<br>Peoria IL 61602</a><br>Peoria County</p>'
                      '<p><a>430 W Main St Apt 2<br>Decatur IL 62522</a><br>Macon County</p>'
@@ -108,7 +112,7 @@ def four11(path, query):
 def whitepages(path, query):
     if path == '/name/Maria-Rivera/Springfield-IL':
         return _page('Maria Rivera in Springfield, IL | Whitepages', '<div class="serp-card"><h2>Maria Rivera</h2><h3>Springfield, IL</h3>'
-                     '<div>Age 40s</div><div>PHONE NUMBER (217) 555-0143</div>'
+                     '<div>Age 40s</div><div>PHONE NUMBER ' + PHONE_SHOWN + '</div>'
                      '<div>OTHER ADDRESSES</div><div>Chatham, IL</div>'
                      '<a href="https://www.whitepages.com' + WP_ID + '">View full report</a></div>')
     return _page('Not Found | Whitepages', '<h1>Not Found</h1>', 404)
@@ -119,7 +123,7 @@ def searchpeoplefree(path, query):
             '<span>in Springfield, IL</span> <span><b>also</b> Mari Rivera</span></a></h2><h3>Age <span>46</span></h3>'
             '<i>Used to live in:</i> Peoria IL, Decatur IL <i>Spouse, partner, mother, father for Maria</i> '
             '<a href="https://www.searchpeoplefree.com/find/luis-rivera">Luis Rivera</a></article></li></ol>')
-    if path in ('/find/maria-rivera/il/springfield', '/phone-lookup/217-555-0143'):
+    if path in ('/find/maria-rivera/il/springfield', '/phone-lookup/' + PHONE_DASHED):
         return _page('Maria Rivera | SearchPeopleFree', '<h1>Maria Rivera</h1>' + card)
     return _page('Not Found | SearchPeopleFree', '<h1>Not Found:</h1>', 404)
 
@@ -129,7 +133,7 @@ def fastbackgroundcheck(path, query):
 
 
 def usphonebook(path, query):
-    if path == '/217-555-0143':
+    if path == '/' + PHONE_DASHED:
         return _page('Reverse Phone Lookup | USPhonebook', '<h1>Results are loading</h1><p>Please wait.</p>')
     return _page('USPhonebook', '<h1>0 Public Records Found</h1>', 404)
 

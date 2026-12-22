@@ -85,9 +85,9 @@ class SiteCommandTests(unittest.TestCase):
             with self.assertRaises(HouseholdError):
                 site.port()
 
-    def test_the_requirements_are_pinned_and_name_only_the_three_packages(self):
+    def test_the_requirements_are_pinned_and_name_only_the_four_packages(self):
         lines = [line for line in site.REQUIREMENTS.read_text().splitlines() if line and not line.startswith('#')]
-        self.assertEqual(sorted(line.split('==')[0] for line in lines), ['Django', 'django-allauth', 'waitress'])
+        self.assertEqual(sorted(line.split('==')[0] for line in lines), ['Django', 'django-allauth', 'playwright', 'waitress'])
         self.assertTrue(all('==' in line for line in lines))
 
     def test_the_server_refuses_any_address_but_loopback(self):
