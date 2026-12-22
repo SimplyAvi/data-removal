@@ -9,9 +9,28 @@ from . import ROOT
 from .errors import HouseholdError
 
 
+# The letters tool already knows these providers' sending servers, so setup answers its server prompts with Enter.
+KNOWN = {'gmail.com', 'googlemail.com', 'yahoo.com', 'icloud.com', 'me.com'}
+# Microsoft's consumer mail has no app-password route the tool relies on, so it signs in through setup --mail graph.
+MICROSOFT = {'outlook.com', 'hotmail.com', 'live.com'}
+AOL_SERVER = 'smtp.aol.com'
+
+
 def script():
     override = os.environ.get('FAMILY_UPSTREAM_SCRIPT')
-    return override if override else str(ROOT / 'fuck_data_brokers.py')
+    # The launcher runs the letters tool unchanged after adding the family layer's hook (see launch.py).
+    return override if override else str(ROOT / 'family' / 'launch.py')
+
+
+def provider(address):
+    domain = address.rsplit('@', 1)[-1].strip().casefold()
+    if domain in MICROSOFT:
+        return 'graph'
+    if domain in KNOWN:
+        return 'known'
+    if domain == 'aol.com':
+        return 'aol'
+    return 'other'
 
 
 def place_number(place):
@@ -24,12 +43,22 @@ def place_number(place):
 
 
 def profile_lines(person):
-    """Answers for upstream setup, in the order that command asks."""
+    """Answers for upstream setup, in the order that command asks.
+
+    A mailbox nobody else holds is reply-only, so brokers are given only the other addresses. A member's
+    own mailbox that brokers also know is not: setup then skips that question, and so must these answers.
+    """
+    mailbox = person['mailbox'].casefold()
+    others = [address for address in person['emails'] if address.casefold() != mailbox]
+    if len(others) == len(person['emails']):
+        reply_only = ['y']
+    else:
+        reply_only = ['n'] if others else []
     return [
         person['name'],
         person['mailbox'],
-        ', '.join(person['emails']),
-        'y',
+        ', '.join(others),
+        *reply_only,
         '',
         'United States',
         person['city'],
@@ -38,9 +67,33 @@ def profile_lines(person):
     ]
 
 
-def mail_lines(password):
-    """Empty answers keep Gmail’s servers. The password is the last prompt, then Enter reuses it for IMAP."""
-    return ['', '', '', '', '', '', '', password, '']
+def mail_lines(password, address='', server=''):
+    """Answers for `setup --mail smtp --remember`: six server prompts, the certificate prompt, then the password.
+
+    Gmail, Yahoo and iCloud keep the letters tool's own servers. AOL is not in its list, so its sending
+    server is typed; the reading server then follows as imap.aol.com. Any other provider needs the sending
+    server the person gives. The password is the last prompt, then Enter reuses it for IMAP.
+    """
+    kind = provider(address) if address else 'known'
+    if kind == 'graph':
+        raise HouseholdError('Outlook.com, Hotmail and Live sign in through Microsoft. There is no app password for them.')
+    first = ''
+    if kind == 'aol':
+        first = server or AOL_SERVER
+    elif kind == 'other':
+        if not server:
+            raise HouseholdError('Enter the sending (SMTP) server for ' + address + ', such as smtp.example.com.')
+        first = server
+    elif server:
+        first = server
+    return [first, '', '', '', '', '', '', password, '']
+
+
+def graph_lines(client_id, tenant=''):
+    """Answers for `setup --mail graph --remember`: the person's own app registration, then its tenant."""
+    if not client_id:
+        raise HouseholdError('Enter the client ID of your own Microsoft app registration.')
+    return [client_id, tenant]
 
 
 def optout_lines(home):
@@ -71,18 +124,37 @@ def optout_lines(home):
     return ['']
 
 
-def run(home, argv, lines, secret=''):
-    """Run one upstream command. `secret` is removed from anything this function prints."""
+def sender_env(person):
+    """Tell the hook who sends for this person. Only a relative on a shared mailbox has a sender."""
+    owner = person.get('mailbox_owner')
+    if not owner:
+        return {}
+    return {'FAMILY_SENDER_NAME': owner, 'FAMILY_SENDER_ADDRESS': person['mailbox'],
+            'FAMILY_SENDER_FOR': 'guardian' if person.get('child') else 'person'}
+
+
+def run(home, argv, lines, secret='', extra_env=None, stream=False):
+    """Run one upstream command. `secret` is removed from anything this function prints.
+
+    `stream` leaves the tool's output on the terminal: Microsoft's sign-in prints a code to type
+    into a web page, and that must be seen while the tool waits.
+    """
     env = os.environ.copy()
     env['FDB_HOME'] = str(home)
-    env.pop('FAMILY_UPSTREAM_SCRIPT', None)
+    for name in ('FAMILY_UPSTREAM_SCRIPT', 'FAMILY_SENDER_NAME', 'FAMILY_SENDER_ADDRESS', 'FAMILY_SENDER_FOR'):
+        env.pop(name, None)
+    env.update(extra_env or {})
     command = [sys.executable, script(), *argv]
     try:
         completed = subprocess.run(
-            command, input='\n'.join(lines) + '\n', text=True, capture_output=True,
+            command, input='\n'.join(lines) + '\n', text=True, capture_output=not stream,
             cwd=str(ROOT), env=env, check=False)
     except OSError as problem:
         raise HouseholdError('Could not start the letters tool: ' + _short(problem)) from problem
+    if stream:
+        if completed.returncode != 0:
+            raise HouseholdError('The letters tool failed (' + ' '.join(argv) + ').')
+        return completed
     shown = _redact(completed.stdout, secret)
     if shown.strip():
         print(shown, end='' if shown.endswith('\n') else '\n')
@@ -93,17 +165,24 @@ def run(home, argv, lines, secret=''):
 
 
 def setup_person(person, password):
-    """Upstream setup, then Keychain via --remember, then optout-all once."""
-    if not password:
-        raise HouseholdError('No app password entered. Nothing was saved for this mailbox.')
+    """Upstream setup, then the mailbox (Keychain via --remember), then optout-all once."""
     home = Path(person['home'])
-    run(home, ['setup'], profile_lines(person), secret=password)
-    run(home, ['setup', '--mail', 'smtp', '--remember'], mail_lines(password), secret=password)
-    run(home, ['optout-all'], optout_lines(home), secret=password)
+    extra = sender_env(person)
+    if provider(person['mailbox']) == 'graph':
+        lines = graph_lines(person.get('graph_client_id', ''))
+        argv, secret, stream = ['setup', '--mail', 'graph', '--remember'], '', True
+    else:
+        if not password:
+            raise HouseholdError('No app password entered. Nothing was saved for this mailbox.')
+        lines = mail_lines(password, person['mailbox'], person.get('smtp_server', ''))
+        argv, secret, stream = ['setup', '--mail', 'smtp', '--remember'], password, False
+    run(home, ['setup'], profile_lines(person), secret=secret, extra_env=extra)
+    run(home, argv, lines, secret=secret, extra_env=extra, stream=stream)
+    run(home, ['optout-all'], optout_lines(home), secret=secret, extra_env=extra)
 
 
 def auto(person):
-    return run(Path(person['home']), ['auto', '--send', '--inbox'], [])
+    return run(Path(person['home']), ['auto', '--send', '--inbox'], [], extra_env=sender_env(person))
 
 
 def _source_on_path():

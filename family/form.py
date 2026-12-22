@@ -28,6 +28,18 @@ CCR_7063 = (
 )
 
 
+
+
+
+def mailbox_text(person):
+    mailbox = html.escape(person.get('mailbox', ''))
+    owner = person.get('mailbox_owner')
+    if owner:
+        return ('Requests are sent by ' + html.escape(owner) + ' from ' + mailbox + ', and replies come to that mailbox. '
+                'Do not add it to marketing or people-search records.')
+    return 'Mailbox the requests are sent from, and where replies go: ' + mailbox + '. Do not add it to marketing or people-search records.'
+
+
 def render(person, operator):
     e = html.escape
     agent = operator['name'] if operator and operator['slug'] != person['slug'] else ''
@@ -76,8 +88,7 @@ def render(person, operator):
 <p>Name: <strong>''' + e(person['name']) + '''</strong><br>
 City and state: ''' + e(person.get('city', '')) + ''', ''' + e(person.get('state', '')) + '''<br>
 Emails brokers may already know: ''' + (emails or '(none)') + '''<br>
-Privacy mailbox for replies about these requests only: ''' + e(person.get('mailbox', '')) + '''.
-Do not add that mailbox to marketing or people-search records.</p>
+''' + mailbox_text(person) + '''</p>
 <h2>What this permission allows</h2>
 <ul>
 <li>The person lets the named agent, or themselves if no agent is named, request deletion and opt-out of their personal information from data brokers and people-search sites.</li>

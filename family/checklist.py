@@ -32,7 +32,7 @@ STEPS = (
      'detail': 'Check a password without sending it whole. In this person’s folder, run: python3 fuck_data_brokers.py password'},
     {'id': 'breach-alerts', 'group': 'Email', 'title': 'Breach alerts',
      'url': 'https://haveibeenpwned.com/NotifyMe', 'tool': False,
-     'detail': 'Get a free email when an address shows up in a new breach. Use the privacy mailbox, not a broker-known address, if you can.'},
+     'detail': 'Get a free email when an address shows up in a new breach. Use the mailbox you send these requests from, not an address brokers already know, if you can.'},
     {'id': 'report-phishing', 'group': 'Email', 'title': 'Report phishing to the FTC',
      'url': 'https://reportfraud.ftc.gov/', 'tool': False,
      'detail': 'Report a phishing email or text at ReportFraud.ftc.gov. Also forward the email to your mail provider’s phishing address if it has one.'},

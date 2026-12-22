@@ -9,9 +9,12 @@ from pathlib import Path
 from . import paths
 from .errors import HouseholdError
 
-MAILBOX_MODE = 'privacy-mailbox'
+HOUSEHOLD_MAILBOX = 'household-mailbox'
+OWN_MAILBOX = 'own-mailbox'
+PRIVACY_MAILBOX = 'privacy-mailbox'
+MAILBOX_MODES = (HOUSEHOLD_MAILBOX, OWN_MAILBOX, PRIVACY_MAILBOX)
+MAILBOX_MODE = HOUSEHOLD_MAILBOX
 EMAIL = re.compile(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
-GMAIL = {'gmail.com', 'googlemail.com'}
 
 
 def today():
@@ -90,7 +93,8 @@ def person_home(slug):
     return paths.private_dir(paths.private_dir(paths.data_root() / 'people') / slug)
 
 
-def check_emails(emails, mailbox):
+def check_emails(emails, mailbox, allow_same=False):
+    """`allow_same`: the member's own mailbox may also be an address brokers know."""
     cleaned = []
     for raw in emails:
         address = raw.strip()
@@ -104,16 +108,13 @@ def check_emails(emails, mailbox):
     if not cleaned:
         raise HouseholdError('Enter at least one email brokers may already know.')
     if not EMAIL.fullmatch(mailbox):
-        raise HouseholdError('The privacy mailbox does not look like an email address.')
-    domain = mailbox.split('@', 1)[1].casefold()
-    if domain not in GMAIL:
-        raise HouseholdError('The privacy mailbox is a free Gmail address, ending in gmail.com.')
-    if mailbox.casefold() in (item.casefold() for item in cleaned):
-        raise HouseholdError('The privacy mailbox has to be different from the emails brokers may know.')
+        raise HouseholdError('The mailbox does not look like an email address.')
+    if not allow_same and mailbox.casefold() in (item.casefold() for item in cleaned):
+        raise HouseholdError('The mailbox has to be different from the emails brokers may know.')
     return cleaned
 
 
-def add_or_edit(data, *, name, emails, city, state, mailbox, you, child, guardian):
+def add_or_edit(data, *, name, emails, city, state, mailbox, you, child, guardian, smtp_server='', graph_client_id=''):
     name = ' '.join(name.split())
     city = ' '.join(city.split())
     state = ' '.join(state.split())
@@ -123,13 +124,23 @@ def add_or_edit(data, *, name, emails, city, state, mailbox, you, child, guardia
         raise HouseholdError('Enter the full legal name.')
     if not city or not state:
         raise HouseholdError('Enter the city and the state.')
-    emails = check_emails(emails, mailbox)
+    operator = captain(data)
+    mode = data['mailbox_mode']
+    owner = ''
+    if not you and mode == HOUSEHOLD_MAILBOX:
+        if not operator:
+            raise HouseholdError('Set yourself up first, then add family members.')
+        # The member who runs the tool sends for every relative, so a relative never has a mailbox of their own.
+        mailbox = operator['mailbox']
+        owner = operator['name']
+        smtp_server = operator.get('smtp_server', '')
+        graph_client_id = operator.get('graph_client_id', '')
+    emails = check_emails(emails, mailbox, allow_same=bool(you) and mode != PRIVACY_MAILBOX)
     if child and not guardian:
         raise HouseholdError('A parent or guardian signs for a child. Enter the guardian’s name.')
     if child and you:
         raise HouseholdError('The person running the tool is not entered as a child.')
     existing = next((person for person in data['people'] if person['name'].casefold() == name.casefold()), None)
-    operator = captain(data)
     if you and operator and (not existing or existing.get('role') != 'captain'):
         raise HouseholdError('A captain is already set up: ' + operator['name'] + '.')
     if not you and not operator and not existing:
@@ -138,6 +149,7 @@ def add_or_edit(data, *, name, emails, city, state, mailbox, you, child, guardia
     if existing:
         person = existing
         person.update(name=name, emails=emails, city=city, state=state, place=place, mailbox=mailbox,
+                      mailbox_owner=owner, smtp_server=smtp_server, graph_client_id=graph_client_id,
                       child=bool(child), guardian=guardian if child else '')
         if you:
             person['role'] = 'captain'
@@ -145,7 +157,8 @@ def add_or_edit(data, *, name, emails, city, state, mailbox, you, child, guardia
         slug = slug_for(name, {person['slug'] for person in data['people']})
         person = {
             'slug': slug, 'name': name, 'emails': emails, 'city': city, 'state': state, 'place': place,
-            'mailbox': mailbox, 'role': 'captain' if you else 'member', 'child': bool(child),
+            'mailbox': mailbox, 'mailbox_owner': owner, 'smtp_server': smtp_server,
+            'graph_client_id': graph_client_id, 'role': 'captain' if you else 'member', 'child': bool(child),
             'guardian': guardian if child else '', 'signed_on': None, 'signed_file': None,
             'checklist': {}, 'added': today(),
         }
@@ -187,16 +200,28 @@ def record_signature(person, source, when=None):
     return target
 
 
+def mailbox_line(data):
+    mode = data['mailbox_mode']
+    if mode == OWN_MAILBOX:
+        return 'Mailbox: each person uses their own address, at any provider.'
+    if mode == PRIVACY_MAILBOX:
+        return 'Mailbox: a new mailbox per person, at any provider.'
+    operator = captain(data)
+    whose = operator['mailbox'] if operator else 'the member who runs the tool'
+    return 'Mailbox: ' + whose + ' sends for everyone, at any provider. Each relative’s letter says so, with their signed permission.'
+
+
 def status_lines(data):
     if not data['people']:
         return ['No one is set up yet. Run: python3 family.py setup']
-    rows = ['Mailbox: a new free privacy mailbox per person.', '']
+    rows = [mailbox_line(data), '']
     for person in data['people']:
         signed = 'signed ' + person['signed_on'] if person.get('signed_on') else 'form waiting'
         role = 'you' if person.get('role') == 'captain' else ('child' if person.get('child') else 'family')
         rows.append(person['name'] + ' (' + role + ', ' + signed + ')')
         rows.append('  ' + person.get('city', '') + ', ' + person.get('state', ''))
-        rows.append('  mailbox ' + person.get('mailbox', ''))
+        sent_by = person.get('mailbox_owner')
+        rows.append('  mailbox ' + person.get('mailbox', '') + (' (sent by ' + sent_by + ')' if sent_by else ''))
         rows.append('  emails brokers may know: ' + ', '.join(person.get('emails') or []))
         if person.get('child'):
             rows.append('  guardian ' + person.get('guardian', ''))
