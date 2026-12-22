@@ -32,13 +32,14 @@ class Broker:
         # for a person check first. Its listings are still read when the person answers that check.
         self.checked = checked
 
-    def says_not_found(self, status, text):
+    def says_not_found(self, status, title, text):
+        """The site's own "no results" page, read from its title and text: USPhonebook's title says "0 Public Records Found"."""
         if not self.not_found:
             return False
         wanted_status, words = self.not_found
         if wanted_status is not None and status != wanted_status:
             return False
-        return words is None or re.search(words, text or '', re.I) is not None
+        return words is None or re.search(words, (title or '') + '\n' + (text or ''), re.I) is not None
 
 
 def slug(text):
@@ -89,7 +90,7 @@ BROKERS = [
     Broker('usphonebook', 'USPhonebook', r'^https://www\.usphonebook\.com/[a-z0-9-]+/U[A-Za-z0-9]{15,}',
            name_url=lambda f, l, city, st: 'https://www.usphonebook.com/%s-%s/%s/%s' % (slug(f), slug(l), slug(state_name(st)), slug(city)),
            phone_url=lambda d: 'https://www.usphonebook.com/' + _dashed(d),
-           not_found=(404, r'0 Public Records Found|unknown phone')),
+           not_found=(404, r'0 Public Records Found|did not return a valid result|unknown phone')),
     # Radaris searches the whole country by name, so its listings are matched by place afterwards.
     Broker('radaris', 'Radaris', r'^https://radaris\.com/person/[A-Za-z-]+/[A-Za-z0-9.]+',
            name_url=lambda f, l, city, st: 'https://radaris.com/p/%s/%s/' % (title_slug(f), title_slug(l)),

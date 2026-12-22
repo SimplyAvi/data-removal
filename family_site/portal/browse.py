@@ -50,10 +50,23 @@ CARDS = r'''(args) => {
 
 CHECK = re.compile(r'confirm you are (?:a )?(?:person|human)|verify(?:ing)? (?:that )?you are (?:a )?human|performing security verification|'
                    r'checking your browser|checking if the site connection is secure|checking your connection|are you a robot|'
-                   r'press (?:and|&) hold|complete the security check|one quick check|pass a captcha', re.I)
-CHECK_TITLES = ('just a moment', 'one moment', 'checking your browser', 'security check', 'are you a robot', 'verify you are human')
+                   r'press (?:and|&) hold|complete the security check|one quick check|pass a captcha|are you human\?', re.I)
+CHECK_TITLES = ('just a moment', 'one moment', 'checking your browser', 'security check', 'are you a robot', 'verify you are human',
+                'quick check')
+CHECK_URL = re.compile(r'/(?:bot-?check|captcha)\b', re.I)
 BLOCKED = re.compile(r'you have been blocked|access denied|request was blocked|verification failed|unusual activity|'
                      r'attention required', re.I)
+
+
+def state_of(title, text, url):
+    """What a page is: 'blocked' (the site refused the visit), 'check' (a person can answer it) or 'read'."""
+    if BLOCKED.search(title.casefold() + '\n' + text[:3000]):
+        return 'blocked'
+    if title.casefold().startswith(CHECK_TITLES) or CHECK.search(text[:3000]) or CHECK_URL.search(url):
+        return 'check'
+    return 'read'
+
+
 SCRIPTS = re.compile(r'<script\b.*?</script\s*>|<noscript\b.*?</noscript\s*>', re.I | re.S)
 SHOT_HEIGHT = 6000
 
@@ -194,12 +207,7 @@ class Session:
         visit.title = page.title()
         visit.final_url = page.url
         visit.text = page.inner_text('body') if page.query_selector('body') else ''
-        head = visit.title.casefold() + '\n' + visit.text[:3000]
-        if BLOCKED.search(head):
-            return 'blocked'
-        if visit.title.casefold().startswith(CHECK_TITLES) or CHECK.search(visit.text[:3000]):
-            return 'check'
-        return 'read'
+        return state_of(visit.title, visit.text, visit.final_url)
 
     def _visit(self, url, *, site, pattern, card='', firsts=(), lasts=()):
         visit = Visit(url)

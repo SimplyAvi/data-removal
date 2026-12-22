@@ -194,7 +194,7 @@ class Search:
             result['outcome'] = 'others'
             result['why'] = ('Lists the number under a name that is not theirs.' if kind == 'phone' else
                              'Lists people with the same name, none showing their city, phone number or ZIP code.')
-        elif not found and broker.says_not_found(visit.status, visit.text):
+        elif not found and broker.says_not_found(visit.status, visit.title, visit.text):
             result['outcome'] = 'not_listed'
             result['why'] = 'The site said it found nobody.'
         elif not found:
