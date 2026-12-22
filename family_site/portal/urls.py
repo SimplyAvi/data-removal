@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views, views_first, views_more, views_search, views_stop
+from . import views, views_first, views_more, views_removals, views_search, views_stop
 
 urlpatterns = [
     path('', views.index, name='index'),
@@ -42,6 +42,9 @@ urlpatterns = [
     path('people/<slug:slug>/listings/', views_search.history_page, name='searches'),
     path('people/<slug:slug>/listings/search/', views_search.start, name='start_search'),
     path('people/<slug:slug>/listings/job/<int:job_id>/', views_search.search_for_job, name='search_for_job'),
+    path('people/<slug:slug>/removals/submitted/', views_removals.submitted, name='removal_submitted'),
+    path('people/<slug:slug>/removals/pass/', views_removals.through_pass, name='removal_pass'),
+    path('people/<slug:slug>/removals/recheck/', views_removals.recheck, name='removal_recheck'),
     path('people/<slug:slug>/listings/<str:search_id>/', views_search.search_page, name='search'),
     path('people/<slug:slug>/listings/<str:search_id>/keep/', views_search.keep, name='keep_found'),
     path('people/<slug:slug>/listings/<str:search_id>/copy/<str:name>', views_search.copy, name='search_copy'),

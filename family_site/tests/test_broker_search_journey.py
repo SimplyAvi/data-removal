@@ -3,30 +3,15 @@
 Intent: a person can search the people-search sites for someone in their household, see what each site
 lists, answer a site's "are you a person" check by hand, keep the addresses and names found, and look
 back at where and when each listing was found, with a saved picture and copy of each page as proof.
-Every change to a workflow is proven by such a walk before it merges.
-
-The site runs as it does at home (waitress on 127.0.0.1), set up by the simulation's made-up households.
-Its Chrome is pointed at the stand-in people-search sites (family_site/standins/brokers.py), so nothing
-leaves this computer. Needs the site's packages and Google Chrome; without them it is skipped.
+Every change to a workflow is proven by such a walk before it merges. The site, Chrome and stand-in sites
+come from journey.py.
 """
 
-import os
-import stat
-import tempfile
-import time
-import unittest
 import urllib.parse
-from pathlib import Path
-from unittest import mock
 
-try:
-    from playwright.sync_api import Error as BrowserError, sync_playwright
-except ImportError:
-    sync_playwright = None
+from family_site.standins.brokers import PHONE_SHOWN
 
-from family import household
-from family_site import simulate
-from family_site.standins.brokers import PHONE_SHOWN, StandInBrokers
+from .journey import Journey
 
 LISTED = ['FastPeopleSearch', 'SearchPeopleFree', 'Spokeo', 'TruePeopleSearch', 'Whitepages (411.com)']
 CHECK_NOTE = 'TruePeopleSearch asks you to confirm you are a person.'
@@ -34,68 +19,7 @@ STREET = '1208 S Walnut St, Springfield, IL 62704'
 OTHER_NAME = 'Maria L Rivera'
 
 
-@unittest.skipIf(sync_playwright is None, 'The site packages are not installed here. Run: python3 family.py site install')
-class BrokerSearchJourney(unittest.TestCase):
-    def setUp(self):
-        folder = tempfile.TemporaryDirectory()
-        self.addCleanup(folder.cleanup)
-        self.out = Path(folder.name)
-        self.brokers = StandInBrokers(str(self.out))
-        self.addCleanup(self.brokers.close)
-        self.notes = self.out / 'notifications.txt'
-        notifier = self.out / 'notify.sh'
-        notifier.write_text('#!/bin/sh\nprintf "%s\\n" "$2" >> "' + str(self.notes) + '"\n')
-        notifier.chmod(notifier.stat().st_mode | stat.S_IXUSR)
-        environment = mock.patch.dict(os.environ, {
-            'FAMILY_SEARCH_STANDIN': self.brokers.hostport, 'FAMILY_SEARCH_HEADLESS': '1', 'FAMILY_SEARCH_CHECK_WAIT': '90',
-            'FAMILY_SEARCH_SETTLE_MS': '300', 'FAMILY_NOTIFIER': str(notifier)})
-        environment.start()
-        self.addCleanup(environment.stop)
-        self.playwright = sync_playwright().start()
-        self.addCleanup(self.playwright.stop)
-        try:
-            self.chrome = self.playwright.chromium.launch(channel='chrome', headless=True)
-        except BrowserError:
-            self.skipTest('Google Chrome is not installed here.')
-        self.addCleanup(self.chrome.close)
-        self.sim = simulate.Simulation(self.out / 'simulation')
-        self.addCleanup(self.sim.stop)
-        self.sim.start(self.out / 'home')
-        with mock.patch('builtins.print'):
-            self.sim.play()
-        self.assertEqual(self.sim.failures, 0, 'the made-up households were not set up: ' + '\n'.join(self.sim.lines[-20:]))
-
-    def person(self):
-        return household.find(household.load()[0], 'Maria Rivera')
-
-    def sign_in(self, address):
-        """The person signs in in their browser with the code mailed to them."""
-        page = self.chrome.new_page()
-        page.goto(self.sim.base + '/sign-in/')
-        before = len(self.sim.mail.messages)
-        page.fill('input[name=email]', address)
-        page.click('button[type=submit]')
-        page.wait_for_selector('input[name=code]')
-        page.fill('input[name=code]', self.sim.code_from(address, before))
-        page.click('button[type=submit]')
-        page.wait_for_selector('text=Sign out')
-        return page
-
-    def wait_for(self, page, words, seconds=120):
-        """The job page refreshes itself; the person reads it until the words appear."""
-        deadline = time.monotonic() + seconds
-        while time.monotonic() < deadline:
-            if words in page.inner_text('body'):
-                return
-            page.wait_for_timeout(1000)
-            page.reload()
-        self.fail('"' + words + '" never appeared. The page said:\n' + page.inner_text('body')[-1500:])
-
-    def search(self, page):
-        page.goto(self.sim.base + '/people/maria-rivera/')
-        page.click('text=Search the brokers now')
-        return page
-
+class BrokerSearchJourney(Journey):
     def test_search_answer_a_check_keep_what_was_found_and_look_back(self):
         sam = self.sign_in('sam.rivera@example.com')
         sam.goto(self.sim.base + '/people/maria-rivera/')

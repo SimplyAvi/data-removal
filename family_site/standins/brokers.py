@@ -16,6 +16,9 @@ What each stand-in site does for Maria Rivera of Springfield, IL, phone number 2
   FastBackgroundCheck finds nothing by name or phone
   USPhonebook        finds nothing by name; the phone page shows neither listings nor "no results"
   Radaris            refuses the visit
+
+Two switches change a site while a test runs, as the real sites change over thirty days: list_fastbackgroundcheck()
+makes FastBackgroundCheck list her by name, and hide() makes a site answer with its own "no results" page.
 """
 
 import html
@@ -142,6 +145,18 @@ def radaris(path, query):
     return _page('Access denied', '<h1>Access denied</h1><p>You have been blocked.</p>', 403)
 
 
+FBC_ID = '/people/maria-rivera/id/g4417302958'
+
+
+def fastbackgroundcheck_listing(path, query):
+    if path == '/people/maria-rivera/springfield-il':
+        return _page('Maria Rivera in Springfield, IL | FastBackgroundCheck',
+                     '<h1>Maria Rivera in Springfield, IL</h1><div class="card"><h2><a href="https://www.fastbackgroundcheck.com' + FBC_ID +
+                     '">Maria Rivera</a></h2><p>Age 46 • Springfield, IL</p><p>Phone Numbers: ' + PHONE_SHOWN + '</p>'
+                     '<p>Lived in: Peoria, IL</p></div>')
+    return fastbackgroundcheck(path, query)
+
+
 SITES = {
     'www.fastpeoplesearch.com': fastpeoplesearch, 'www.spokeo.com': spokeo, 'www.411.com': four11, 'www.whitepages.com': whitepages,
     'www.searchpeoplefree.com': searchpeoplefree, 'www.fastbackgroundcheck.com': fastbackgroundcheck,
@@ -154,6 +169,7 @@ class StandInBrokers:
         self.cert, self.key = make_certificate(folder)
         self.answered = False
         self.visits = []
+        self.listed_extra, self.hidden = set(), set()
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -162,7 +178,11 @@ class StandInBrokers:
                 address = urlparse(self.path)
                 outer.visits.append(host + address.path)
                 query = parse_qs(address.query)
-                if host == 'www.truepeoplesearch.com':
+                if host in outer.hidden:
+                    status, body = SITES[host]('/nothing-here', {})
+                elif host in outer.listed_extra:
+                    status, body = fastbackgroundcheck_listing(address.path, query)
+                elif host == 'www.truepeoplesearch.com':
                     status, body = truepeoplesearch(address.path, query, outer.answered)
                 elif host in SITES:
                     status, body = SITES[host](address.path, query)
@@ -195,6 +215,13 @@ class StandInBrokers:
     @property
     def hostport(self):
         return '127.0.0.1:' + str(self.port)
+
+    def list_fastbackgroundcheck(self):
+        self.listed_extra.add('www.fastbackgroundcheck.com')
+
+    def hide(self, host):
+        """The site stops listing her and answers with its own no-results page."""
+        self.hidden.add(host)
 
     def answer_check(self):
         """What the person does in the Chrome window: answer TruePeopleSearch's check."""

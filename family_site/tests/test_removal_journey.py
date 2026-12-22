@@ -1,0 +1,156 @@
+"""From found to gone, walked through the live site in a real browser the way a member uses it, start to finish.
+
+Intent (the approved plan, part found-to-gone): after the broker search, each found listing on Maria's page shows
+its route; a member records the form sheet's form as submitted; thirty days later the site searches that site again,
+a listing that is no longer shown is gone with a saved snapshot in the search history, and one still shown has its
+removal sent again, at most twice, and then needs a person; the page counts found, removal sent, gone and still
+listed. The thirty days pass in the site's database, because a walk cannot wait. The stand-in sites change between
+the searches the way real ones do: FastBackgroundCheck lists her at first and stops after her form is recorded.
+"""
+
+import contextlib
+import json
+import os
+import sqlite3
+import urllib.parse
+from datetime import date, datetime, time, timedelta
+from pathlib import Path
+from unittest import mock
+
+from .journey import Journey
+
+LETTERS_TO = 'privacy@whitepages.example'
+FBC, WHITEPAGES = '#removal-fastbackgroundcheck', '#removal-whitepages'
+
+
+class RemovalJourney(Journey):
+    def write_whitepages_letter(self):
+        """The letters tool's record of a letter to Whitepages sent 40 days ago, which Maria's first letters would have written."""
+        file = Path(self.person()['home']) / 'state.json'
+        state = json.loads(file.read_text())
+        sent = int(datetime.combine(date.today() - timedelta(days=40), time(12)).timestamp())
+        state.setdefault('brokers', {})['wp'] = {'name': 'Whitepages, Inc', 'email': LETTERS_TO}
+        state.setdefault('requests', {})['req-wp'] = {'ref': 'req-wp', 'broker': 'wp', 'state': 'sent', 'sent_at': sent, 'body': 'Please delete'}
+        file.write_text(json.dumps(state))
+
+    def letters_sent(self):
+        return len([message for message in self.sim.mail.messages if LETTERS_TO in message['to']])
+
+    def thirty_days_pass(self, *sites):
+        """The site's own clock, moved: the removal's recheck date is now past."""
+        with contextlib.closing(sqlite3.connect(str(self.sim.home / 'site' / 'db.sqlite3'))) as db, db:
+            for site in sites:
+                db.execute('update portal_removal set recheck_on = ? where site_key = ? and person_slug = ?',
+                           ((date.today() - timedelta(days=1)).isoformat(), site, 'maria-rivera'))
+
+    def counts(self, page):
+        head, numbers = page.locator('#removals table').inner_text().splitlines()
+        return dict(zip(head.split('\t'), (int(number) for number in numbers.split('\t'))))
+
+    def search_again_due(self, page, listings):
+        page.goto(self.sim.base + '/people/maria-rivera/')
+        page.click('text=Search again the ' + listings + ' due now')
+        self.wait_for(page, 'Finished.')
+        page.goto(self.sim.base + '/people/maria-rivera/')
+
+    def test_found_to_gone_and_still_listed_to_needs_a_person(self):
+        self.write_whitepages_letter()
+        self.brokers.list_fastbackgroundcheck()
+        sam = self.sign_in('sam.rivera@example.com')
+        self.search(sam)
+        self.wait_for(sam, 'TruePeopleSearch asks you to confirm you are a person.')
+        self.brokers.answer_check()
+        self.wait_for(sam, 'Finished.')
+        sam.goto(self.sim.base + '/people/maria-rivera/')
+
+        # Every listing shows its route; a letter sent 40 days ago was still shown, so it went again at once.
+        card = sam.locator('#removals')
+        self.assertEqual(self.counts(sam), {'Found': 6, 'Removal sent': 1, 'Gone': 0, 'Still listed': 1})
+        self.assertIn('Route: A letter already sent. Removal sent', sam.locator(WHITEPAGES).inner_text())
+        self.assertIn('(2 times)', sam.locator(WHITEPAGES).inner_text())
+        self.assertEqual(self.letters_sent(), 1)
+        self.assertIn("Route: The people-search pass's form.", sam.locator('#removal-spokeo').inner_text())
+        self.assertIn('Route: A form sheet, filled in by hand.', sam.locator(FBC).inner_text())
+        self.assertEqual(card.locator('.listing').count(), 6)
+
+        # The form sheet names the site's own opt-out link, and a member records the form as submitted.
+        sam.click(FBC + ' summary')
+        self.assertEqual(sam.get_attribute(FBC + ' details a', 'href'), 'https://www.fastbackgroundcheck.com/optout')
+        sam.click(FBC + ' button:has-text("I submitted it")')
+        self.assertIn('Recorded the FastBackgroundCheck form as submitted for Maria.', sam.inner_text('body'))
+        self.assertEqual(self.counts(sam), {'Found': 6, 'Removal sent': 2, 'Gone': 0, 'Still listed': 1})
+        self.assertEqual(sam.locator(FBC + ' button').count(), 0)
+
+        # Thirty days on, the site stopped listing her; only the two sites whose time is up are searched again.
+        self.brokers.hide('www.fastbackgroundcheck.com')
+        visits = len(self.brokers.visits)
+        self.thirty_days_pass('fastbackgroundcheck', 'whitepages')
+        self.search_again_due(sam, '2 listings')
+        searched = {visit.split('/')[0] for visit in self.brokers.visits[visits:]}
+        self.assertEqual(searched, {'www.fastbackgroundcheck.com', 'www.411.com', 'www.whitepages.com'})
+        today = date.today().isoformat()
+        self.assertIn('Gone on ' + today + '.', sam.locator(FBC).inner_text())
+        self.assertIn('Still listed', sam.locator(WHITEPAGES).inner_text())
+        self.assertIn('(3 times)', sam.locator(WHITEPAGES).inner_text())
+        self.assertEqual(self.letters_sent(), 2)
+        self.assertEqual(self.counts(sam), {'Found': 6, 'Removal sent': 2, 'Gone': 1, 'Still listed': 1})
+
+        # The gone listing's proof is the search that found nothing, kept in the history with its saved page.
+        sam.click(FBC + ' a:has-text("The search that proved it")')
+        self.assertIn('This search checked a removal: it visited only fastbackgroundcheck, whitepages.', sam.inner_text('body'))
+        sam.goto(sam.url.rsplit('/', 2)[0] + '/')
+        self.assertIn('Recheck · Finished', sam.inner_text('body'))
+        sam.go_back()
+        sam.go_back()
+        picture = sam.get_attribute(FBC + ' a:has-text("Picture of the page")', 'href')
+        self.assertEqual(sam.context.request.get(urllib.parse.urljoin(sam.url, picture)).status, 200)
+
+        # Still shown a third time: no third letter, and the listing now needs a person.
+        self.thirty_days_pass('whitepages')
+        self.search_again_due(sam, '1 listing')
+        self.assertIn('Needs a person', sam.locator(WHITEPAGES).inner_text())
+        self.assertEqual(self.letters_sent(), 2)
+        self.assertEqual(self.counts(sam), {'Found': 6, 'Removal sent': 2, 'Gone': 1, 'Still listed': 1})
+        self.assertIn('1 of the still listed needs a person.', sam.locator('#removals').inner_text())
+
+        # A viewer reads the counts and has no button; another household cannot reach the page.
+        viewer = self.sim.sign_in('maria.rivera.view@example.com')
+        self.assertIn('Gone on ' + today + '.', viewer.get('/people/maria-rivera/').text)
+        self.assertNotIn('I submitted it</button>', viewer.get('/people/maria-rivera/').text)
+        self.assertEqual(viewer.post('/people/maria-rivera/removals/recheck/').status, 404)
+        dana = self.sim.sign_in('dana.cole@aol.example')
+        self.assertEqual(dana.post('/people/maria-rivera/removals/submitted/', {'removal': '1'}).status, 404)
+
+
+class UnattendedRecheckJourney(RemovalJourney):
+    """The site's own clock, left on and looking every two seconds: nobody presses Search again."""
+
+    def setUp(self):
+        clock = mock.patch.dict(os.environ, {'SIM_RECHECK_EVERY': '2'})
+        clock.start()
+        self.addCleanup(clock.stop)
+        super().setUp()
+
+    test_found_to_gone_and_still_listed_to_needs_a_person = None
+
+    def test_a_due_listing_is_searched_again_and_marked_gone_with_nobody_pressing_a_button(self):
+        self.brokers.list_fastbackgroundcheck()
+        sam = self.sign_in('sam.rivera@example.com')
+        self.search(sam)
+        self.wait_for(sam, 'TruePeopleSearch asks you to confirm you are a person.')
+        self.brokers.answer_check()
+        self.wait_for(sam, 'Finished.')
+        sam.goto(self.sim.base + '/people/maria-rivera/')
+        sam.click(FBC + ' summary')
+        sam.click(FBC + ' button:has-text("I submitted it")')
+        self.assertNotIn('Gone on', sam.locator(FBC).inner_text())
+        self.brokers.hide('www.fastbackgroundcheck.com')
+        self.thirty_days_pass('fastbackgroundcheck')
+        for _ in range(60):
+            sam.wait_for_timeout(2000)
+            sam.goto(self.sim.base + '/people/maria-rivera/')
+            if 'Gone on' in sam.locator(FBC).inner_text():
+                break
+        self.assertIn('Gone on ' + date.today().isoformat() + '.', sam.locator(FBC).inner_text())
+        sam.goto(self.sim.base + '/people/maria-rivera/listings/')
+        self.assertIn('Recheck · Finished', sam.inner_text('body'))

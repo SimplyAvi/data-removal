@@ -1,0 +1,97 @@
+"""The shared start of the browser journeys: the site as it runs at home, a headless Chrome, and the stand-in people-search sites.
+
+The site runs as it does at home (waitress on 127.0.0.1), set up by the simulation's made-up households. Its Chrome
+is pointed at the stand-in people-search sites (family_site/standins/brokers.py), so nothing leaves this computer.
+Needs the site's packages and Google Chrome; without them a journey is skipped.
+
+Set FAMILY_JOURNEY_VIDEO to a folder to record each page the journey opens.
+"""
+
+import os
+import stat
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest import mock
+
+try:
+    from playwright.sync_api import Error as BrowserError, sync_playwright
+except ImportError:
+    sync_playwright = None
+
+from family import household
+from family_site import simulate
+from family_site.standins.brokers import StandInBrokers
+
+
+@unittest.skipIf(sync_playwright is None, 'The site packages are not installed here. Run: python3 family.py site install')
+class Journey(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.out = Path(folder.name)
+        self.brokers = StandInBrokers(str(self.out))
+        self.addCleanup(self.brokers.close)
+        self.notes = self.out / 'notifications.txt'
+        notifier = self.out / 'notify.sh'
+        notifier.write_text('#!/bin/sh\nprintf "%s\\n" "$2" >> "' + str(self.notes) + '"\n')
+        notifier.chmod(notifier.stat().st_mode | stat.S_IXUSR)
+        environment = mock.patch.dict(os.environ, {
+            'FAMILY_SEARCH_STANDIN': self.brokers.hostport, 'FAMILY_SEARCH_HEADLESS': '1', 'FAMILY_SEARCH_CHECK_WAIT': '90',
+            'FAMILY_SEARCH_SETTLE_MS': '300', 'FAMILY_NOTIFIER': str(notifier)})
+        environment.start()
+        self.addCleanup(environment.stop)
+        self.playwright = sync_playwright().start()
+        self.addCleanup(self.playwright.stop)
+        try:
+            self.chrome = self.playwright.chromium.launch(channel='chrome', headless=True)
+        except BrowserError:
+            self.skipTest('Google Chrome is not installed here.')
+        self.addCleanup(self.chrome.close)
+        self.sim = simulate.Simulation(self.out / 'simulation')
+        self.addCleanup(self.sim.stop)
+        self.sim.start(self.out / 'home')
+        with mock.patch('builtins.print'):
+            self.sim.play()
+        self.assertEqual(self.sim.failures, 0, 'the made-up households were not set up: ' + '\n'.join(self.sim.lines[-20:]))
+
+    def person(self):
+        return household.find(household.load()[0], 'Maria Rivera')
+
+    def sign_in(self, address):
+        """The person signs in in their browser with the code mailed to them."""
+        video = os.environ.get('FAMILY_JOURNEY_VIDEO')
+        if video:
+            # A recording is finished only when its context closes.
+            context = self.chrome.new_context(record_video_dir=video, record_video_size={'width': 1280, 'height': 800},
+                                              viewport={'width': 1280, 'height': 800})
+            self.addCleanup(context.close)
+            page = context.new_page()
+        else:
+            page = self.chrome.new_page()
+        page.goto(self.sim.base + '/sign-in/')
+        before = len(self.sim.mail.messages)
+        page.fill('input[name=email]', address)
+        page.click('button[type=submit]')
+        page.wait_for_selector('input[name=code]')
+        page.fill('input[name=code]', self.sim.code_from(address, before))
+        page.click('button[type=submit]')
+        page.wait_for_selector('text=Sign out')
+        return page
+
+    def wait_for(self, page, words, seconds=120):
+        """The job page refreshes itself; the person reads it until the words appear."""
+        deadline = time.monotonic() + seconds
+        while time.monotonic() < deadline:
+            if words in page.inner_text('body'):
+                return
+            page.wait_for_timeout(1000)
+            page.reload()
+        self.fail('"' + words + '" never appeared. The page said:\n' + page.inner_text('body')[-1500:])
+
+    def search(self, page):
+        page.goto(self.sim.base + '/people/maria-rivera/')
+        page.click('text=Search the brokers now')
+        return page
+

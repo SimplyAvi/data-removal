@@ -11,7 +11,7 @@
 </style>{% endblock %}
 {% block content %}
 <h1>Where {{ person.name }} is listed</h1>
-<p class="muted">Searched {{ record.started|when }} for {{ record.searched_for.name }} in {{ record.searched_for.city }}, {{ record.searched_for.state }}{% if record.searched_for.phone %} and the phone number {{ record.searched_for.phone }}{% endif %}{% if record.by %}, started by {{ record.by }}{% endif %}.</p>
+<p class="muted">Searched {{ record.started|when }} for {{ record.searched_for.name }} in {{ record.searched_for.city }}, {{ record.searched_for.state }}{% if record.searched_for.phone %} and the phone number {{ record.searched_for.phone }}{% endif %}{% if record.by %}, started by {{ record.by }}{% endif %}.{% if record.purpose == 'recheck' %} This search checked a removal: it visited only {{ record.only|join:", " }}.{% endif %}</p>
 {% if state == 'running' %}<p><strong>Still searching.</strong> <a href="{% url 'job' record.job %}">Follow the search</a></p>
 {% elif state == 'stopped' %}<p class="bad">The search stopped before it finished{% if record.why %}: {{ record.why }}{% else %}.{% endif %}</p>{% endif %}
 <div class="card">

@@ -21,7 +21,7 @@ from datetime import datetime, timezone
 from family import paths, ps_run
 from family.errors import HouseholdError
 
-from . import brokers, browse, jobs, listings
+from . import brokers, browse, jobs, listings, removals
 
 ID = re.compile(r'^\d{8}-\d{6}-[a-f0-9]{4}$')
 FILE = re.compile(r'^[a-z0-9-]+\.(?:jpg|html)$')
@@ -82,8 +82,10 @@ def summary(record):
 
 
 class Search:
-    def __init__(self, person, started_by=''):
+    def __init__(self, person, started_by='', only=None, purpose='search'):
+        """`only` names the sites to visit (a recheck of the listings due); `purpose` is 'recheck' for the thirty-day search again."""
         self.person = dict(person)
+        self.only = list(only) if only else None
         now = _now()
         self.id = now.strftime('%Y%m%d-%H%M%S') + '-' + secrets.token_hex(2)
         self.folder = None
@@ -92,17 +94,19 @@ class Search:
         first, last, city, code = brokers.where(person)
         self.record = {
             'id': self.id, 'slug': person['slug'], 'started': now.isoformat(), 'finished': None, 'state': 'running',
-            'why': '', 'by': started_by, 'job': None,
+            'why': '', 'by': started_by, 'job': None, 'purpose': purpose, 'only': self.only,
             'searched_for': {'name': person['name'], 'city': city, 'state': code, 'zip': person.get('zip', ''),
                              'phone': listings.phone_shown(person['phone']) if len(person.get('phone') or '') == 10 else '',
                              'aliases': list(person.get('aliases') or [])},
             'results': [],
-            'by_hand': [{'name': name, 'url': url} for name, url in brokers.by_hand_links(person)],
+            'by_hand': [] if self.only else [{'name': name, 'url': url} for name, url in brokers.by_hand_links(person)],
         }
 
     def steps(self):
         steps = [('Opening Chrome on this Mac', lambda: self._guard(self.open))]
         for broker, kind, url in brokers.plan(self.person):
+            if self.only and broker.key not in self.only:
+                continue
             label = broker.name + (' by name' if kind == 'name' else ' by phone number')
             steps.append((label, lambda broker=broker, kind=kind, url=url: self._guard(lambda: self.search(broker, kind, url))))
         steps.append(('Saving what was found', lambda: self._guard(self.finish)))
@@ -238,6 +242,7 @@ class Search:
             self.session = None
         self.record.update(state='done', finished=_now().isoformat())
         self.save()
+        removals.after_search(self.person, self.record)
         found = summary(self.record)
         jobs.note('Listed on ' + str(len(found['listed'])) + ' sites, not listed on ' + str(len(found['not_listed'])) +
                   ', could not tell on ' + str(len(found['unclear'])) + '.')
