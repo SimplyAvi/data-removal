@@ -96,14 +96,16 @@ def graph_lines(client_id, tenant=''):
     return [client_id, tenant]
 
 
-def optout_lines(home):
-    """S sends the first batch when there are letters. y prepares form sheets when there are no letters.
+def optout_lines(home, send=True):
+    """S sends the first batch when there are letters, and D with `send` False drafts it without sending.
+    y prepares form sheets when there are no letters.
 
     A stand-in tool (FAMILY_UPSTREAM_SCRIPT) cannot be planned against, so the
-    demo and the tests send S and the stand-in must not deliver mail.
+    demo and the tests send S or D and the stand-in must not deliver mail.
     """
+    letters = 'S' if send else 'D'
     if os.environ.get('FAMILY_UPSTREAM_SCRIPT'):
-        return ['S']
+        return [letters]
     with _in_folder(home):
         try:
             from fuck_data_brokers import batch, storage
@@ -111,7 +113,7 @@ def optout_lines(home):
         except Exception as problem:
             raise HouseholdError('Could not review the first opt-out batch: ' + _short(problem)) from problem
     if review['letters']:
-        return ['S']
+        return [letters]
     if any(not item.get('ref') for item in review['forms']):
         return ['y']
     return ['']
@@ -159,8 +161,12 @@ def run(home, argv, lines, secret='', extra_env=None, stream=False):
     return completed
 
 
-def setup_person(person, password):
-    """Upstream setup, then the mailbox (Keychain via --remember), then optout-all once."""
+def setup_person(person, password, send=True):
+    """Upstream setup, then the mailbox (Keychain via --remember), then optout-all once.
+
+    With `send` False the first batch is drafted and nothing is sent: a relative's letters say they are sent
+    with their signed permission, so they wait until that form is recorded and send_first_batch sends them.
+    """
     home = Path(person['home'])
     extra = sender_env(person)
     if provider(person['mailbox']) == 'graph':
@@ -173,7 +179,17 @@ def setup_person(person, password):
         argv, secret, stream = ['setup', '--mail', 'smtp', '--remember'], password, False
     run(home, ['setup'], profile_lines(person), secret=secret, extra_env=extra)
     run(home, argv, lines, secret=secret, extra_env=extra, stream=stream)
-    run(home, ['optout-all'], optout_lines(home), secret=secret, extra_env=extra)
+    run(home, ['optout-all'], optout_lines(home, send), secret=secret, extra_env=extra)
+
+
+def send_first_batch(person):
+    """Send the first batch setup drafted, with the password the letters tool saved.
+
+    A scheduled auto --send leaves a batch's first letters unsent, so only optout-all sends them. It reuses
+    the drafts and never writes to a company twice.
+    """
+    home = Path(person['home'])
+    return run(home, ['optout-all'], optout_lines(home), extra_env=sender_env(person))
 
 
 def keeps_mailbox(person):

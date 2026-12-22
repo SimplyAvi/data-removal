@@ -16,7 +16,8 @@ def main(argv=None):
                'Set FAMILY_DATA_HOME to use another full path.')
     sub = parser.add_subparsers(dest='command')
 
-    setup = sub.add_parser('setup', help='add or edit a person, then run the letters tool’s setup and optout-all once')
+    setup = sub.add_parser('setup', help='add or edit a person, then run the letters tool’s setup and optout-all once. '
+                         'A relative’s first batch is only drafted until their signed form is recorded')
     setup.add_argument('--name', default='')
     setup.add_argument('--emails', default='', help='emails brokers may already know, separated by commas')
     setup.add_argument('--city', default='')
@@ -48,7 +49,8 @@ def main(argv=None):
     signed.add_argument('file')
 
     sub.add_parser('status', help='list each person and whether their form is signed')
-    sub.add_parser('run', help='letters-tool auto --send --inbox for you and each signed person only')
+    sub.add_parser('run', help='letters-tool auto --send --inbox for you and each signed person only, '
+                                 'after sending a first batch that waited for their signed form')
 
     sched = sub.add_parser('schedule', help='install, status, or uninstall the Monday 9 AM job')
     sched.add_argument('action', choices=['install', 'status', 'uninstall'])
@@ -149,6 +151,8 @@ def cmd_setup(args):
         person = household.add_or_edit(
             data, name=name, emails=_split_emails(emails), city=city, state=state, mailbox=mailbox,
             you=you, child=child, guardian=guardian, smtp_server=smtp_server, graph_client_id=client_id, private=private, **extra)
+        # Run's own rule: a relative's letters claim their signed permission, so none go before it is recorded.
+        send = any(other['slug'] == person['slug'] for other in household.eligible(data))
         # Each relative's record copies the mailbox that sends for them, so a changed mailbox is copied again.
         # A new password alone also leaves their folders on the old one, so every relative is saved again below.
         stale_all = [other for other in data['people'] if other.get('mailbox_owner') == person['name']]
@@ -160,14 +164,34 @@ def cmd_setup(args):
         print('Outlook.com, Hotmail and Live use Microsoft sign-in, so no app password is saved. Follow the sign-in steps shown.')
     else:
         print('The app password is not written to the household file. The letters tool stores it in the Keychain.')
-    upstream.setup_person(person, password)
-    print('Setup finished for ' + person['name'] + '. First opt-out batch was run once.')
-    _forms_pointer(person, upstream.waiting(person)['forms'])
+    upstream.setup_person(person, password, send=send)
+    _hold_first_batch(person['slug'], not send)
+    if send:
+        print('Setup finished for ' + person['name'] + '. First opt-out batch was run once.')
+        _forms_pointer(person, upstream.waiting(person)['forms'])
+    else:
+        slug = person['slug']
+        print('Setup finished for ' + person['name'] + '. Their first opt-out batch is drafted. '
+              'Nothing was sent, because each letter says it goes with their signed permission.')
+        print('Print their form with python3 family.py form ' + slug + ', then record the signed copy with '
+              'python3 family.py signed ' + slug + ' FILE. The next python3 family.py run sends the batch. '
+              'Submit none of their forms before then.')
     for other in stale_all:
         if upstream.keeps_mailbox(other):
             upstream.save_mailbox(other, password)
             print('Saved the new mailbox password for ' + other['name'] + '.')
     return 0
+
+
+def _hold_first_batch(slug, held):
+    """Record whether this person's first batch waits for their signed form. Run sends a held one."""
+    with household.edit() as data:
+        for person in data['people']:
+            if person['slug'] == slug:
+                if held:
+                    person['first_batch_held'] = household.today()
+                else:
+                    person.pop('first_batch_held', None)
 
 
 def _people_search_answers(args, data, name):
@@ -205,6 +229,8 @@ def cmd_signed(args):
         target = household.record_signature(person, args.file)
     print('Recorded the signed form for ' + person['name'] + ' on ' + person['signed_on'] + '.')
     print(target)
+    if person.get('first_batch_held'):
+        print('The next python3 family.py run sends their first opt-out batch, drafted at setup.')
     return 0
 
 
@@ -226,6 +252,15 @@ def cmd_run(args):
             print('Skipped ' + person['name'] + ': no signed form.')
     for person in chosen:
         print('Running for ' + person['name'] + '.')
+        if person.get('first_batch_held'):
+            try:
+                upstream.send_first_batch(person)
+            except HouseholdError as problem:
+                failed += 1
+                print(problem, file=sys.stderr)
+            else:
+                _hold_first_batch(person['slug'], False)
+                print('Sent the first opt-out batch for ' + person['name'] + ', held until their signed form was recorded.')
         try:
             upstream.auto(person)
             _forms_pointer(person, upstream.waiting(person)['forms'])

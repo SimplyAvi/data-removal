@@ -21,7 +21,11 @@ The people-search forms give the member's mailbox as each relative's email, so e
 
 ## Forms you submit yourself
 
-Some brokers and phone companies, such as Verizon and AT&T, take requests only through their own form. Each person's forms page sits in their own folder. After you submit one, record it so its reply clock starts, from the project folder: `python3 family.py sent blair-example REF`, with the person's name or folder name and the reference beside the form. The letters tool's own `sent`, which its output and forms page name, looks in its default folder and finds nothing. Setup, `run` and `telecom` print this command with the person's name filled in whenever forms wait.
+Some brokers and phone companies, such as Verizon and AT&T, take requests only through their own form. Each person's forms page sits in their own folder. After you submit one, record it so its reply clock starts, from the project folder: `python3 family.py sent blair-example REF`, with the person's name or folder name and the reference beside the form. The letters tool's own `sent`, which its output and forms page name, looks in its default folder and finds nothing. Setup, `run` and `telecom` print this command with the person's name filled in whenever forms wait, except that a relative's setup leaves it to the first run after their signed form.
+
+## A relative's first letters
+
+Your own first opt-out batch goes out when you set yourself up. A relative's is only drafted, because each letter says it is sent with their signed permission. Print their form with `python3 family.py form NAME`, and once they sign it, record the scan with `python3 family.py signed NAME FILE`. The next `python3 family.py run`, typed or from the Monday job, sends the drafted batch, names any of their forms that wait, and then carries on as for everyone else. Submit none of their forms before then.
 
 ## The website
 
