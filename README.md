@@ -469,7 +469,7 @@ Run `noid` with the request's reference and the tool keeps going:
 2. If they refuse again, they get a final notice with seven days to act.
 3. After that, the tool tells you which regulator takes complaints for your law and how to file.
 
-A broker that publishes no email address and whose only form demands ID has refused you by design. For those, the tool goes straight to step 3.
+A broker that publishes no email address and whose only form demands ID has refused you by design. So has one whose address bounced your letter and whose form demands ID: a letter there would bounce again. For those, the tool goes straight to step 3.
 
 One fair point for the brokers: a company with real doubts about who is asking may ask for something more to confirm it (in the EU and UK, GDPR and UK GDPR Article 12(6)). That is not the same as demanding a photo of your passport. In California, a business may not require a verified request at all for an opt-out of sale or sharing (11 CCR section 7026).
 

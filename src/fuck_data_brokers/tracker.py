@@ -279,6 +279,15 @@ def send_all(state, limit=20, password=None, interactive=False, first_letters=Tr
     return done
 
 
+def address_bounced(request, broker):
+    """True when a letter for this request bounced from the address the broker list has for the company now, so no
+    letter can go there. A refresh of the list that brings a new address makes it false again."""
+    to = broker.get('email')
+    # A registry can still list an address that bounced. Older records only have the log.
+    return bool(to) and (request['bounced_to'] == to if 'bounced_to' in request else
+                         any('  Reply: bounced.' in line or '  Bounced: ' in line for line in request.get('log', ())))
+
+
 def form_problem(state, ref, reason):
     """Report a problem by choice. Reading a form or a verification email never triggers this."""
     profile = person.need_profile(state)
@@ -313,10 +322,7 @@ def form_problem(state, ref, reason):
     if any(m['ref'] == ref and m['label'] != 'reminder' for m in state.get('mail', [])):
         raise errors.Oops('This request already has mail waiting. Review it before writing another answer.')
 
-    # A registry can still list an address that bounced. Older records only have the log.
-    to = broker.get('email')
-    bounced = (request['bounced_to'] == to if 'bounced_to' in request else
-               any('  Reply: bounced.' in line or '  Bounced: ' in line for line in request.get('log', ())))
+    to, bounced = broker.get('email'), address_bounced(request, broker)
     previous = request['state']
     if not request['sent_at'] or not to or bounced:
         # Issue 164: say which of the three it is. A submitted form sets sent_at too, so "sent" alone does not mean emailed;
@@ -362,11 +368,13 @@ def form_demands_id(state, ref):
         raise errors.Oops('This broker is off the list. No follow-up will be written.')
     profile = person.for_broker(profile, broker)
     records.log(request, 'Their form demands an identity document.')
-    if request['sent_at'] and broker.get('email'):
+    # After a bounce their address is as good as none: a letter there would bounce again, so the form is the only way in.
+    bounced = address_bounced(request, broker)
+    if request['sent_at'] and broker.get('email') and not bounced:
         # They already have the request by email and sent you to the form: answer the demand as any ID demand.
         return replies.read_reply(state, request['ref'], 'Your form requires a government-issued photo ID.')
     result = {'ref': request['ref'], 'broker': broker['name'], 'kind': 'wants_id', 'answer': None}
-    if broker.get('email'):
+    if broker.get('email') and not bounced:
         subject, body = templates.first_letter(profile, broker, request['law'], request['ref'])
         body = templates.with_id_wall(body, request['ref'])
         request.pop('via', None)
@@ -375,7 +383,8 @@ def form_demands_id(state, ref):
         return result
     request['state'] = 'id_wall'
     regulator, how = laws.REGULATOR[request['law']]
-    result['meaning'] = ('This broker publishes no email address and its only form demands your ID. ' +
+    result['meaning'] = (('Your letter to ' + broker['email'] + ' bounced, and their form demands your ID. ' if bounced else
+                          'This broker publishes no email address and its only form demands your ID. ') +
                          ('That is a refusal. Complain to ' + regulator + '. ' + how if regulator else how))
     return result
 

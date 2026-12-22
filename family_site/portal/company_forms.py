@@ -141,17 +141,20 @@ def mark(person, ref, problem):
     first, company = hh.first_name(person['name']), form['company']
     state = _state(person)
     request = state['requests'][ref]
-    from fuck_data_brokers import laws, records
+    from fuck_data_brokers import laws, records, tracker
     if records.form_waiting(request):
         raise HouseholdError('The letters tool did not record the ' + company + ' form for ' + first + '.')
     said = 'Recorded that the ' + company + ' form ' + what + ' for ' + first + '. '
     if request['state'] == 'id_wall':
         regulator, how = laws.REGULATOR[request['law']]
         complaint = 'A complaint can go to ' + regulator + '. ' + how if regulator else how
+        # The letters tool's noid counts it a refusal by the same bounce test.
+        why = (first + "'s letter to " + company + ' bounced, so no letter can go to them and this counts as a refusal. '
+               if tracker.address_bounced(request, state['brokers'][request['broker']]) else
+               company + ' takes requests only through that form, so this counts as a refusal. ')
         # Only the complaint is linked, so a company named like a web address stays text. urlize escapes all it
         # does not link, which is what makes marking its result safe.
-        return (conditional_escape(said + company + ' takes requests only through that form, so this counts as a refusal. ')
-                + mark_safe(urlize(complaint, autoescape=True)))
+        return conditional_escape(said + why) + mark_safe(urlize(complaint, autoescape=True))
     if request['state'] == 'form_blocked':
         return (said + 'The request is on hold, because there is no email thread with ' + company + ' to follow up on. '
                 'Look on ' + company + "'s privacy page for another way to ask.")

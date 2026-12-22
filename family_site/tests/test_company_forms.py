@@ -11,6 +11,9 @@ a form that demands ID waiting, so it stayed listed and counted with no way to c
 Intent, asked after that: the page's opening is true both for a company with no email address and for one that
 answered a letter by asking for its own form. It used to say that no letter can go to any company on the page.
 
+Intent, a bug fixed after that: It demands ID on the form of a company whose letter bounced wrote a letter to the
+address it bounced from. It now counts as a refusal, as for a company with no email address, and says why.
+
 The form is real: the real letters tool writes a Verizon form request in the relative's folder, as the
 checklist's carrier step does, and the site's buttons run the real letters tool's sent, noid and formproblem.
 The household itself, and a signed relative's first letters, are made through the site with the stand-in
@@ -39,6 +42,8 @@ PHONE = '+1 555 0100'
 CARRIER = 'Verizon'
 # Nothing listens here, so the letters tool's downloads fail at once and it uses the lists shipped with it.
 NO_NETWORK = 'http://127.0.0.1:9'
+# How Gmail reports an address that does not exist, which the letters tool reads as a bounce.
+BOUNCE = 'Delivery Status Notification (Failure)\nAddress not found. The email account that you tried to reach does not exist.\n'
 
 
 class FormsCase(SiteCase):
@@ -161,7 +166,8 @@ class MarkAFormJourneyTests(FormsCase):
 
 class EmailedCompanyFormTests(FormsCase):
     """A company already written to by email that answers "use our form" puts the request on the forms page, as the
-    weekly run's inbox reading does. Then the letters tool writes a letter instead of a refusal or a hold."""
+    weekly run's inbox reading does. Then the letters tool writes a letter instead of a refusal or a hold. A bounce
+    puts it there too, and then no letter can go to the company."""
 
     def answered_a_letter(self, company, answer):
         """A letter to the company, recorded as sent, and its answer read by the letters tool. Returns the reference."""
@@ -181,8 +187,7 @@ class EmailedCompanyFormTests(FormsCase):
     def test_each_card_says_whether_a_letter_already_went_to_that_company(self):
         acxiom = self.asked_for_their_form('Acxiom')
         # A bounce also moves the request to the company's form; it neither asked for the form nor has no address.
-        equifax = self.answered_a_letter('Equifax Information', 'Delivery Status Notification (Failure)\nAddress not found. The email '
-                                                                'account that you tried to reach does not exist.\n')
+        equifax = self.answered_a_letter('Equifax Information', BOUNCE)
         forms_page = re.search(r'<a href="([^"]+)">3 forms to fill in</a>', self.text(self.sam, '/')).group(1)
         opening, *cards = html.unescape(self.text(self.sam, forms_page)).split('<div class="card">')
         card = {re.search(r'<strong>(.*?)</strong>', each).group(1): each for each in cards}
@@ -216,6 +221,26 @@ class EmailedCompanyFormTests(FormsCase):
         self.assertIn('reference ' + self.form['ref'], after)
         self.assertNotIn('reference ' + acxiom, after)
         self.assertNotIn('reference ' + equifax, after)
+        self.assertEqual(mail.outbox, [])
+
+    def test_it_demands_id_after_a_bounce_counts_as_a_refusal_and_writes_no_letter(self):
+        equifax = self.answered_a_letter('Equifax Information', BOUNCE)
+        forms_page = re.search(r'<a href="([^"]+)">2 forms to fill in</a>', self.text(self.sam, '/')).group(1)
+        page = self.text(self.sam, forms_page)
+        self.assertIn('reference ' + equifax, page)
+        mail.outbox.clear()
+
+        after = self.press(page, equifax, 'It demands ID')
+        # Which regulator, and its links, is the marking journey's test to state.
+        self.assertIn("Recorded that the Equifax Information Services LLC form demands ID for Maria. Maria's letter to Equifax "
+                      'Information Services LLC bounced, so no letter can go to them and this counts as a refusal. A complaint can '
+                      'go to ', html.unescape(after))
+        state = json.loads((Path(self.maria['home']) / 'state.json').read_text(encoding='utf-8'))
+        self.assertEqual(state['requests'][equifax]['state'], 'id_wall')
+        self.assertEqual([item for item in state.get('mail', []) if item['ref'] == equifax], [])
+        self.assertNotIn('reference ' + equifax, after)
+        self.assertIn('reference ' + self.form['ref'], after)
+        self.assertIn('their only form demands ID', html.unescape(self.text(self.sam, '/people/maria-rivera/history/')))
         self.assertEqual(mail.outbox, [])
 
 
