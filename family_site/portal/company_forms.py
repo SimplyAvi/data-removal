@@ -8,6 +8,8 @@ from datetime import datetime, timezone as tz
 from pathlib import Path
 
 from django.utils import dateformat, timezone
+from django.utils.html import conditional_escape, urlize
+from django.utils.safestring import mark_safe
 
 from family import report, upstream
 from family.errors import HouseholdError
@@ -114,7 +116,8 @@ def mark(person, ref, problem):
     """Mark one waiting form as demanding ID or not working, in this person's own folder. Returns what to tell the person.
 
     The tool decides what follows from the company's record, so the site reads the outcome back from the folder:
-    a refusal to complain about, a request on hold, or a letter written that waits to be sent.
+    a refusal to complain about, a request on hold, or a letter written that waits to be sent. A refusal's message
+    comes back as HTML, with the regulator's web and email addresses as links.
     """
     if problem not in PROBLEMS:
         raise HouseholdError('Choose It demands ID or It does not work. Nothing was changed.')
@@ -129,8 +132,11 @@ def mark(person, ref, problem):
     said = 'Recorded that the ' + company + ' form ' + what + ' for ' + first + '. '
     if request['state'] == 'id_wall':
         regulator, how = laws.REGULATOR[request['law']]
-        return (said + company + ' takes requests only through that form, so this counts as a refusal. '
-                + ('A complaint can go to ' + regulator + '. ' + how if regulator else how))
+        complaint = 'A complaint can go to ' + regulator + '. ' + how if regulator else how
+        # Only the complaint is linked, so a company named like a web address stays text. urlize escapes all it
+        # does not link, which is what makes marking its result safe.
+        return (conditional_escape(said + company + ' takes requests only through that form, so this counts as a refusal. ')
+                + mark_safe(urlize(complaint, autoescape=True)))
     if request['state'] == 'form_blocked':
         return (said + 'The request is on hold, because there is no email thread with ' + company + ' to follow up on. '
                 'Look on ' + company + "'s privacy page for another way to ask.")

@@ -90,7 +90,7 @@ class FormsCase(SiteCase):
             data[attributes['name']] = attributes['value']
         reply = self.sam.post(html.unescape(attributes.get('formaction', action)), data, follow=True)
         self.assertEqual(reply.status_code, 200)
-        return html.unescape(reply.content.decode())
+        return reply.content.decode()
 
 
 class RecordAFormJourneyTests(FormsCase):
@@ -140,13 +140,13 @@ class MarkAFormJourneyTests(FormsCase):
         self.assertEqual(self.requests()[self.form['ref']]['state'], 'id_wall')
         self.assertIn('Recorded that the ' + CARRIER + ' form demands ID for Maria. ' + CARRIER + ' takes requests only through that form, so this '
                       'counts as a refusal. A complaint can go to the California Privacy Protection Agency. File at '
-                      'https://cppa.ca.gov/webapplications/complaint', after)
+                      '<a href="https://cppa.ca.gov/webapplications/complaint">https://cppa.ca.gov/webapplications/complaint</a>', after)
         self.assertNotIn('reference ' + self.form['ref'], after)
 
         after = self.press(after, at_t, 'It does not work')
         self.assertEqual(self.requests()[at_t]['state'], 'form_blocked')
         self.assertIn("Recorded that the AT&T form does not work for Maria. The request is on hold, because there is no email thread "
-                      "with AT&T to follow up on. Look on AT&T's privacy page for another way to ask.", after)
+                      "with AT&T to follow up on. Look on AT&T's privacy page for another way to ask.", html.unescape(after))
         self.assertIn('No forms wait for Maria.', after)
         self.assertNotIn('form to fill in', self.text(self.sam, '/'))
         history = html.unescape(self.text(self.sam, '/people/maria-rivera/history/'))
