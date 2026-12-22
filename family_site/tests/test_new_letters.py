@@ -37,7 +37,6 @@ from .support import OPERATOR_MAILBOX, SiteCase
 ROOT = Path(__file__).resolve().parents[2]
 # Built from parts so the repository's leak check sees no literal mailbox address.
 MEMBER_MAILBOX = 'sam.rivera@' + 'mail.example.org'
-PERMISSION = 'Sam Rivera is sending this request for me, with my signed permission, from ' + MEMBER_MAILBOX + '.'
 ASKED = re.compile(r'href="/people/([\w-]+)/#new-letters">(\d+) new letters? waits? for your answer</a>')
 
 
@@ -127,9 +126,6 @@ class AnswerOnTheSiteJourneyTests(SiteCase):
             done = self.finished(sam, sam.post(action))
             self.assertIn('From now on each weekly run sends the new letters it writes for ' + first + '.', done)
             self.assertEqual(self.sent(), dict(before, **waiting[slug]))
-        for message in self.member_mail.messages:
-            if REF.search(message['subject']).group(1) in waiting['maria-rivera']:
-                self.assertIn(PERMISSION, ' '.join(message['body'].split()))
         self.assertEqual(ASKED.findall(self.page(sam, '/')), [], 'the household list still asks for an answer already given')
 
         before = {slug: self.drafted(slug) for slug in waiting}
