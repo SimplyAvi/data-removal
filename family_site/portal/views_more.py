@@ -197,13 +197,7 @@ def add_variants(request, slug):
     extra = [item.strip() for item in request.POST.get('other', '').split(',') if item.strip()][:8]
     try:
         with hh.session() as record:
-            current = hh.person_by_slug(record, slug)
-            merged = list(current.get('aliases') or [])
-            for item in chosen + extra:
-                if item.casefold() not in (existing.casefold() for existing in merged) and item.casefold() != current['name'].casefold():
-                    merged.append(item)
-            hh.edit_person(record, slug, city=current['city'], state=current['state'], emails=list(current['emails']),
-                           zip_code=current.get('zip', ''), phone=current.get('phone', ''), aliases=merged)
+            hh.add_aliases(record, slug, chosen + extra)
     except hh.HouseholdError as problem:
         messages.error(request, str(problem))
     else:

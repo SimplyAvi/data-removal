@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load broker_search %}
 {% block content %}
 <h1>{{ person.name }}</h1>
 <p class="muted">{{ person.city }}, {{ person.state }}{% if not person.alone %} · added by {{ agent.name|truncatechars:60 }}{% endif %}</p>
@@ -31,6 +32,7 @@
 <p class="muted">"Said deleted" means the broker said so. It is not proof the listing is gone.</p>
 {{ results.people_search }}
 </div>
+{% search_card person manage %}
 {% if manage and not person.alone %}
 <h2>Let them see their own results</h2>
 <p class="muted">Optional. They get an account for this address and see only their own page.</p>

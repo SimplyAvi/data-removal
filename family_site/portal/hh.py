@@ -126,3 +126,38 @@ def mark_step(data, slug, step_id, done):
         raise HouseholdError('No such person.')
     checklist.mark(person, step_id, done, household.today())
     return person
+
+
+def add_aliases(data, slug, names):
+    """Add other names the person was listed under, keeping the saved ones and never their own name."""
+    person = person_by_slug(data, slug)
+    if person is None:
+        raise HouseholdError('No such person.')
+    merged = list(person.get('aliases') or [])
+    for item in names:
+        if item.casefold() not in (existing.casefold() for existing in merged) and item.casefold() != person['name'].casefold():
+            merged.append(item)
+    return edit_person(data, slug, city=person['city'], state=person['state'], emails=list(person['emails']),
+                       zip_code=person.get('zip', ''), phone=person.get('phone', ''), aliases=merged)
+
+
+PAST_ADDRESSES = 30
+
+
+def set_past_addresses(data, slug, addresses):
+    """Addresses the person lived at, as the brokers list them. Removal requests can name every one."""
+    person = person_by_slug(data, slug)
+    if person is None:
+        raise HouseholdError('No such person.')
+    kept = []
+    for item in addresses:
+        item = ' '.join(item.split())[:200]
+        if item and item.casefold() not in (existing.casefold() for existing in kept):
+            kept.append(item)
+    if len(kept) > PAST_ADDRESSES:
+        raise HouseholdError('Keep at most ' + str(PAST_ADDRESSES) + ' past addresses.')
+    if kept:
+        person['past_addresses'] = kept
+    else:
+        person.pop('past_addresses', None)
+    return person

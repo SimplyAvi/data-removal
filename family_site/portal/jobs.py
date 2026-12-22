@@ -16,6 +16,24 @@ from .models import Job
 
 # One run at a time: the tool's progress is read from standard output, which the whole process shares.
 _ONE_AT_A_TIME = threading.Lock()
+# A quiet job (the broker search) prints nothing and writes its lines with note(), so it never waits for the
+# letters tool. Quiet jobs still run one at a time: each opens the same Chrome profile.
+_ONE_QUIET = threading.Lock()
+_running = threading.local()
+
+
+def current():
+    """The job this thread is running, or None."""
+    return getattr(_running, 'job_id', None)
+
+
+def note(text):
+    """A line on the running job's page at once, for something the person has to do while a step is still going."""
+    job_id = current()
+    if job_id is None:
+        print(text)
+    else:
+        _append(job_id, text + '\n')
 
 
 def first_letters_steps(person, password):
@@ -61,13 +79,13 @@ def update_details_steps(person):
     return [('Saving the changed details in the letters tool', lambda: upstream.run(home, ['setup'], upstream.profile_lines(person), extra_env=extra))]
 
 
-def start(kind, person_slug, steps, user):
+def start(kind, person_slug, steps, user, quiet=False):
     """Create the job and run it. In tests it runs inline, so the result is there when this returns."""
     job = Job.objects.create(kind=kind, person_slug=person_slug, started_by=user)
     if getattr(settings, 'JOBS_INLINE', False):
-        run(job.pk, steps)
+        run(job.pk, steps, quiet)
     else:
-        threading.Thread(target=run, args=(job.pk, steps), daemon=True).start()
+        threading.Thread(target=run, args=(job.pk, steps, quiet), daemon=True).start()
     return job
 
 
@@ -93,15 +111,16 @@ def _append(job_id, text):
     job.save(update_fields=['log'])
 
 
-def run(job_id, steps):
+def run(job_id, steps, quiet=False):
     try:
-        with _ONE_AT_A_TIME:
+        with _ONE_QUIET if quiet else _ONE_AT_A_TIME:
+            _running.job_id = job_id
             failed = ''
             for number, (label, action) in enumerate(steps, 1):
                 _append(job_id, 'Step ' + str(number) + ' of ' + str(len(steps)) + ': ' + label + '\n')
                 shown = io.StringIO()
                 try:
-                    with contextlib.redirect_stdout(shown):
+                    with contextlib.nullcontext() if quiet else contextlib.redirect_stdout(shown):
                         action()
                 except HouseholdError as problem:
                     failed = str(problem)
@@ -113,5 +132,6 @@ def run(job_id, steps):
                     break
             Job.objects.filter(pk=job_id).update(state='failed' if failed else 'done', finished=timezone.now())
     finally:
+        _running.job_id = None
         if not getattr(settings, 'JOBS_INLINE', False):
             connection.close()

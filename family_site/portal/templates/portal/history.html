@@ -12,5 +12,5 @@
 <p class="muted">{% if item.outcome == 'email' %}Emailed {{ item.sent_to }} on {{ item.sent_on|date:"F j, Y" }}{% else %}Letter made on {{ item.sent_on|date:"F j, Y" }}{% endif %} · follow up on {{ item.follow_up_on|date:"F j, Y" }}</p>
 <details><summary>{{ item.subject }}</summary><pre class="log">{{ item.body }}</pre></details>
 {% if item.outcome == 'letter' %}<p><a href="{% url 'contact_letter' person.slug item.pk %}">Open the letter to print</a></p>{% endif %}</div>{% endfor %}{% endif %}
-<p class="muted">What each broker lists about this person needs the live search, which comes in a second step.</p>
+<p class="muted">What each broker lists about this person, with where and when it was found: <a href="{% url 'searches' person.slug %}">every broker search</a>.</p>
 {% endblock %}

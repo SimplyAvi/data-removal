@@ -1,0 +1,9 @@
+{% load broker_search %}<h2>Where they are listed</h2>
+<div class="card">
+{% if running %}<p><strong>A search is running now.</strong> <a href="{% url 'job' running.pk %}">Follow the search</a></p>
+{% elif last %}<p>Last searched {{ last.finished|when }}. {% if summary.listed %}<strong class="bad">Listed on {{ summary.listed|join:", " }}.</strong>{% else %}<strong>Not found listed on any site searched.</strong>{% endif %}</p>
+<p class="muted">Not listed on {{ summary.not_listed|length }}{% if summary.others %} · only others with the same name on {{ summary.others|length }}{% endif %} · could not tell on {{ summary.unclear|length }}.</p>
+{% else %}<p class="muted">Not searched yet. The search opens a Chrome window on this Mac and visits {{ sites }} people-search sites the way a person would. It keeps a picture and a copy of each page, as proof of what was found and where.</p>{% endif %}
+{% if may_search and not running %}<form method="post" action="{% url 'start_search' person.slug %}">{% csrf_token %}<button>Search the brokers now</button></form>{% endif %}
+<p>{% if last %}<a href="{% url 'search' person.slug last.id %}">What the last search found</a> · {% endif %}{% if count %}<a href="{% url 'searches' person.slug %}">Every search ({{ count }})</a>{% endif %}{% if manage %}{% if count %} · {% endif %}<a href="{% url 'past_addresses' person.slug %}">Past addresses ({{ past|length }})</a>{% endif %}</p>
+</div>

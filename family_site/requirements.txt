@@ -2,3 +2,5 @@
 Django==5.2.20
 django-allauth==65.23.2
 waitress==3.0.2
+# Drives the Google Chrome already on the Mac for the broker search; no browser is downloaded.
+playwright==1.66.1

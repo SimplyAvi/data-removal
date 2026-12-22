@@ -15,9 +15,9 @@ After `site install` and `site start`, nothing else needs Terminal: open the set
 
 | Person | Sees | Can |
 | --- | --- | --- |
-| Operator (the one who ran setup) | everyone | invite members, add relatives, send letters, record or mark forms, answer the new letters warning, log unwanted contacts and send stop requests, turn on the Monday run |
-| Member (invited by the operator) | their household | add relatives, mail approval links, upload scans, fix details, invite a relative to view, send first letters, record or mark forms, answer the new letters warning, log unwanted contacts and send stop requests |
-| Viewer (invited by a member, optional) | only their own results | read |
+| Operator (the one who ran setup) | everyone | invite members, add relatives, send letters, record or mark forms, answer the new letters warning, log unwanted contacts and send stop requests, turn on the Monday run, search the brokers and keep what was found |
+| Member (invited by the operator) | their household | add relatives, mail approval links, upload scans, fix details, invite a relative to view, send first letters, record or mark forms, answer the new letters warning, log unwanted contacts and send stop requests, search the brokers and keep what was found |
+| Viewer (invited by a member, optional) | only their own results | read, including every broker search and its saved pages |
 
 There is no sign-up page. An account exists only because someone invited that address. Sign-in codes last 10 minutes, allow 3 tries, and are rate-limited. The site's own mail goes from the operator's mailbox using the letters tool's saved settings (the Keychain entry beside them) and names first names only.
 
@@ -63,6 +63,19 @@ Each request is recorded on the person's history page with a follow-up date 30 d
 
 State lists, carrier pages and prices were read or searched on 22 December 2026. Re-check a price before relying on it. Some sites (OptOutPrescreen, Mississippi, Massachusetts, Mint, Spectrum, California's privacy page) refuse automated reads, so those links were not opened by a program.
 
+## Broker search
+
+On a person's page, Search the brokers now looks the person up on the people-search sites that publish home addresses and phone numbers, the lists that marketing mail, sales calls and scam calls are drawn from. It runs for the operator, a member, and a relative once their signed form is recorded.
+
+- It opens a Google Chrome window on this Mac (Chrome is free; the site drives it with Playwright, Apache-2.0, installed by `site install`). The window has its own profile in `~/FamilyDataRemoval/broker-search/browser`, apart from your everyday Chrome.
+- It searches FastPeopleSearch, TruePeopleSearch, Spokeo, Whitepages (through 411.com), SearchPeopleFree, FastBackgroundCheck, USPhonebook and Radaris by name, city and state, and the six that look numbers up by phone number too. For each listing that looks like the person it opens the listing page as well, for the street addresses.
+- When a site asks to confirm a person is visiting, the search never answers it: the job page and a notification say which site, and the search waits up to 2 minutes while you answer it in the Chrome window. A site that refuses the visit, or a check nobody answers, is marked "could not tell", never "not listed".
+- Each site's answer is listed (their name with their city, phone number or ZIP code), same name but not them, not listed (the site's own "no results" page), or could not tell. Sites that refuse every automated visit (ThatsThem, Nuwber, CyberBackgroundChecks, SmartBackgroundChecks, PeopleFinders, AdvancedBackgroundChecks, PeopleSearchNow) are linked on the results page to open yourself.
+- Every search is kept in `~/FamilyDataRemoval/broker-search/<person>/<date and time>/`: the address searched, the address the site ended on, the time, what each listing showed, and a picture and a copy (scripts removed) of every page. The Every broker search page lists them all as the history.
+- The results page offers the other names and the addresses found in the person's own listings. Nothing is saved until you tick it; ticked names join their other names and addresses join their past addresses, which help tell their listings from others in later searches.
+
+The search needs the site to run on this Mac with someone at it, because checks are answered in the Chrome window. Its tests point Chrome at stand-in sites on this Mac (`family_site/standins/brokers.py`) with made-up people, so nothing is looked up for real.
+
 ## Tests
 
 ```
@@ -71,7 +84,7 @@ python3 -m unittest                                                       # the 
 ~/FamilyDataRemoval/site-venv/bin/python -m family_site.simulate --out <folder>           # made-up households, stand-in mail
 ```
 
-The simulation drives the real server over HTTP with a stand-in mail server (TLS, with the certificate checked) and a stand-in letters tool that sends nothing for the first letters. The stop-sender step also runs the real letters tool in two people's folders, and its broker letter and stop requests are mailed to the stand-in server.
+The simulation drives the real server over HTTP with a stand-in mail server (TLS, with the certificate checked) and a stand-in letters tool that sends nothing for the first letters. The stop-sender step also runs the real letters tool in two people's folders, and its broker letter and stop requests are mailed to the stand-in server. The broker search journey test (`family_site/tests/test_broker_search_journey.py`) starts the same simulation, then uses the site in a headless Chrome as a person would, against the stand-in people-search sites; it is skipped where Google Chrome or the site's packages are missing.
 
 ## Where to host it (prices checked December 2026)
 

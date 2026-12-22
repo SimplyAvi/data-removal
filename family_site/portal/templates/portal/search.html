@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% load broker_search %}
+{% block head %}{% if state == 'running' %}<meta http-equiv="refresh" content="5">{% endif %}
+<style>
+  .shot { display: block; width: 100%; max-height: 14rem; object-fit: cover; object-position: top; border: 1px solid var(--line); border-radius: 6px; margin: 0.5rem 0; }
+  .listing { border-left: 3px solid var(--bad); padding-left: 0.8rem; margin: 0.8rem 0; }
+  .listing p { margin: 0.15rem 0; }
+  .url { overflow-wrap: anywhere; }
+  fieldset { border: 1px solid var(--line); border-radius: 8px; margin: 0.8rem 0; } legend { font-weight: 600; }
+  fieldset label { font-weight: 400; margin-top: 0.4rem; }
+</style>{% endblock %}
+{% block content %}
+<h1>Where {{ person.name }} is listed</h1>
+<p class="muted">Searched {{ record.started|when }} for {{ record.searched_for.name }} in {{ record.searched_for.city }}, {{ record.searched_for.state }}{% if record.searched_for.phone %} and the phone number {{ record.searched_for.phone }}{% endif %}{% if record.by %}, started by {{ record.by }}{% endif %}.</p>
+{% if state == 'running' %}<p><strong>Still searching.</strong> <a href="{% url 'job' record.job %}">Follow the search</a></p>
+{% elif state == 'stopped' %}<p class="bad">The search stopped before it finished{% if record.why %}: {{ record.why }}{% else %}.{% endif %}</p>{% endif %}
+<div class="card">
+<p>{% if summary.listed %}<strong class="bad">Listed on {{ summary.listed|join:", " }}.</strong>{% else %}<strong>Not found listed on any site searched.</strong>{% endif %}</p>
+{% if summary.others %}<p>Only others with the same name on {{ summary.others|join:", " }}.</p>{% endif %}
+{% if summary.not_listed %}<p>Not listed on {{ summary.not_listed|join:", " }}.</p>{% endif %}
+{% if summary.unclear %}<p>Could not tell on {{ summary.unclear|join:", " }}. Open those sites yourself, or search again later.</p>{% endif %}
+</div>
+{% if offered.names or offered.addresses %}
+<h2>Found on these sites, not saved yet</h2>
+<form method="post" action="{% url 'keep_found' person.slug record.id %}" class="card">{% csrf_token %}
+<p class="muted">Only from listings that show their city, phone number or ZIP code. Tick the ones that are theirs; nothing is saved until you do. Saved names and addresses help tell their listings from others in later searches.</p>
+{% if offered.names %}<fieldset><legend>Other names they are listed under</legend>
+{% for row in offered.names %}<label><input type="checkbox" name="name" value="{{ row.text }}">{{ row.text }} <span class="muted">· {{ row.sites|join:", " }}</span></label>{% endfor %}</fieldset>{% endif %}
+{% if offered.addresses %}<fieldset><legend>Addresses, past and present</legend>
+{% for row in offered.addresses %}<label><input type="checkbox" name="address" value="{{ row.text }}">{{ row.text }} <span class="muted">· {{ row.sites|join:", " }}</span></label>{% endfor %}</fieldset>{% endif %}
+<button>Save the ticked ones</button>
+</form>
+{% endif %}
+<h2>What each site showed</h2>
+{% for row in rows %}
+<div class="card"><div class="row"><strong>{{ row.broker_name }} <span class="muted">by {% if row.kind == 'phone' %}phone number{% else %}name{% endif %}</span></strong><span class="pill {% if row.outcome == 'listed' %}bad{% elif row.outcome == 'not_listed' %}ok{% endif %}">{{ row.label }}</span></div>
+{% if row.why %}<p class="muted">{{ row.why }}</p>{% endif %}
+<p class="url">Searched {{ row.at|when }}: <a href="{{ row.url }}" rel="noopener noreferrer" target="_blank">{{ row.url }}</a>{% if row.final_url and row.final_url != row.url %}<br>The site showed: <a href="{{ row.final_url }}" rel="noopener noreferrer" target="_blank">{{ row.final_url }}</a>{% endif %}</p>
+{% if row.shot %}<a href="{% url 'search_copy' person.slug record.id row.shot %}"><img class="shot" src="{% url 'search_copy' person.slug record.id row.shot %}" alt="The {{ row.broker_name }} page as the search saw it"></a>{% endif %}
+<p>{% if row.shot %}<a href="{% url 'search_copy' person.slug record.id row.shot %}">Picture of the page</a>{% endif %}{% if row.page %} · <a href="{% url 'search_copy' person.slug record.id row.page %}">Saved copy of the page</a>{% endif %}</p>
+{% for item in row.listings %}<div class="listing">
+<p><strong>{{ item.name }}</strong>{% if item.age %}, age {{ item.age }}{% endif %} <span class="muted">· looks like them: {{ item.why_likely }}</span></p>
+{% if item.places %}<p>Places: {{ item.places|join:"; " }}</p>{% endif %}
+{% if item.addresses %}<p>Addresses: {{ item.addresses|join:"; " }}</p>{% endif %}
+{% if item.phones_shown %}<p>Phone numbers: {{ item.phones_shown|join:", " }}</p>{% endif %}
+{% if item.other_names %}<p>Other names: {{ item.other_names|join:", " }}</p>{% endif %}
+<p class="url">Listing: <a href="{{ item.link }}" rel="noopener noreferrer" target="_blank">{{ item.link }}</a></p>
+{% if item.detail %}<p class="muted">Listing page opened {{ item.detail.at|when }}{% if item.detail.state != 'read' %}, but the site did not show it{% endif %}.{% if item.detail.shot %} <a href="{% url 'search_copy' person.slug record.id item.detail.shot %}">Picture</a>{% endif %}{% if item.detail.page %} · <a href="{% url 'search_copy' person.slug record.id item.detail.page %}">Saved copy</a>{% endif %}</p>{% endif %}
+</div>{% endfor %}
+{% if row.others %}<p class="muted">{{ row.others }} other listing{{ row.others|pluralize }} on this page did not show their city, phone number or ZIP code.</p>{% endif %}
+{% if not row.checked and row.outcome != 'listed' %}<p class="muted">This site's listings have not been seen by the search yet, so check its picture too.</p>{% endif %}
+</div>
+{% endfor %}
+{% if record.by_hand %}
+<h2>Sites to check yourself</h2>
+<p class="muted">These sites refuse every automated visit, even in a Chrome window. Open each one in your own browser to see if they are listed.</p>
+<ul>{% for site in record.by_hand %}<li><a href="{{ site.url }}" rel="noopener noreferrer" target="_blank">{{ site.name }}</a></li>{% endfor %}</ul>
+{% endif %}
+<p><a href="{% url 'person' person.slug %}">Back to {{ person.name }}</a> · <a href="{% url 'searches' person.slug %}">Every broker search</a></p>
+{% endblock %}

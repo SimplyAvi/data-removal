@@ -130,3 +130,9 @@ class ContactForm(forms.Form):
             if name in data:
                 data[name] = contacts.clean_line(data[name], 300) if name == 'postal' else contacts.clean_line(data[name], 300 if name == 'note' else 254)
         return data
+
+
+class PastAddressesForm(forms.Form):
+    addresses = forms.CharField(label='Past addresses, one per line', required=False, max_length=6000,
+                                widget=forms.Textarea(attrs={'rows': 8}),
+                                help_text='Street, city, state and ZIP, such as 1208 S Walnut St, Springfield, IL 62704')

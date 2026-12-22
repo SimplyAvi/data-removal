@@ -43,4 +43,4 @@ Each run's new letters go first to a list of about 80 companies that feed calls,
 
 ## The website
 
-`python3 family.py site install`, then `site start`, runs the family site on this Mac at 127.0.0.1 only, so setup, relatives, approvals, first letters and recording or marking forms happen in the browser. See `family_site/README.md`.
+`python3 family.py site install`, then `site start`, runs the family site on this Mac at 127.0.0.1 only, so setup, relatives, approvals, first letters and recording or marking forms happen in the browser. The site also searches the people-search sites for a person, shows what each lists, and keeps a picture of every page as proof. See `family_site/README.md`.
