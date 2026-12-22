@@ -24,9 +24,9 @@ def make_certificate(folder):
 
 
 class StandInMail:
-    def __init__(self, folder, user, password):
+    def __init__(self, folder, user, password, more_users=()):
         self.cert, self.key = make_certificate(folder)
-        self.user, self.password = user, password
+        self.users, self.password = {user, *more_users}, password
         self.messages = []
         self.refused_logins = 0
         self.lock = threading.Lock()
@@ -93,7 +93,7 @@ class StandInMail:
                     user = base64.b64decode(line()).decode()
                     say('334 UGFzc3dvcmQ6')
                     password = base64.b64decode(line()).decode()
-                signed_in = (user, password) == (self.user, self.password)
+                signed_in = user in self.users and password == self.password
                 if not signed_in:
                     with self.lock:
                         self.refused_logins += 1

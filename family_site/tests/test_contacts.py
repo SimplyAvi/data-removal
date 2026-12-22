@@ -1,0 +1,310 @@
+"""Log an unwanted call, text or letter on a person's Stop page, and stop that sender.
+
+Intent: the stop-sender brief. A member logs what came, the date and the company's name, and optionally its number,
+email or postal address. The page counts them per month by kind. A scam-looking contact gets nothing written and the
+page says how to report it. A company on the person's broker list gets that broker's letter, through the real letters
+tool and a stand-in mail server. Anyone else gets a stop request in the person's name, by email from the sending
+mailbox (with the permission sentence for a relative) or as a printable letter. Each is recorded in history with a
+30-day follow-up. A relative's contacts follow the relatives answer: a member sends once the relative has signed the
+wider permission.
+"""
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from datetime import date, timedelta
+from pathlib import Path
+from unittest import mock
+
+from django.test import Client
+
+from family import form, household, upstream
+from family_site.portal.models import Contact
+from family_site.standins.smtp import StandInMail
+
+from .support import SiteCase
+
+ROOT = Path(__file__).resolve().parents[2]
+PASSWORD = 'made-up-test-pass'
+# Real entries of the list the letters tool ships with, so the broker path runs on real shapes.
+WILAND, ACXIOM, ALLPEOPLE = 'ca-1222', 'ca-1175', 'more-allpeople'  # ALLPEOPLE has no email, only a removal form
+
+
+def days_ago(count):
+    return (date.fromisoformat(household.today()) - timedelta(days=count)).isoformat()
+
+
+@unittest.skipUnless(shutil.which('openssl'), 'openssl is needed to make the stand-in certificate')
+class ContactCase(SiteCase):
+    def setUp(self):
+        super().setUp()
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.server = StandInMail(folder.name, 'sam@example.com', PASSWORD)
+        self.addCleanup(self.server.close)
+        env = mock.patch.dict(os.environ, {'FDB_MAIL_CA_FILE': str(self.server.cert), 'FDB_SMTP_PASS': PASSWORD})
+        env.start()
+        self.addCleanup(env.stop)
+        self.sam = self.make_member('sam@example.com', 'Sam Rivera')
+        self.add_relative(self.sam, 'Maria Rivera', 'maria@example.com')
+        self.save_mailbox(self.person('Sam Rivera')['home'])
+        self.page = '/people/maria-rivera/stop/'
+        self.own_page = '/people/sam-rivera/stop/'
+
+    def tool(self, name):
+        """The real letters tool set up in this person's folder, mailing the stand-in server, with two real brokers listed."""
+        person = self.person(name)
+        home = Path(person['home'])
+        env = dict(os.environ, FDB_HOME=str(home), **upstream.sender_env(person))
+        env.pop('FAMILY_UPSTREAM_SCRIPT', None)
+        done = subprocess.run([sys.executable, str(ROOT / 'family' / 'launch.py'), 'setup'], input='\n'.join(upstream.profile_lines(person)) + '\n',
+                              text=True, capture_output=True, env=env, cwd=str(ROOT), check=False)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        from fuck_data_brokers import registry
+        shipped = json.loads(registry.BUNDLED_LIST.read_text())['brokers']
+        state = json.loads((home / 'state.json').read_text())
+        state['brokers'] = {key: shipped[key] for key in (WILAND, ACXIOM, ALLPEOPLE)}
+        state['letters_warning_accepted'] = True  # stands in for the first batch having gone out
+        (home / 'state.json').write_text(json.dumps(state))
+        self.save_mailbox(home)
+
+    def save_mailbox(self, home):
+        settings = {'email': 'sam@example.com', 'transport': 'smtp', 'remember': False,
+                    'SMTP': {'server': self.server.hostport, 'security': 'ssl', 'user': 'sam@example.com'},
+                    'IMAP': {'server': 'localhost:1', 'security': 'ssl', 'user': 'sam@example.com'}}
+        (Path(home) / 'mail.json').write_text(json.dumps(settings))
+
+    def sign_wider(self, name='Maria Rivera'):
+        with household.edit() as data:
+            person = household.find(data, name)
+            person['signed_on'], person['signed_scope'] = household.today(), form.SCOPE
+
+    def sign_old(self, name='Maria Rivera'):
+        with household.edit() as data:
+            person = household.find(data, name)
+            person['signed_on'] = '2026-06-01'
+            person.pop('signed_scope', None)
+
+    def log(self, client=None, page=None, **fields):
+        values = {'kind': 'call', 'happened_on': days_ago(0), 'company': 'Brightline Home Services', 'number': '', 'email': '', 'postal': '', 'note': ''}
+        values.update(fields)
+        return (client or self.sam).post((page or self.page) + 'contact/', values)
+
+    def last(self):
+        return Contact.objects.order_by('-id').first()
+
+
+class LogAndCountTests(ContactCase):
+    def test_the_page_counts_contacts_per_month_by_kind_and_shows_the_change(self):
+        with mock.patch('family.household.today', return_value='2026-12-22'):
+            for day, kind in (('2026-10-05', 'call'), ('2026-10-20', 'call'), ('2026-11-10', 'text'), ('2026-11-15', 'call'),
+                              ('2026-12-02', 'letter'), ('2026-12-20', 'call'), ('2026-12-21', 'call')):
+                self.log(page=self.own_page, kind=kind, happened_on=day, company='Acme Calls')
+            html = self.sam.get(self.own_page).content.decode()
+        self.assertEqual(Contact.objects.count(), 7)
+        table = html.split('Unwanted contacts per month')[1].split('</table>')[0]
+        rows = [re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', ' ', row)).strip() for row in table.split('<tr>')[1:]]
+        self.assertEqual(rows, ['Month Calls Texts Letters Total', 'December 2026 2 (up 1) 0 (down 1) 1 (up 1) 3',
+                                'November 2026 1 (down 1) 1 (up 1) 0 2', 'October 2026 2 0 0 2'])
+
+    def test_a_missing_company_a_future_date_and_an_unknown_kind_are_refused_and_nothing_is_saved(self):
+        for fields in ({'company': '  '}, {'happened_on': (date.fromisoformat(household.today()) + timedelta(days=2)).isoformat()}, {'kind': 'fax'},
+                       {'happened_on': days_ago(900)}):
+            reply = self.log(**fields)
+            self.assertEqual(reply.status_code, 200)
+        self.assertEqual(Contact.objects.count(), 0)
+
+    def test_a_company_name_cannot_add_mail_headers(self):
+        self.sign_wider()
+        self.log(company='Evil Co\r\nBcc: someone@example.net', email='stop@evil.example')
+        sent = self.server.mail_to('stop@evil.example')[0]
+        self.assertNotIn('someone@example.net', json.dumps(sent['to']))
+        self.assertEqual(len(sent['subject'].splitlines()), 1)
+
+    def test_only_the_person_who_manages_them_can_log_for_them(self):
+        self.make_member('dana@example.com', 'Dana Cole')
+        dana = self.sign_in('dana@example.com')
+        self.assertEqual(self.log(client=dana).status_code, 404)
+        self.assertEqual(Client().post(self.page + 'contact/', {}).status_code, 302)
+        self.assertEqual(Contact.objects.count(), 0)
+
+
+class ScamTests(ContactCase):
+    def test_a_contact_that_asked_for_gift_cards_gets_no_mail_and_the_page_says_how_to_report_it(self):
+        self.tool('Sam Rivera')
+        before = len(self.server.messages)
+        self.log(page=self.own_page, company='Wiland, Inc.', number='555-0142', email='privacy@wiland.com', scam=['money'])
+        self.assertEqual(self.server.messages[before:], [])
+        self.assertEqual(self.last().outcome, 'scam')
+        html = self.sam.get(self.own_page + '?logged=' + str(self.last().pk)).content.decode()
+        for words in ('Looks like a scam', 'ReportFraud.ftc.gov', 'https://reportfraud.ftc.gov', 'donotcall.gov', 'Block this Caller', '555-0142'):
+            self.assertIn(words, html)
+        state = json.loads((Path(self.person('Sam Rivera')['home']) / 'state.json').read_text())
+        self.assertEqual(state['requests'], {})
+
+    def test_a_government_claim_in_the_note_or_the_name_is_a_scam_even_with_no_box_ticked(self):
+        self.log(company='IRS Tax Resolution', email='x@example.com')
+        self.log(company='Care Plus', note='Said I would be arrested unless I bought gift cards', email='y@example.com')
+        self.log(company='Care Plus', note='Said they are from Social Security', email='z@example.com')
+        self.assertEqual([item.outcome for item in Contact.objects.order_by('id')], ['scam'] * 3)
+        self.assertEqual(self.server.messages, [])
+
+    def test_an_ordinary_company_is_not_called_a_scam(self):
+        self.log(company='Brightline Home Services', note='Offered a window quote', email='')
+        self.assertNotEqual(self.last().outcome, 'scam')
+
+
+class BrokerLetterTests(ContactCase):
+    def test_a_company_on_the_broker_list_gets_its_letter_now_and_history_shows_it(self):
+        self.tool('Sam Rivera')
+        before = len(self.server.messages)
+        self.log(page=self.own_page, company='Wiland Inc', kind='letter', postal='PO Box 1, Lafayette CO')
+        self.assertEqual(self.last().outcome, 'broker_letter')
+        sent = self.server.messages[before:]
+        self.assertEqual([m['to'] for m in sent], [['privacy@wiland.com']])
+        self.assertIn('Sam Rivera', sent[0]['body'])
+        history = self.sam.get('/people/sam-rivera/history/').content.decode()
+        self.assertIn('Wiland, Inc.', history)
+        self.assertIn('sent, waiting for an answer', history)
+        self.assertEqual(self.last().follow_up_on, date.fromisoformat(household.today()) + timedelta(days=30))
+
+    def test_a_broker_with_only_a_web_form_gets_a_form_sheet_and_no_mail(self):
+        self.tool('Sam Rivera')
+        self.log(page=self.own_page, company='AllPeople')
+        self.assertEqual(self.last().outcome, 'broker_form')
+        self.assertEqual(self.server.messages, [])
+        self.assertIn('AllPeople', self.sam.get('/people/sam-rivera/forms/').content.decode())
+
+    def test_a_broker_that_already_has_the_letter_is_not_written_to_twice(self):
+        self.tool('Sam Rivera')
+        self.log(page=self.own_page, company='Wiland, Inc.')
+        before = len(self.server.messages)
+        self.log(page=self.own_page, company='Wiland, Inc.')
+        self.assertEqual(self.last().outcome, 'broker_already')
+        self.assertEqual(len(self.server.messages), before)
+
+    def test_only_that_brokers_letter_goes_and_other_drafts_stay_unsent(self):
+        self.tool('Sam Rivera')
+        home = Path(self.person('Sam Rivera')['home'])
+        self.log(page=self.own_page, company='Wiland, Inc.')
+        state = json.loads((home / 'state.json').read_text())
+        self.assertEqual({r['broker'] for r in state['requests'].values()}, {WILAND})
+
+    def test_a_refused_mail_server_records_nothing_as_sent(self):
+        self.tool('Sam Rivera')
+        with mock.patch.dict(os.environ, {'FDB_SMTP_PASS': 'wrong-password'}):
+            self.log(page=self.own_page, company='Wiland, Inc.')
+        self.assertEqual(self.last().outcome, 'nothing')
+        self.assertIsNone(self.last().sent_on)
+        state = json.loads((Path(self.person('Sam Rivera')['home']) / 'state.json').read_text())
+        self.assertEqual([r['state'] for r in state['requests'].values()], ['draft'])
+
+    def test_before_the_first_letters_have_started_the_broker_is_not_written_to(self):
+        self.tool('Sam Rivera')
+        home = Path(self.person('Sam Rivera')['home'])
+        state = json.loads((home / 'state.json').read_text())
+        state.pop('letters_warning_accepted')
+        (home / 'state.json').write_text(json.dumps(state))
+        self.log(page=self.own_page, company='Wiland, Inc.')
+        self.assertEqual(self.last().outcome, 'nothing')
+        self.assertEqual(self.server.messages, [])
+
+
+class StopRequestTests(ContactCase):
+    def test_an_email_gets_a_stop_request_in_the_members_name_from_their_mailbox_with_a_follow_up(self):
+        self.log(page=self.own_page, company='Brightline Home Services', number='(555) 010-0199', email='optout@brightline.example')
+        sent = self.server.mail_to('optout@brightline.example')[0]
+        self.assertEqual(sent['from'], 'sam@example.com')
+        self.assertIn('Brightline Home Services', sent['subject'])
+        body = sent['body']
+        for words in ('Stop calling me', 'company-specific do-not-call', '10 business days', 'Stop texting me', 'Stop mailing me',
+                      'Stop selling, renting or sharing', 'Sam Rivera', '(555) 010-0199'):
+            self.assertIn(words, body)
+        self.assertNotIn('is sending this request for me', body)
+        record = self.last()
+        self.assertEqual((record.outcome, record.follow_up_on), ('email', date.fromisoformat(household.today()) + timedelta(days=30)))
+        history = self.sam.get('/people/sam-rivera/history/').content.decode()
+        self.assertIn('Brightline Home Services', history)
+        self.assertIn(record.follow_up_on.strftime('%B %-d, %Y'), history)
+
+    def test_a_relatives_request_names_who_sends_it_with_their_signed_permission(self):
+        self.sign_wider()
+        self.log(company='Brightline Home Services', email='optout@brightline.example')
+        sent = self.server.mail_to('optout@brightline.example')[0]
+        self.assertEqual(sent['from'], 'sam@example.com')
+        self.assertIn('Sam Rivera is sending this request for me, with my signed permission, from sam@example.com', sent['body'])
+        self.assertIn('Maria Rivera', sent['body'])
+
+    def test_a_postal_address_alone_gets_a_printable_letter_with_the_stamp_cost(self):
+        self.log(page=self.own_page, kind='letter', company='Valley Mortgage Offers', postal='9 Mill Road, Springfield')
+        record = self.last()
+        self.assertEqual(record.outcome, 'letter')
+        self.assertEqual(self.server.messages, [])
+        letter = self.sam.get(self.own_page + 'contact/' + str(record.pk) + '/letter/').content.decode()
+        for words in ('Valley Mortgage Offers', '9 Mill Road, Springfield', '82 cents', 'Stop calling me', 'Signature of Sam Rivera'):
+            self.assertIn(words, letter)
+
+    def test_with_no_email_and_no_postal_address_nothing_is_written_and_the_page_says_what_is_needed(self):
+        self.log(page=self.own_page, company='Brightline Home Services', number='555-0100')
+        self.assertEqual(self.last().outcome, 'nothing')
+        self.assertIn('nowhere to write', self.last().detail)
+        self.assertEqual(self.server.messages, [])
+
+    def test_a_second_contact_from_the_same_company_inside_30_days_is_not_mailed_again(self):
+        self.log(page=self.own_page, company='Brightline Home Services', email='optout@brightline.example')
+        self.log(page=self.own_page, company='brightline home services', email='optout@brightline.example')
+        self.assertEqual(self.last().outcome, 'repeat')
+        self.assertEqual(len(self.server.mail_to('optout@brightline.example')), 1)
+        self.assertEqual(Contact.objects.count(), 2)
+
+    def test_a_person_is_sent_at_most_five_stop_requests_a_day(self):
+        for number in range(7):
+            self.log(page=self.own_page, company='Company ' + str(number), email='c' + str(number) + '@example.net')
+        self.assertEqual(len(self.server.messages), 5)
+        self.assertEqual(self.last().outcome, 'nothing')
+
+    def test_a_mail_server_that_refuses_records_the_contact_but_not_a_send(self):
+        with mock.patch.dict(os.environ, {'FDB_SMTP_PASS': 'wrong-password'}):
+            self.log(page=self.own_page, company='Brightline Home Services', email='optout@brightline.example')
+        record = self.last()
+        self.assertEqual((record.outcome, record.sent_on, record.follow_up_on), ('nothing', None, None))
+        self.assertEqual(self.server.messages, [])
+
+    def test_an_address_that_is_not_an_email_is_not_mailed(self):
+        self.log(page=self.own_page, company='Brightline Home Services', email='not an address')
+        self.assertEqual(self.last().outcome, 'nothing')
+        self.assertEqual(self.server.messages, [])
+
+
+class RelativePermissionTests(ContactCase):
+    def test_before_they_sign_nothing_is_written_but_the_contact_is_still_logged(self):
+        self.log(company='Brightline Home Services', email='optout@brightline.example')
+        self.assertEqual(self.last().outcome, 'nothing')
+        self.assertIn('has not signed', self.last().detail)
+        self.assertEqual(self.server.messages, [])
+        self.assertEqual(Contact.objects.count(), 1)
+
+    def test_on_the_earlier_permission_the_stop_request_waits_and_a_broker_letter_still_goes(self):
+        self.sign_old()
+        self.tool('Maria Rivera')
+        self.log(company='Brightline Home Services', email='optout@brightline.example')
+        self.assertEqual(self.last().outcome, 'waiting')
+        self.assertEqual(self.server.messages, [])
+        self.log(company='Wiland, Inc.')
+        self.assertEqual(self.last().outcome, 'broker_letter')
+        sent = self.server.mail_to('privacy@wiland.com')[0]
+        self.assertIn('Sam Rivera is sending this request for me, with my signed permission', sent['body'])
+
+    def test_after_the_wider_signature_the_member_sends_the_stop_request(self):
+        self.sign_old()
+        self.log(company='Brightline Home Services', email='optout@brightline.example')
+        self.assertEqual(self.last().outcome, 'waiting')
+        self.sign_wider()
+        self.log(company='Brightline Home Services', email='optout@brightline.example')
+        self.assertEqual(self.last().outcome, 'email')
+        self.assertEqual(len(self.server.mail_to('optout@brightline.example')), 1)

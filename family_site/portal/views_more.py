@@ -9,7 +9,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 from family import household, upstream
 
 from . import accounts, company_forms, forms, hh, history, jobs, mail, names, new_letters, scope, setup
-from .models import Job, Profile
+from .models import Contact, Job, Profile
 from .views import _person_or_404, _managed, ready
 
 BACKEND = 'allauth.account.auth_backends.AuthenticationBackend'
@@ -194,7 +194,8 @@ def add_variants(request, slug):
 @ready
 def history_page(request, slug):
     person, _agent = _person_or_404(request, slug)
-    return render(request, 'portal/history.html', {'person': person, 'rows': history.rows(person)})
+    stops = Contact.objects.filter(person_slug=slug, outcome__in=['email', 'letter']).order_by('-sent_on', '-id')
+    return render(request, 'portal/history.html', {'person': person, 'rows': history.rows(person), 'stops': stops})
 
 
 @ready

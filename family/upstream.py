@@ -295,3 +295,26 @@ def _redact(text, secret):
 
 def _short(problem):
     return (str(problem) or type(problem).__name__)[:400]
+
+
+def stop_letter(person, command, key, password=''):
+    """Ask family/stop_letter.py about one broker, or to write and send that broker's first letter, in the person's folder.
+
+    Runs the real tool's code even when FAMILY_UPSTREAM_SCRIPT names a stand-in, because the stand-in has no one-broker
+    command. The password goes on standard input and is removed from anything printed.
+    """
+    import json
+    env = os.environ.copy()
+    env['FDB_HOME'] = str(person['home'])
+    for name in ('FAMILY_UPSTREAM_SCRIPT', 'FAMILY_SENDER_NAME', 'FAMILY_SENDER_ADDRESS', 'FAMILY_SENDER_FOR'):
+        env.pop(name, None)
+    env.update(sender_env(person))
+    try:
+        done = subprocess.run([sys.executable, str(ROOT / 'family' / 'stop_letter.py'), command, key], input=password + '\n', text=True,
+                              capture_output=True, cwd=str(ROOT), env=env, check=False, timeout=180)
+    except (OSError, subprocess.TimeoutExpired) as problem:
+        raise HouseholdError('Could not run the letters tool: ' + _short(problem)) from problem
+    try:
+        return json.loads(done.stdout.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        raise HouseholdError('The letters tool gave no answer: ' + _short(_redact(done.stderr or done.stdout, password))) from None
