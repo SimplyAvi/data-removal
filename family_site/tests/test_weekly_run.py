@@ -11,8 +11,8 @@ Intent, the follow-up after that: the operator turns the Monday run off on the s
 for answering the new letters warning and recording a submitted form; with the site installed it names the
 site's own pages and buttons for both, at the address the site is served on.
 
-The operator does every step on the site: sets up through the setup link, presses Turn on the Monday run, follows
-what the run printed to answer the new letters warning and record a form, and presses Turn off the Monday run.
+The operator does every step on the site: sets up through the setup link, presses Turn on the weekly run, follows
+what the run printed to answer the new letters warning and record a form, and presses Turn off the weekly run.
 launchd is stood in: launchctl records what it is given, and the test starts the saved job's own command, in its
 own folder, with its own environment and log files, as launchd does each Monday. The real letters tool does every
 step. Only the password manager and the mail provider are stood in, and the network is cut.
@@ -55,7 +55,7 @@ def first_monday_nine_after(moment):
     day = moment.date() + datetime.timedelta(days=(0 - moment.weekday()) % 7)
     if day == moment.date() and moment.time() >= datetime.time(9, 0):
         day += datetime.timedelta(days=7)
-    return day.strftime('%A ') + str(day.day) + day.strftime(' %B')
+    return day.strftime('%A, %B ') + str(day.day)
 
 
 @unittest.skipUnless(shutil.which('openssl'), 'openssl is needed to make the stand-in mail server certificate')
@@ -137,14 +137,14 @@ class MondayRunJourneyTests(SiteCase):
         self.assertTrue(first, 'the first letters went out')
 
         listing = self.page(operator, '/')
-        self.assertIn('The Monday run is off.', listing)
-        action = re.search(r'action="([^"]+)">(?:(?!</form>).)*Turn on the Monday run', listing, re.S).group(1)
+        self.assertIn('The weekly run is off.', listing)
+        action = re.search(r'action="([^"]+)">(?:(?!</form>).)*Turn on the weekly run', listing, re.S).group(1)
         before = first_monday_nine_after(datetime.datetime.now())
         reply = operator.post(action)
         after = first_monday_nine_after(datetime.datetime.now())
         self.assertEqual(reply.status_code, 302)
         listing = self.page(operator, reply['Location'])
-        self.assertRegex(listing, r'The Monday run is on\. It first runs on (%s|%s) at 9:00 AM\.' % (before, after))
+        self.assertRegex(listing, r'The weekly run is on\. It first runs on (%s|%s) at 9:00 AM\.' % (before, after))
         self.assertIn('Every Monday at 9:00 AM this Mac writes new letters and reminders, sends them', listing)
         self.assertIn('It has not run yet.', listing)
         self.assertIn('bootstrap gui/' + str(os.getuid()) + ' ' + str(self.plist), self.launchctl_calls.read_text())
@@ -155,7 +155,7 @@ class MondayRunJourneyTests(SiteCase):
         self.assertTrue(waiting, 'the Monday run wrote no new letters')
         listing = self.page(operator, '/')
         self.assertEqual(ASKED.findall(listing), [('avery-example', str(len(waiting)))])
-        self.assertRegex(listing, r'It last ran \w+day \d+ \w+ at \d+:\d\d [AP]M\.')
+        self.assertRegex(listing, r'It last ran \w+day, \w+ \d+ at \d+:\d\d [AP]M\.')
         self.assertIn('Running for Avery Example.', listing)
         self.assertNotIn('python3 family.py send', listing, 'what the run printed sends the operator to Terminal')
         self.assertNotIn('python3 family.py sent', listing, 'what the run printed sends the operator to Terminal')
@@ -184,13 +184,13 @@ class MondayRunJourneyTests(SiteCase):
         self.assertFalse((self.account / 'FamilyDataRemoval').exists(), 'the Monday run used the default household folder')
 
         listing = self.page(operator, '/')
-        action = re.search(r'action="([^"]+)">(?:(?!</form>).)*Turn off the Monday run', listing, re.S).group(1)
+        action = re.search(r'action="([^"]+)">(?:(?!</form>).)*Turn off the weekly run', listing, re.S).group(1)
         reply = operator.post(action)
         self.assertEqual(reply.status_code, 302)
         listing = self.page(operator, reply['Location'])
-        self.assertIn('The Monday run is off. Nothing runs by itself on Monday until you turn it on again.', listing)
-        self.assertIn('Turn on the Monday run', listing)
-        self.assertNotIn('Turn off the Monday run', listing)
+        self.assertIn('The weekly run is off. Nothing runs by itself each week until you turn it on again.', listing)
+        self.assertIn('Turn on the weekly run', listing)
+        self.assertNotIn('Turn off the weekly run', listing)
         self.assertFalse(self.plist.exists(), 'the Monday run is still saved, so launchd loads it again at the next login')
         self.assertEqual(self.launchctl_calls.read_text().splitlines()[-1],
                          'bootout gui/' + str(os.getuid()) + '/com.familydataremoval.weekly')
@@ -199,7 +199,7 @@ class MondayRunJourneyTests(SiteCase):
 class MondayRunIsTheOperatorsTests(SiteCase):
     def test_a_member_neither_sees_nor_turns_on_the_monday_run(self):
         sam = self.make_member('sam@example.com', 'Sam Rivera')
-        self.assertNotIn('Monday run', self.page(sam))
+        self.assertNotIn('weekly run', self.page(sam))
         self.assertEqual(sam.post('/weekly/on/').status_code, 404)
         self.assertFalse(self.launchctl_calls.exists() and 'bootstrap' in self.launchctl_calls.read_text())
 

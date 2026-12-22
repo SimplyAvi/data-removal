@@ -111,12 +111,12 @@ def turn_on_weekly(request):
     try:
         schedule.install()
     except hh.HouseholdError as problem:
-        messages.error(request, 'The Monday run did not turn on: ' + str(problem))
+        messages.error(request, 'The weekly run did not turn on: ' + str(problem))
     else:
         start = weekly.next_run(timezone.localtime())
-        messages.success(request, 'The Monday run is on. It first runs on ' + dateformat.format(start, 'l j F') + ' at '
+        messages.success(request, 'The weekly run is on. It first runs on ' + dateformat.format(start, 'l, F j') + ' at '
                          + dateformat.format(start, 'g:i A') + '.')
-    return redirect(reverse('index') + '#monday-run')
+    return redirect(reverse('index') + '#weekly-run')
 
 
 @ready
@@ -130,10 +130,10 @@ def turn_off_weekly(request):
     try:
         schedule.uninstall()
     except (hh.HouseholdError, OSError) as problem:
-        messages.error(request, 'The Monday run did not turn off: ' + str(problem))
+        messages.error(request, 'The weekly run did not turn off: ' + str(problem))
     else:
-        messages.success(request, 'The Monday run is off. Nothing runs by itself on Monday until you turn it on again.')
-    return redirect(reverse('index') + '#monday-run')
+        messages.success(request, 'The weekly run is off. Nothing runs by itself each week until you turn it on again.')
+    return redirect(reverse('index') + '#weekly-run')
 
 
 @ready

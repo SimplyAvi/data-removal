@@ -285,7 +285,7 @@ class BrokerLetterTests(ContactCase):
         self.edit_requests(state='sent', sent_at=1765972800)
         self.log(page=self.own_page, company='AllPeople')
         self.assertEqual(self.last().outcome, 'broker_already')
-        self.assertEqual(self.last().detail, "AllPeople's web form was submitted on 2025-12-17. Its answer is on the history page.")
+        self.assertEqual(self.last().detail, "AllPeople's web form was submitted on December 17. Its answer is on the history page.")
 
     def test_an_earlier_bounced_letter_is_not_called_delivered(self):
         self.tool('Sam Rivera')

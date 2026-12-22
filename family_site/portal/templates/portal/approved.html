@@ -1,5 +1,6 @@
 {% extends "base.html" %}
+{% load look %}
 {% block content %}
 <h1>Thank you, {{ first }}</h1>
-<p>Your signed permission was recorded on {{ stamp }}. A confirmation was mailed to you. You can withdraw it any time in writing.</p>
+<p>Your signed permission was recorded on {{ stamp|plain_date }}. A confirmation was mailed to you. You can withdraw it any time in writing.</p>
 {% endblock %}

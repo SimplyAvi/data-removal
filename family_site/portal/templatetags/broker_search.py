@@ -3,22 +3,22 @@
 from datetime import datetime
 
 from django import template
-from django.utils import formats, timezone
 
 from .. import brokers, removals, searches
 from ..models import Job
+from .look import plain_date
 
 register = template.Library()
 
 
 @register.filter
 def when(text):
-    """A saved time (UTC, ISO 8601) in this site's time zone, as people read it."""
+    """A saved time (UTC, ISO 8601) as a day in this site's time zone, such as November 16."""
     try:
-        moment = datetime.fromisoformat(text)
+        datetime.fromisoformat(text)
     except (TypeError, ValueError):
         return ''
-    return formats.date_format(timezone.localtime(moment), 'M j, Y, g:i A')
+    return plain_date(text)
 
 
 @register.inclusion_tag('portal/search_card.html')

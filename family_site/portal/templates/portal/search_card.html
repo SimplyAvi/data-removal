@@ -1,5 +1,4 @@
-{% load broker_search %}<h2>Where they are listed</h2>
-<div class="card">
+{% load broker_search %}<div class="card">
 {% if running %}<p><strong>A search is running now.</strong> <a href="{% url 'job' running.pk %}">Follow the search</a></p>
 {% elif last %}<p>Last searched {{ last.finished|when }}. {% if summary.listed %}<strong class="bad">Listed on {{ summary.listed|join:", " }}.</strong>{% else %}<strong>Not found listed on any site searched.</strong>{% endif %}</p>
 <p class="muted">Not listed on {{ summary.not_listed|length }}{% if summary.others %} · only others with the same name on {{ summary.others|length }}{% endif %} · could not tell on {{ summary.unclear|length }}.</p>

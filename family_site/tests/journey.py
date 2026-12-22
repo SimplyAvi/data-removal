@@ -88,10 +88,17 @@ class Journey(unittest.TestCase):
                 return
             page.wait_for_timeout(1000)
             page.reload()
-        self.fail('"' + words + '" never appeared. The page said:\n' + page.inner_text('body')[-1500:])
+        self.fail('"' + words + '" never appeared at ' + page.url + '. The page started:\n' + page.inner_text('body')[:500] + '\nand ended:\n' + page.inner_text('body')[-1000:])
+
+    def open_step(self, page, number):
+        """A person's page folds its five steps; the one that is next starts open, and a person opens another by pressing its title."""
+        step = page.locator('#step-%d' % number)
+        if step.get_attribute('open') is None:
+            step.locator('> summary').click()
 
     def search(self, page):
         page.goto(self.sim.base + '/people/maria-rivera/')
+        self.open_step(page, 3)
         page.click('text=Search the brokers now')
         return page
 

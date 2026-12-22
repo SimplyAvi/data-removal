@@ -2,6 +2,7 @@
 {% block title %}Set up{% endblock %}
 {% block content %}
 <h1>Set yourself up</h1>
+<p class="lead">This is the first of four steps: you give your details and mailbox, then the site writes and sends your first deletion letters to data brokers.</p>
 <p class="muted">One time. Your details go in the household record on this Mac, and the mailbox password goes into the Keychain through the letters tool. This site does not keep the password. Your first removal letters are written and sent when you press the button.</p>
 <form method="post" class="card" autocomplete="off">{% csrf_token %}{{ form.as_p }}<button type="submit">Save and send my first letters</button></form>
 {% endblock %}

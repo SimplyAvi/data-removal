@@ -168,7 +168,7 @@ class FormRecordedLikeTheFormsPage(RemovalCase):
         reply = self.sam.post('/people/maria-rivera/removals/submitted/', {'removal': self.row('fastbackgroundcheck').pk}, follow=True)
         row = self.row('fastbackgroundcheck')
         self.assertEqual((row.state, row.sends, row.sent_on, row.recheck_on), ('sent', 1, TODAY, TODAY + timedelta(days=30)))
-        self.assertContains(reply, 'Recorded the FastBackgroundCheck form as submitted for Maria. FastBackgroundCheck is searched again on 2027-01-21.')
+        self.assertContains(reply, 'Recorded the FastBackgroundCheck form as submitted for Maria. FastBackgroundCheck is searched again on January 21.')
         self.assertNotContains(reply, '<button>I submitted it</button>')
 
     def test_someone_who_may_not_manage_her_page_changes_nothing(self):
@@ -206,7 +206,7 @@ class RecheckAfterThirtyDays(RemovalCase):
         row = self.row('fastbackgroundcheck')
         self.assertEqual((row.state, row.gone_on, row.gone_search, row.recheck_on), ('gone', self.today, again['id'], None))
         page = self.sam.get('/people/maria-rivera/').content.decode()
-        self.assertIn('Gone on 2027-01-21.', page)
+        self.assertIn('Gone on January 21.', page)
         self.assertIn('/people/maria-rivera/listings/' + again['id'] + '/copy/fastbackgroundcheck-name.jpg', page)
 
     def test_a_site_that_shows_only_other_people_with_the_name_counts_as_not_showing_them(self):
@@ -415,7 +415,7 @@ class CountsAndTheClock(RemovalCase):
         self.found(self.today, 2, fastbackgroundcheck='not_listed')
         self.assertEqual(removals.counts('maria-rivera'), {'found': 3, 'sent': 2, 'gone': 1, 'still': 1, 'needs_person': 0})
         page = self.sam.get('/people/maria-rivera/').content.decode()
-        self.assertIn('<th>Found</th><th>Removal sent</th><th>Gone</th><th>Still listed</th></tr>\n<tr><td>3</td><td>2</td><td>1</td><td>1</td>', page)
+        self.assertIn('<strong>1 of 3 gone.</strong> 3 listings found, 2 removals sent, 1 still listed.', page)
 
     def test_the_recheck_visits_only_the_sites_that_are_due(self):
         self.write_letter(days_ago=5)
@@ -508,7 +508,7 @@ class CountsAndTheClock(RemovalCase):
         viewer = accounts.create_account('maria.view@example.com', Profile.VIEWER, invited_by=self.operator)
         ViewAccess.objects.create(user=viewer, person_slug='maria-rivera')
         page = self.sign_in('maria.view@example.com').get('/people/maria-rivera/').content.decode()
-        self.assertIn('<td>1</td>', page)
+        self.assertIn('<strong>0 of 1 gone.</strong> 1 listing found, 0 removals sent, 0 still listed.', page)
         self.assertNotIn('<button>I submitted it</button>', page)
 
     def test_the_recheck_search_is_kept_in_the_history_and_says_which_sites_it_visited(self):

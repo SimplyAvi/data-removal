@@ -14,6 +14,7 @@ from family.errors import HouseholdError
 
 from . import hh, mail
 from .models import Contact
+from .plain import day_words
 
 EMAIL = re.compile(r'^[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+$')
 # A form that mails any address is a way to send mail to strangers, so each person's mailbox is held to a few a day.
@@ -81,7 +82,7 @@ def _act(contact, person, today):
                                      sent_on__gte=today - timedelta(days=contacts.FOLLOW_UP_DAYS)).first()
     if earlier:
         contact.outcome = 'repeat'
-        contact.detail = ('They were already asked on ' + earlier.sent_on.isoformat() + ', and have until ' + earlier.follow_up_on.isoformat()
+        contact.detail = ('They were already asked on ' + day_words(earlier.sent_on) + ', and have until ' + day_words(earlier.follow_up_on)
                           + ' to act. A call after the 10 business days can be reported at donotcall.gov.')
         return
     if contact.email:
@@ -99,7 +100,7 @@ def _broker_route(contact, person, key, today):
     seen = hh_run(person, 'look', key)
     result = seen.get('result')
     if result == 'already':
-        when = date.fromtimestamp(seen['sent_at']).isoformat() if seen.get('sent_at') else ''
+        when = day_words(date.fromtimestamp(seen['sent_at'])) if seen.get('sent_at') else ''
         contact.ref = seen.get('ref', '')
         if seen.get('form') == 'waiting':
             contact.outcome = 'broker_form'

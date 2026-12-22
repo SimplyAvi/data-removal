@@ -1,24 +1,74 @@
 {% extends "base.html" %}
+{% load look %}
 {% block content %}
-{% if operator_missing %}<div class="card bad">The operator is not set up yet. Run <code>python3 family.py site start</code> and open the setup link it prints.</div>{% endif %}
-<h1>{% if role == 'operator' %}Everyone{% elif role == 'member' %}Your household{% else %}Your results{% endif %}</h1>
-{% for row in rows %}
-<div class="card"><div class="row"><div><a href="{% url 'person' row.person.slug %}"><strong>{{ row.person.name }}</strong></a>
-<span class="muted">{{ row.person.city }}, {{ row.person.state }}</span>{% if row.forms %} · <a href="{% url 'forms' row.person.slug %}">{{ row.forms }} form{{ row.forms|pluralize }} to fill in</a>{% endif %}{% if row.new_letters %} · <a href="{% url 'person' row.person.slug %}#new-letters">{{ row.new_letters }} new letter{{ row.new_letters|pluralize }} wait{{ row.new_letters|pluralize:'s,' }} for your answer</a>{% endif %}</div>
-<span class="pill {% if row.person.signed_on or row.alone %}ok{% endif %}">{% if row.person.role == 'captain' %}operator{% elif row.alone %}asks for themselves{% elif row.again %}signed {{ row.person.signed_on }}, brokers only{% elif row.person.signed_on %}signed {{ row.person.signed_on }}{% else %}waiting for approval{% endif %}</span></div></div>
-{% empty %}<p class="muted">No one is here yet.</p>{% endfor %}
-{% if again_count %}<div class="card"><p>{{ again_count }} relative{{ again_count|pluralize }} signed the earlier permission, which covers data brokers only. The steps that ask companies to stop marketing calls, texts and mail wait until they sign the wider one.</p>
+{% if operator_missing %}<div class="card bad">This site is not set up yet. Run <code>python3 family.py site start</code> and open the setup link it prints.</div>{% endif %}
+<div class="hero">
+<h1>Take your family off the sites that sell them</h1>
+<p class="lead" style="margin-bottom:0">Data brokers collect names, home addresses and phone numbers, then sell them to anyone who pays. That is where scam calls, junk mail and strangers at the door start. This site asks every broker to delete your family, checks that they did, and keeps the proof.</p>
+</div>
+
+<h2>How it works</h2>
+<div class="how" id="how">
+<input type="radio" name="how" id="how-1" checked><input type="radio" name="how" id="how-2"><input type="radio" name="how" id="how-3"><input type="radio" name="how" id="how-4">
+<div class="tabs">
+<label class="tab" for="how-1"><b>1 · Find</b><span>{{ explainer.found }} listing{{ explainer.found|pluralize }} found</span></label>
+<label class="tab" for="how-2"><b>2 · Ask</b><span>{{ explainer.sent }} letter{{ explainer.sent|pluralize }} sent</span></label>
+<label class="tab" for="how-3"><b>3 · Check</b><span>{{ explainer.gone }} listing{{ explainer.gone|pluralize }} gone</span></label>
+<label class="tab" for="how-4"><b>4 · Stop</b><span>{{ explainer.steps_done }} step{{ explainer.steps_done|pluralize }} done</span></label>
+</div>
+<div class="panel" id="panel-1"><p style="margin-top:0"><strong>Find.</strong> Each person's page has Search the brokers. A Chrome window on this Mac looks them up on {{ explainer.sites }} people-search sites, the way you would, and saves a picture and a copy of every page it sees.</p>
+<p>For your family: {{ explainer.searched }} of {{ explainer.people }} {% if explainer.people == 1 %}person{% else %}people{% endif %} searched so far, {{ explainer.found }} listing{{ explainer.found|pluralize }} found.</p>
+{% if explainer.find_next %}<p class="muted">Next to search: {% for item in explainer.find_next %}<a href="{{ item.url }}">{{ item.name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}.</p>{% endif %}</div>
+<div class="panel" id="panel-2"><p style="margin-top:0"><strong>Ask.</strong> The letters tool writes a real deletion and opt-out letter in each person's name, quoting the law where they live, and sends it from your own mailbox. When a broker answers, the site reads the reply and says what it means.</p>
+<p>For your family: {{ explainer.sent }} letter{{ explainer.sent|pluralize }} sent, {{ explainer.said_deleted }} broker{{ explainer.said_deleted|pluralize }} said they deleted.</p>
+{% if explainer.ask_next %}<p class="muted">Letters not started for: {% for item in explainer.ask_next %}<a href="{{ item.url }}">{{ item.name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}.</p>{% endif %}</div>
+<div class="panel" id="panel-3"><p style="margin-top:0"><strong>Check.</strong> A broker saying deleted is not proof. Thirty days after a removal goes out, the site searches that site again. Gone means a saved page shows the listing is no longer there. Still listed means the removal goes out again, up to two more times.</p>
+<p>For your family: {{ explainer.gone }} gone with proof, {{ explainer.waiting_check }} waiting for their recheck, {{ explainer.still }} still listed.</p>
+{% if explainer.check_next %}<p class="muted">Rechecks pending for: {% for item in explainer.check_next %}<a href="{{ item.url }}">{{ item.name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}.</p>{% endif %}</div>
+<div class="panel" id="panel-4"><p style="margin-top:0"><strong>Stop.</strong> Each person gets a checklist of about 28 steps: the Do Not Call list, their carrier's spam blocker, prescreened credit offers, catalogs and more. Each step says what it stops, what it costs and who does it.</p>
+<p>For your family: {{ explainer.steps_done }} step{{ explainer.steps_done|pluralize }} done.</p>
+{% if explainer.stop_next %}<p class="muted">Steps left for: {% for item in explainer.stop_next %}<a href="{{ item.url }}">{{ item.name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}.</p>{% endif %}</div>
+</div>
+
+<h2>Needs you</h2>
+{% if needs %}<ul class="needs">{% for item in needs %}<li><span class="av {{ item.hue }}">{{ item.initials }}</span><div>
+{% if item.kind == 'again' %}<p><strong>{{ item.person.name }}</strong> signed the earlier permission, which covers data brokers only. The steps that stop marketing calls, texts and mail wait until they sign the wider one.</p>
+<a class="button" href="{% url 'person' item.person.slug %}#step-1">Open {{ item.first }}'s permission</a>
+{% elif item.kind == 'unsigned' %}<p><strong>{{ item.person.name }}</strong> has not approved yet. Nothing runs for them until they do.</p>
+<a class="button" href="{% url 'person' item.person.slug %}#step-1">Get {{ item.first }}'s approval</a>
+{% elif item.kind == 'new_letters' %}<p><strong>{{ item.person.name }}</strong> has {{ item.count }} new letter{{ item.count|pluralize }} waiting for your answer. Some of these companies may not hold {{ item.first }}'s details yet.</p>
+<a class="button" href="{% url 'person' item.person.slug %}#new-letters">Review the {{ item.count }} companies</a>
+{% else %}<p><strong>{{ item.person.name }}</strong> has {{ item.count }} form{{ item.count|pluralize }} to fill in. Some companies take requests only through their own form.</p>
+<a class="button" href="{% url 'forms' item.person.slug %}">Open the form{{ item.count|pluralize }}</a>{% endif %}
+</div></li>{% endfor %}</ul>
+{% else %}<div class="callout clear"><span class="kicker">All clear</span><p style="margin:0.2rem 0 0">Nothing waits on you right now.</p></div>{% endif %}
+{% if again_count %}<div class="card"><p style="margin-top:0">{{ again_count }} relative{{ again_count|pluralize }} signed the earlier permission, which covers data brokers only. To start the steps that stop calls, texts and mail, mail them a new link.</p>
 <form method="post" action="{% url 'resign_all' %}">{% csrf_token %}<button>Mail each of them a new approval link</button></form></div>{% endif %}
-{% if relative_form %}<p><a href="{% url 'add_relative' %}"><button>Add a relative</button></a></p>{% endif %}
+
+<h2>{% if role == 'operator' %}Everyone{% elif role == 'member' %}Your household{% else %}Your results{% endif %}</h2>
+<div class="filter">
+<input type="radio" name="show" id="f-all" checked><input type="radio" name="show" id="f-needs">
+<div class="chips"><label class="chip" for="f-all">All {{ rows|length }}</label><label class="chip" for="f-needs">Needs you · {{ needs|length }}</label></div>
+{% for group in groups %}{% if group.head %}<p class="group">{{ group.head.name }}'s household</p>{% endif %}
+{% for row in group.rows %}
+<div class="card member{% if row.needs %} wants{% endif %}"><div class="row"><div class="who"><span class="av {{ row.hue }}">{{ row.initials }}</span><div><a class="name" href="{% url 'person' row.person.slug %}">{{ row.person.name }}</a>
+<span class="muted">{{ row.person.city }}, {{ row.person.state }}</span></div></div>
+<span class="pill {% if row.needs %}warn{% elif row.person.signed_on or row.alone %}ok{% endif %}">{% if row.person.role == 'captain' %}you, who run this site{% elif row.alone %}asks for themselves{% elif row.again %}signed {{ row.person.signed_on|plain_date }}, brokers only{% elif row.person.signed_on %}signed {{ row.person.signed_on|plain_date }}{% else %}waiting for approval{% endif %}</span></div>
+<ol class="track" aria-label="Where {{ row.person.name }} stands">{% for name, state in row.track %}<li class="{{ state }}">{% if state == 'done' %}✓ {% endif %}{{ name }}</li>{% endfor %}</ol>
+{% if row.forms or row.new_letters %}<p class="muted" style="margin:0.5rem 0 0">{% if row.forms %}<a href="{% url 'forms' row.person.slug %}">{{ row.forms }} form{{ row.forms|pluralize }} to fill in</a>{% endif %}{% if row.forms and row.new_letters %} · {% endif %}{% if row.new_letters %}<a href="{% url 'person' row.person.slug %}#new-letters">{{ row.new_letters }} new letter{{ row.new_letters|pluralize }} wait{{ row.new_letters|pluralize:'s,' }} for your answer</a>{% endif %}</p>{% endif %}
+</div>
+{% endfor %}{% empty %}<p class="muted">No one is here yet.</p>{% endfor %}
+</div>
+{% if relative_form %}<p><a class="button" href="{% url 'add_relative' %}">Add a relative</a></p>{% endif %}
 {% if weekly %}
-<h2 id="monday-run">Monday run <span class="pill {% if weekly.state == 'on' %}ok{% endif %}" style="font-weight:400">{% if weekly.state == 'on' %}on{% elif weekly.state == 'saved' %}not loaded{% else %}off{% endif %}</span></h2>
+<h2 id="weekly-run">Weekly run <span class="pill {% if weekly.state == 'on' %}ok{% endif %}" style="font-weight:400">{% if weekly.state == 'on' %}on{% elif weekly.state == 'saved' %}not loaded{% else %}off{% endif %}</span></h2>
 <div class="card">
-{% if weekly.state == 'on' %}<p style="margin-top:0">Every {{ weekly.next|date:'l' }} at {{ weekly.next|date:'g:i A' }} this Mac writes new letters and reminders, sends them and reads replies, for you, each member and each signed relative. Next: {{ weekly.next|date:'l j F' }}.</p>
-<p style="margin-bottom:0">{% if weekly.last %}It last ran {{ weekly.last|date:'l j F' }} at {{ weekly.last|date:'g:i A' }}.{% else %}It has not run yet.{% endif %} If the Mac is asleep at that time, it runs when it wakes.</p>
-<form method="post" action="{% url 'weekly_off' %}">{% csrf_token %}<button class="plain">Turn off the Monday run</button></form>
-{% else %}<p style="margin-top:0">{% if weekly.state == 'saved' %}The Monday run is saved but not loaded, so it does not start.{% else %}The Monday run is off.{% endif %} No new letters or reminders are written or sent each week, and no replies are read.</p>
+{% if weekly.state == 'on' %}<p style="margin-top:0">The weekly run is on. Every {{ weekly.next|date:'l' }} at {{ weekly.next|date:'g:i A' }} this Mac writes new letters and reminders, sends them and reads replies, for you, each member and each signed relative. Next: {{ weekly.next|date:'l, F j' }}.</p>
+<p style="margin-bottom:0">{% if weekly.last %}It last ran {{ weekly.last|date:'l, F j' }} at {{ weekly.last|date:'g:i A' }}.{% else %}It has not run yet.{% endif %} If the Mac is asleep at that time, it runs when it wakes.</p>
+<form method="post" action="{% url 'weekly_off' %}">{% csrf_token %}<button class="plain">Turn off the weekly run</button></form>
+{% else %}<p style="margin-top:0">{% if weekly.state == 'saved' %}The weekly run is saved but not loaded, so it does not start.{% else %}The weekly run is off.{% endif %} No new letters or reminders are written or sent each week, and no replies are read.</p>
 <p class="muted">Once on, this Mac runs it every {{ weekly.next|date:'l' }} at {{ weekly.next|date:'g:i A' }}, for you, each member and each signed relative. If the Mac is asleep then, it runs when it wakes.</p>
-<form method="post" action="{% url 'weekly_on' %}">{% csrf_token %}<button>Turn on the Monday run</button>{% if weekly.state == 'saved' %} <button class="plain" formaction="{% url 'weekly_off' %}">Turn off the Monday run</button>{% endif %}</form>{% endif %}
+<form method="post" action="{% url 'weekly_on' %}">{% csrf_token %}<button>Turn on the weekly run</button>{% if weekly.state == 'saved' %} <button class="plain" formaction="{% url 'weekly_off' %}">Turn off the weekly run</button>{% endif %}</form>{% endif %}
 {% if weekly.printed or weekly.problems %}<details style="margin-top:0.6rem"><summary>What it printed</summary>{% if weekly.printed %}<pre class="log">{{ weekly.printed }}</pre>{% endif %}{% if weekly.problems %}<p class="bad">Problems it reported:</p><pre class="log">{{ weekly.problems }}</pre>{% endif %}</details>{% endif %}
 </div>
 {% endif %}

@@ -20,6 +20,7 @@ from family import contacts, household, paths, ps_config, ps_install, ps_run, re
 from family.errors import HouseholdError
 
 from . import brokers, hh, jobs
+from .plain import day_words
 from .models import Removal
 
 RECHECK_DAYS = 30
@@ -155,7 +156,7 @@ def _sent(row, day, today_):
     if row.sends == 1:
         row.detail = ''
     else:
-        row.detail = 'Sent again on ' + today_.isoformat() + ' because the listing was still shown.'
+        row.detail = 'Sent again on ' + day_words(today_) + ' because the listing was still shown.'
 
 
 def after_search(person, record):
@@ -215,7 +216,7 @@ def _judge(row, outcome, link, why, record, now):
     """Judge a row whose recheck is due. True when its removal is to go out again."""
     if outcome == 'unclear':
         row.tried_on = now
-        row.detail = 'The recheck on ' + now.isoformat() + ' could not tell: ' + (why or 'the site did not answer') + ' It tries again.'
+        row.detail = 'The recheck on ' + day_words(now) + ' could not tell: ' + (why or 'the site did not answer') + ' It tries again.'
     elif outcome == 'listed':
         row.listing_url = link or row.listing_url
         return _still_listed(row, now)
@@ -228,14 +229,14 @@ def _still_listed(row, now):
     """Mark a listing the recheck still saw. True when its removal is to go out again by its own route."""
     row.state = Removal.STILL
     if row.sends - 1 >= MAX_RESENDS:
-        _flag(row, 'Still shown on ' + now.isoformat() + ', after the removal went out ' + str(row.sends) + ' times. It needs a person.')
+        _flag(row, 'Still shown on ' + day_words(now) + ', after the removal went out ' + str(row.sends) + ' times. It needs a person.')
         return False
     if row.route == Removal.FORM:
         row.recheck_on = None  # waits for the member to fill the form in again; the next recheck starts when they record it
-        row.detail = 'Still shown on ' + now.isoformat() + '. Fill in the site\'s form again and record it.'
+        row.detail = 'Still shown on ' + day_words(now) + '. Fill in the site\'s form again and record it.'
         return False
     row.tried_on = now
-    row.detail = 'Still shown on ' + now.isoformat() + '. Its removal is being sent again.'
+    row.detail = 'Still shown on ' + day_words(now) + '. Its removal is being sent again.'
     return True
 
 
@@ -249,7 +250,7 @@ def _send_again(person, row_id, now):
         problem, flagged = str(stop), True
     except Exception as stop:
         # Mail and the pass fail for reasons of their own (a wrong password, a stopped browser); the row stays due and tries again tomorrow.
-        problem = 'Still shown on ' + now.isoformat() + ', and the removal could not be sent again: ' + str(stop)[:200]
+        problem = 'Still shown on ' + day_words(now) + ', and the removal could not be sent again: ' + str(stop)[:200]
     with _ONE_AT_A_TIME:
         row = Removal.objects.get(pk=row_id)
         if flagged:

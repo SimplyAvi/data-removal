@@ -7,7 +7,7 @@
 <label><input type="radio" name="pace" value="first-20"{% if pace == 'first-20' %} checked{% endif %}> first-20: 20 new letters a week, about a year for the whole list</label><br>
 <label><input type="radio" name="pace" value="first-50"{% if pace == 'first-50' %} checked{% endif %}> first-50: 50 new letters a week, sooner, and more mail for the companies to answer</label>
 <p><button>Save the pace</button></p></form>
-{% else %}<p class="muted">The operator sets the pace for the household.</p>{% endif %}</div>
+{% else %}<p class="muted">Whoever runs this site sets the pace for the household.</p>{% endif %}</div>
 {% for group, rows in groups %}
 <h2>{{ group }}</h2>
 <div class="card"><table>{% for row in rows %}<tr><td>{{ row.name }}</td><td class="muted">{{ row.status }}</td></tr>{% endfor %}</table></div>

@@ -6,6 +6,7 @@ from django.views.decorators.http import require_POST
 
 from . import hh, removals
 from .models import Job
+from .plain import day_words
 from .views import _managed, ready
 from .views_search import _may_search, _running
 
@@ -30,7 +31,7 @@ def submitted(request, slug):
         messages.error(request, str(problem))
     else:
         messages.success(request, 'Recorded the ' + row.site_name + ' form as submitted for ' + hh.first_name(person['name'])
-                         + '. ' + row.site_name + ' is searched again on ' + row.recheck_on.isoformat() + '.')
+                         + '. ' + row.site_name + ' is searched again on ' + day_words(row.recheck_on) + '.')
     return redirect('person', slug=slug)
 
 

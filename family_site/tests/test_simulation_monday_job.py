@@ -5,7 +5,7 @@ launchctl, so the demo's household list showed this Mac's com.familydataremoval.
 unloaded and deleted that job, and Turn on replaced it with one for the made-up household.
 
 A person runs the command from a plain shell with --hold, signs in to the demo as its operator in Chrome, and
-presses Turn on and then Turn off the Monday run. This Mac is stood in: HOME is a scratch folder whose Monday run
+presses Turn on and then Turn off the weekly run. This Mac is stood in: HOME is a scratch folder whose Monday run
 was turned on with `family.py schedule install`, and the launchctl first on PATH records what it is given and
 answers that the job is loaded. A demo that reached for either changes nothing outside the scratch folder, so the
 test is safe to run on code without the fix.
@@ -130,14 +130,14 @@ class DemoLeavesTheMacsMondayRunTests(unittest.TestCase):
     def test_the_demo_turns_its_own_monday_run_on_and_off_and_leaves_the_macs_alone(self):
         operator = self.sign_in(self.simulate(), MAILBOX)
 
-        self.assertIn('The Monday run is off.', operator.locator('#monday-run + .card').inner_text(),
+        self.assertIn('The weekly run is off.', operator.locator('#weekly-run + .card').inner_text(),
                       "the demo's household list shows this Mac's own Monday run")
-        operator.click('text=Turn on the Monday run')
-        operator.wait_for_selector('text=The Monday run is on.')
+        operator.click('text=Turn on the weekly run')
+        operator.wait_for_selector('text=The weekly run is on.')
         self.assertEqual(len(self.demos_jobs()), 1, "the demo's Monday run is not saved in the demo's own folder")
 
-        operator.click('text=Turn off the Monday run')
-        operator.wait_for_selector('text=The Monday run is off. Nothing runs by itself on Monday until you turn it on again.')
+        operator.click('text=Turn off the weekly run')
+        operator.wait_for_selector('text=The weekly run is off. Nothing runs by itself each week until you turn it on again.')
         self.assertEqual(self.demos_jobs(), [])
 
         self.assertEqual(self.macs_job.read_bytes(), self.macs_job_saved, "this Mac's Monday run was rewritten or deleted")

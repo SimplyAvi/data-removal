@@ -1,9 +1,11 @@
 """What was sent to each broker and when, read from the letters tool's own state file."""
 
 import json
-import time
+from datetime import date
 
 from family import report
+
+from .plain import day_words
 
 WORDS = {
     'id_wall': 'their only form demands ID', 'form': 'they want their form filled in', 'draft': 'written, not sent yet',
@@ -15,7 +17,7 @@ WORDS = {
 
 
 def _when(stamp):
-    return time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime(stamp)) if stamp else ''
+    return day_words(date.fromtimestamp(stamp)) if stamp else ''
 
 
 def rows(person):

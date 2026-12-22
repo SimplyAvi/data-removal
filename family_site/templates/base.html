@@ -6,44 +6,104 @@
 <title>{% block title %}Family removal{% endblock %}</title>
 {% block head %}{% endblock %}
 <style>
-  :root { color-scheme: light dark; --ink:#1b1f24; --muted:#59626c; --line:#cfd6dd; --bg:#fbfaf7; --card:#ffffff; --accent:#1f5f8b; --ok:#1d6b3a; --bad:#a4262c; }
-  @media (prefers-color-scheme: dark) { :root { --ink:#e8ecf0; --muted:#a2acb7; --line:#39424c; --bg:#15181c; --card:#1d2227; --accent:#7ab6e3; --ok:#6cc58b; --bad:#f08a8f; } }
+  :root { color-scheme: light dark; --ink:#1b1f24; --muted:#59626c; --line:#cfd6dd; --bg:#fbfaf7; --card:#ffffff; --accent:#1f5f8b; --ok:#1d6b3a; --bad:#a4262c; --warn:#8a5300;
+    --accent-bg:#e4eff8; --ok-bg:#e3f2e8; --warn-bg:#fbefd6; --bad-bg:#fbe7e8; --soft:#f3f1ec; }
+  @media (prefers-color-scheme: dark) { :root { --ink:#e8ecf0; --muted:#a2acb7; --line:#39424c; --bg:#15181c; --card:#1d2227; --accent:#7ab6e3; --ok:#6cc58b; --bad:#f08a8f; --warn:#f0b955;
+    --accent-bg:#1c2c3a; --ok-bg:#1b2e22; --warn-bg:#322a14; --bad-bg:#3a2123; --soft:#23292f; } }
   * { box-sizing: border-box; }
   body { font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); margin: 0; }
   header { border-bottom: 1px solid var(--line); background: var(--card); }
   header .bar, main { max-width: 52rem; margin: 0 auto; padding: 0.8rem 1.2rem; }
-  header .bar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
-  header a.brand { font-weight: 650; color: var(--ink); text-decoration: none; }
+  header .bar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+  header a.brand { font-weight: 700; color: var(--ink); text-decoration: none; display: inline-flex; align-items: center; gap: 0.5rem; }
+  header a.brand svg { width: 1.7rem; height: 1.9rem; flex: none; }
+  header .tag { display: block; font-size: 0.8rem; font-weight: 400; color: var(--muted); line-height: 1.1; }
   main { padding-bottom: 3rem; }
-  h1 { font-size: 1.5rem; margin: 1.2rem 0 0.4rem; } h2 { font-size: 1.15rem; margin: 1.6rem 0 0.4rem; }
+  h1 { font-size: 1.6rem; line-height: 1.2; margin: 1.2rem 0 0.4rem; } h2 { font-size: 1.2rem; margin: 1.8rem 0 0.4rem; }
   a { color: var(--accent); }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 0.9rem 1.1rem; margin: 0.7rem 0; }
+  .lead { font-size: 1.05rem; color: var(--muted); margin: 0.2rem 0 1rem; max-width: 40rem; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 0.9rem 1.1rem; margin: 0.7rem 0; }
+  .card.bad { background: var(--bad-bg); border-color: var(--bad); }
   .row { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; flex-wrap: wrap; }
-  .muted { color: var(--muted); } .ok { color: var(--ok); } .bad { color: var(--bad); }
-  .pill { display: inline-block; border: 1px solid var(--line); border-radius: 999px; padding: 0 0.6rem; font-size: 0.85rem; }
+  .muted { color: var(--muted); } .ok { color: var(--ok); } .bad { color: var(--bad); } .warn { color: var(--warn); }
+  .pill { display: inline-block; border: 1px solid var(--line); border-radius: 999px; padding: 0 0.6rem; font-size: 0.85rem; background: var(--soft); }
+  .pill.ok { background: var(--ok-bg); border-color: var(--ok); } .pill.bad { background: var(--bad-bg); border-color: var(--bad); }
+  .pill.warn { background: var(--warn-bg); border-color: var(--warn); }
   /* When a long row wraps, its badge starts the new line; this keeps it on the right, where the rows that fit show it. */
   .row > .pill { margin-left: auto; }
   label { display: block; font-weight: 600; margin-top: 0.8rem; }
-  input[type=text], input[type=email], input[type=password], input[type=file], input:not([type]), select, textarea { width: 100%; padding: 0.5rem 0.6rem; font: inherit; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); }
+  input[type=text], input[type=email], input[type=password], input[type=file], input:not([type]), select, textarea { width: 100%; padding: 0.5rem 0.6rem; font: inherit; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); }
   input[type=checkbox] { margin-right: 0.4rem; }
   .helptext { color: var(--muted); font-size: 0.9rem; font-weight: 400; display: block; }
   form p { margin: 0; }
-  button { font: inherit; font-weight: 600; padding: 0.5rem 1rem; border-radius: 6px; border: 1px solid var(--accent); background: var(--accent); color: var(--card); cursor: pointer; margin-top: 0.9rem; }
-  button.plain { background: transparent; color: var(--accent); }
-  ul.messages { list-style: none; padding: 0; } ul.messages li { padding: 0.5rem 0.8rem; border-radius: 6px; border: 1px solid var(--line); margin: 0.4rem 0; background: var(--card); }
-  ul.messages li.error { border-color: var(--bad); } ul.messages li.success { border-color: var(--ok); }
+  button, a.button { font: inherit; font-weight: 600; padding: 0.5rem 1rem; border-radius: 999px; border: 1px solid var(--accent); background: var(--accent); color: var(--card); cursor: pointer; margin-top: 0.9rem; display: inline-block; text-decoration: none; }
+  button.plain, a.button.plain { background: transparent; color: var(--accent); }
+  ul.messages { list-style: none; padding: 0; } ul.messages li { padding: 0.5rem 0.8rem; border-radius: 10px; border: 1px solid var(--line); margin: 0.4rem 0; background: var(--card); }
+  ul.messages li.error { border-color: var(--bad); background: var(--bad-bg); } ul.messages li.success { border-color: var(--ok); background: var(--ok-bg); }
   .errorlist { color: var(--bad); list-style: none; padding: 0; margin: 0.2rem 0; }
   table { border-collapse: collapse; width: 100%; } th, td { border: 1px solid var(--line); padding: 0.3rem 0.5rem; text-align: left; }
   table.details th { width: 11rem; } details.paste { margin-top: 0.6rem; }
-  .permission { border: 1px solid var(--line); padding: 0.4rem 1rem; border-radius: 8px; background: #fff; color: #111; max-height: 22rem; overflow: auto; font-family: Georgia, serif; font-size: 0.95rem; }
+  .permission { border: 1px solid var(--line); padding: 0.4rem 1rem; border-radius: 10px; background: #fff; color: #111; max-height: 22rem; overflow: auto; font-family: Georgia, serif; font-size: 0.95rem; }
   .permission .sign { display: none; } .permission .meta { display: none; }
-  pre.log { background: var(--card); border: 1px solid var(--line); padding: 0.7rem; border-radius: 8px; overflow: auto; white-space: pre-wrap; }
+  pre.log { background: var(--card); border: 1px solid var(--line); padding: 0.7rem; border-radius: 10px; overflow: auto; white-space: pre-wrap; }
   .steps { list-style: none; padding: 0; } .steps li { padding: 0.25rem 0; }
+  summary { cursor: pointer; }
+  /* Initials avatars: the colour follows the household, so relatives of one member look alike. */
+  .av { display: inline-flex; align-items: center; justify-content: center; width: 2.3rem; height: 2.3rem; border-radius: 50%; font-size: 0.85rem; font-weight: 700; flex: none; background: var(--accent-bg); color: var(--accent); border: 1px solid var(--accent); }
+  .av.h1 { background: var(--ok-bg); color: var(--ok); border-color: var(--ok); } .av.h2 { background: var(--warn-bg); color: var(--warn); border-color: var(--warn); } .av.h3 { background: var(--bad-bg); color: var(--bad); border-color: var(--bad); }
+  .who { display: flex; align-items: center; gap: 0.7rem; }
+  .hero { background: var(--accent-bg); border: 1px solid var(--line); border-radius: 18px; padding: 1.1rem 1.3rem; margin: 1rem 0; }
+  .hero h1 { margin-top: 0; }
+  .bar2 { display: flex; height: 0.8rem; border-radius: 999px; overflow: hidden; background: var(--soft); border: 1px solid var(--line); margin: 0.5rem 0; }
+  .bar2 span { display: block; height: 100%; } .seg-ok { background: var(--ok); } .seg-muted { background: var(--muted); } .seg-bad { background: var(--bad); } .seg-warn { background: var(--warn); } .seg-wait { background: var(--accent); opacity: 0.55; }
+  .key { display: flex; flex-wrap: wrap; gap: 0.2rem 1rem; font-size: 0.88rem; color: var(--muted); }
+  .key i { display: inline-block; width: 0.7rem; height: 0.7rem; border-radius: 50%; margin-right: 0.3rem; vertical-align: -1px; }
+  .callout { background: var(--warn-bg); border: 1px solid var(--warn); border-radius: 14px; padding: 0.8rem 1.1rem; margin: 0.9rem 0; }
+  .callout.clear { background: var(--ok-bg); border-color: var(--ok); }
+  .callout .kicker { font-size: 0.8rem; font-weight: 700; color: var(--warn); }
+  .callout.clear .kicker { color: var(--ok); }
+  .callout h2 { margin: 0.1rem 0 0.2rem; }
+  .needs { list-style: none; padding: 0; margin: 0; } .needs li { display: flex; gap: 0.8rem; align-items: flex-start; background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--warn); border-radius: 12px; padding: 0.7rem 0.9rem; margin: 0.5rem 0; }
+  .needs li > div { flex: 1; } .needs p { margin: 0 0 0.2rem; }
+  .needs form, .needs a.button { margin: 0; } .needs button { margin-top: 0.3rem; padding: 0.3rem 0.9rem; }
+  /* How it works: four radio-and-label tabs; :has() shows the panel of the one ticked, so no script is needed. */
+  .how input { position: absolute; opacity: 0; pointer-events: none; }
+  .how .tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.5rem; }
+  .how label.tab { margin: 0; cursor: pointer; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 0.6rem 0.7rem; font-weight: 400; }
+  .how label.tab b { display: block; } .how label.tab span { display: block; font-size: 0.8rem; color: var(--muted); }
+  .how .panel { display: none; background: var(--card); border: 1px solid var(--accent); border-radius: 14px; padding: 0.8rem 1.1rem; margin-top: 0.6rem; }
+  .how:has(#how-1:checked) #panel-1, .how:has(#how-2:checked) #panel-2, .how:has(#how-3:checked) #panel-3, .how:has(#how-4:checked) #panel-4 { display: block; }
+  .how:has(#how-1:checked) label[for=how-1], .how:has(#how-2:checked) label[for=how-2], .how:has(#how-3:checked) label[for=how-3], .how:has(#how-4:checked) label[for=how-4] { background: var(--accent-bg); border-color: var(--accent); }
+  .how:has(input:focus-visible) .tabs { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 14px; }
+  .how .big { font-size: 1.5rem; font-weight: 700; color: var(--accent); }
+  @media (max-width: 34rem) { .how .tabs { grid-template-columns: repeat(2, 1fr); } }
+  /* Family filter: two radios; :has() hides the people who need nothing from you. */
+  .filter input { position: absolute; opacity: 0; pointer-events: none; }
+  .filter .chips { display: flex; gap: 0.5rem; margin: 0.4rem 0; }
+  .filter label.chip { margin: 0; cursor: pointer; border: 1px solid var(--line); border-radius: 999px; padding: 0.15rem 0.8rem; font-weight: 400; background: var(--card); }
+  .filter:has(#f-all:checked) label[for=f-all], .filter:has(#f-needs:checked) label[for=f-needs] { background: var(--accent-bg); border-color: var(--accent); font-weight: 600; }
+  .filter:has(#f-needs:checked) .member:not(.wants) { display: none; }
+  .filter .group { font-size: 0.85rem; font-weight: 700; color: var(--muted); margin: 1.2rem 0 0.2rem; }
+  .track { display: flex; gap: 0.25rem; margin: 0.6rem 0 0; padding: 0; list-style: none; flex-wrap: wrap; }
+  .track li { flex: 1 1 4.5rem; text-align: center; font-size: 0.78rem; padding: 0.2rem 0.2rem; border-radius: 8px; background: var(--soft); color: var(--muted); border: 1px solid var(--line); }
+  .track li.done { background: var(--ok-bg); color: var(--ok); border-color: var(--ok); } .track li.now { background: var(--warn-bg); color: var(--warn); border-color: var(--warn); font-weight: 700; }
+  .member .row a.name { font-weight: 700; }
+  /* A person's five steps: each is a fold-out, and the current one starts open. */
+  details.step { background: var(--card); border: 1px solid var(--line); border-radius: 14px; margin: 0.6rem 0; padding: 0 1.1rem; }
+  details.step.now { border-color: var(--warn); } details.step.done { border-color: var(--ok); }
+  details.step > summary { display: flex; align-items: center; gap: 0.7rem; padding: 0.7rem 0; list-style: none; font-weight: 700; }
+  details.step > summary::-webkit-details-marker { display: none; }
+  details.step > summary .n { display: inline-flex; width: 1.8rem; height: 1.8rem; border-radius: 50%; align-items: center; justify-content: center; background: var(--soft); border: 1px solid var(--line); flex: none; }
+  details.step.done > summary .n { background: var(--ok-bg); color: var(--ok); border-color: var(--ok); } details.step.now > summary .n { background: var(--warn-bg); color: var(--warn); border-color: var(--warn); }
+  details.step > summary .pill { margin-left: auto; font-weight: 400; }
+  details.step .card { border-radius: 12px; background: var(--bg); }
+  details.step[open] > summary { border-bottom: 1px solid var(--line); margin-bottom: 0.4rem; }
+  details.step > :last-child { margin-bottom: 1rem; }
 </style>
 </head>
 <body>
-<header><div class="bar"><a class="brand" href="{% url 'index' %}">Family removal</a>
-{% if user.is_authenticated %}<form method="post" action="{% url 'account_logout' %}" style="margin:0">{% csrf_token %}<span class="muted">{{ user.email }}</span> <button class="plain" style="margin:0 0 0 .5rem">Sign out</button></form>{% endif %}
+<header><div class="bar"><a class="brand" href="{% url 'index' %}"><svg viewBox="0 0 28 32" aria-hidden="true"><path d="M14 1.5 2 6v9c0 7.5 5 13 12 15.5C21 28 26 22.5 26 15V6z" fill="var(--accent-bg)" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/><path d="m9 16 3.6 3.6L19.5 12" fill="none" stroke="var(--ok)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Family removal<span class="tag">Taking your family off the sites that sell them</span></span></a>
+{% if user.is_authenticated %}<form method="post" action="{% url 'account_logout' %}" style="margin:0">{% csrf_token %}<a href="{% url 'index' %}" style="margin-right:.8rem">Everyone</a><span class="muted">{{ user.email }}</span> <button class="plain" style="margin:0 0 0 .5rem">Sign out</button></form>{% endif %}
 </div></header>
 <main>
 {% if messages %}<ul class="messages">{% for message in messages %}<li class="{{ message.tags }}">{{ message }}</li>{% endfor %}</ul>{% endif %}

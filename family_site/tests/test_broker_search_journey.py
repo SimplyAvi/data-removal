@@ -23,6 +23,7 @@ class BrokerSearchJourney(Journey):
     def test_search_answer_a_check_keep_what_was_found_and_look_back(self):
         sam = self.sign_in('sam.rivera@example.com')
         sam.goto(self.sim.base + '/people/maria-rivera/')
+        self.open_step(sam, 3)
         self.assertIn('Not searched yet', sam.inner_text('body'))
 
         # The search stops at TruePeopleSearch's check and says so on the page and in a notification.
@@ -64,6 +65,7 @@ class BrokerSearchJourney(Journey):
         sam.check('input[name=name][value="' + OTHER_NAME + '"]')
         sam.click('text=Save the ticked ones')
         self.assertIn('Saved 1 other name and 1 past address for Maria.', sam.inner_text('body'))
+        self.open_step(sam, 3)
         self.assertIn('Past addresses (1)', sam.inner_text('body'))
         self.assertEqual(self.person()['past_addresses'], [STREET])
         self.assertIn(OTHER_NAME, self.person()['aliases'])

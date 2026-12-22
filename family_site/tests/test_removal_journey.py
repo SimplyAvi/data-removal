@@ -11,6 +11,7 @@ the searches the way real ones do: FastBackgroundCheck lists her at first and st
 import contextlib
 import json
 import os
+import re
 import sqlite3
 import urllib.parse
 from datetime import date, datetime, time, timedelta
@@ -44,14 +45,19 @@ class RemovalJourney(Journey):
                            ((date.today() - timedelta(days=1)).isoformat(), site, 'maria-rivera'))
 
     def counts(self, page):
-        head, numbers = page.locator('#removals table').inner_text().splitlines()
-        return dict(zip(head.split('\t'), (int(number) for number in numbers.split('\t'))))
+        self.open_step(page, 4)
+        found = re.search(r'(\d+) of (\d+) gone\. \d+ listings? found, (\d+) removals? sent, (\d+) still listed',
+                          page.locator('#removals').inner_text())
+        gone, listed, sent, still = (int(number) for number in found.groups())
+        return {'Found': listed, 'Removal sent': sent, 'Gone': gone, 'Still listed': still}
 
     def search_again_due(self, page, listings):
         page.goto(self.sim.base + '/people/maria-rivera/')
-        page.click('text=Search again the ' + listings + ' due now')
+        self.open_step(page, 4)
+        page.click('button:has-text("Search again the ' + listings + ' due now")')
         self.wait_for(page, 'Finished.')
         page.goto(self.sim.base + '/people/maria-rivera/')
+        self.open_step(page, 4)
 
     def test_found_to_gone_and_still_listed_to_needs_a_person(self):
         self.write_whitepages_letter()
@@ -88,7 +94,7 @@ class RemovalJourney(Journey):
         self.search_again_due(sam, '2 listings')
         searched = {visit.split('/')[0] for visit in self.brokers.visits[visits:]}
         self.assertEqual(searched, {'www.fastbackgroundcheck.com', 'www.411.com', 'www.whitepages.com'})
-        today = date.today().isoformat()
+        today = date.today().strftime('%B ') + str(date.today().day)
         self.assertIn('Gone on ' + today + '.', sam.locator(FBC).inner_text())
         self.assertIn('Still listed', sam.locator(WHITEPAGES).inner_text())
         self.assertIn('(3 times)', sam.locator(WHITEPAGES).inner_text())
@@ -141,6 +147,7 @@ class UnattendedRecheckJourney(RemovalJourney):
         self.brokers.answer_check()
         self.wait_for(sam, 'Finished.')
         sam.goto(self.sim.base + '/people/maria-rivera/')
+        self.open_step(sam, 4)
         sam.click(FBC + ' summary')
         sam.click(FBC + ' button:has-text("I submitted it")')
         self.assertNotIn('Gone on', sam.locator(FBC).inner_text())
@@ -149,8 +156,9 @@ class UnattendedRecheckJourney(RemovalJourney):
         for _ in range(60):
             sam.wait_for_timeout(2000)
             sam.goto(self.sim.base + '/people/maria-rivera/')
+            self.open_step(sam, 4)
             if 'Gone on' in sam.locator(FBC).inner_text():
                 break
-        self.assertIn('Gone on ' + date.today().isoformat() + '.', sam.locator(FBC).inner_text())
+        self.assertIn('Gone on ' + date.today().strftime('%B ') + str(date.today().day) + '.', sam.locator(FBC).inner_text())
         sam.goto(self.sim.base + '/people/maria-rivera/listings/')
         self.assertIn('Recheck · Finished', sam.inner_text('body'))

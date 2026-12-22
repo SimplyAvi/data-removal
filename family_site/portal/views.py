@@ -6,12 +6,13 @@ from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.http import Http404, HttpResponse
 from django.shortcuts import redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_http_methods, require_POST
 from django.utils.safestring import mark_safe
 
 from family import checklist, form as family_form, household, paths, report, stop
 
-from . import accounts, approvals, company_forms, forms, hh, jobs, mail, new_letters, notify, scope, weekly
+from . import accounts, approvals, brokers, company_forms, forms, hh, jobs, mail, new_letters, notify, overview, removals, scope, weekly
 from .models import Profile, ViewAccess
 
 SCAN_TYPES = {
@@ -66,15 +67,74 @@ def _row(person, user):
             'new_letters': len(new_letters.held(person)) if manage else 0}
 
 
+def _needs(rows):
+    """What waits on the viewer, one entry per person and condition the site already computes: unsigned, earlier permission, new letters, forms."""
+    items = []
+    for row in rows:
+        person = row['person']
+        if not row['manage']:
+            continue
+        if row['again']:
+            items.append({'person': person, 'kind': 'again', 'count': 0})
+        elif not person.get('signed_on') and not row['alone']:
+            items.append({'person': person, 'kind': 'unsigned', 'count': 0})
+        if row['new_letters']:
+            items.append({'person': person, 'kind': 'new_letters', 'count': row['new_letters']})
+        if row['forms']:
+            items.append({'person': person, 'kind': 'forms', 'count': row['forms']})
+    return items
+
+
+def _explainer(rows, shown):
+    """The four steps with this family's live numbers, and the people each step is waiting on."""
+    def waiting_on(test, anchor):
+        return [{'name': row['person']['name'], 'url': anchor(row['person'])} for row in rows if row['manage'] and test(row)]
+    person_url = lambda step: (lambda person: reverse('person', args=[person['slug']]) + '#step-' + step)  # noqa: E731
+    stop_url = lambda person: reverse('stop', args=[person['slug']])  # noqa: E731
+    return {
+        'people': len(rows), 'searched': sum(1 for row in rows if row['known']['searched']),
+        'found': sum(row['known']['removals']['found'] for row in rows), 'sent': sum(row['known']['outcomes']['sent'] for row in rows),
+        'said_deleted': sum(row['known']['outcomes']['said_deleted'] for row in rows),
+        'gone': sum(row['known']['removals']['gone'] for row in rows),
+        'waiting_check': sum(row['known']['removals']['sent'] - row['known']['removals']['gone'] for row in rows),
+        'still': sum(row['known']['removals']['still'] for row in rows),
+        'steps_done': sum(row['known']['steps'][0] for row in rows), 'sites': len(brokers.BROKERS),
+        'find_next': waiting_on(lambda row: not row['known']['searched'], person_url('3')),
+        'ask_next': waiting_on(lambda row: not row['known']['outcomes']['sent'], person_url('2')),
+        'check_next': waiting_on(lambda row: row['known']['removals']['sent'] > row['known']['removals']['gone'], person_url('4')),
+        'stop_next': waiting_on(lambda row: row['known']['steps'][0] < row['known']['steps'][1], stop_url),
+    }
+
+
 @ready
 def index(request):
     with hh.session() as data:
         shown = scope.visible(request.user, data)
         operator = household.captain(data)
     rows = [_row(person, request.user) for person in shown]
+    for row in rows:
+        row['known'] = overview.facts(row['person'])
+        row['track'] = overview.stage_track(row['person'], row['known'])
+        row['initials'] = overview.initials(row['person']['name'])
+    needs = _needs(rows)
+    needing = {item['person']['slug'] for item in needs}
+    for row in rows:
+        row['needs'] = row['person']['slug'] in needing
+    groups = []
+    for index_, (head, people) in enumerate(overview.household_groups(shown)):
+        wanted = {person['slug'] for person in people}
+        groups.append({'head': head, 'hue': 'h%d' % (index_ % 4), 'rows': [row for row in rows if row['person']['slug'] in wanted]})
+    for group in groups:
+        for row in group['rows']:
+            row['hue'] = group['hue']
+    for item in needs:
+        item['initials'] = overview.initials(item['person']['name'])
+        item['hue'] = next((row['hue'] for row in rows if row['person']['slug'] == item['person']['slug']), 'h0')
+        item['first'] = hh.first_name(item['person']['name'])
     role = request.user.profile.role
     context = {
-        'rows': rows, 'role': role, 'again_count': sum(1 for row in rows if row['again'] and row['manage']), 'operator_missing': operator is None,
+        'rows': rows, 'groups': groups, 'needs': needs, 'explainer': _explainer(rows, shown), 'role': role,
+        'again_count': sum(1 for row in rows if row['again'] and row['manage']), 'operator_missing': operator is None,
         'relative_form': forms.RelativeForm() if role != Profile.VIEWER else None,
         'member_form': forms.InviteMemberForm() if role == Profile.OPERATOR else None,
         'members': Profile.objects.filter(role=Profile.MEMBER).select_related('user') if role == Profile.OPERATOR else [],
@@ -171,13 +231,23 @@ def _person_or_404(request, slug):
 def person_page(request, slug):
     person, agent = _person_or_404(request, slug)
     manage = scope.can_manage(request.user, person)
+    known = overview.facts(person)
+    waiting_forms = company_forms.count(person) if manage else 0
+    held = new_letters.held(person) if manage else []
+    first = hh.first_name(person['name'])
+    next_one, states = overview.next_step(
+        person, known, manage=manage, first=first, again=not person['alone'] and bool(person.get('signed_on')) and not person['permission_current'],
+        forms_waiting=waiting_forms, new_letters_waiting=len(held), due=len(removals.due(slug)) if manage else 0)
+    segments, answered = overview.bar(known['outcomes'])
     context = {
         'person': person, 'agent': agent, 'manage': manage, 'results': _results(person),
-        'role': request.user.profile.role, 'forms_waiting': company_forms.count(person) if manage else 0,
-        'new_letters': new_letters.held(person) if manage else [], 'own': person['slug'] == request.user.profile.person_slug,
-        'first': hh.first_name(person['name']),
+        'role': request.user.profile.role, 'forms_waiting': waiting_forms,
+        'new_letters': held, 'own': person['slug'] == request.user.profile.person_slug,
+        'first': first, 'initials': overview.initials(person['name']),
         'scan_form': forms.ScanForm(), 'invite_form': forms.InviteViewerForm(),
         'viewers': ViewAccess.objects.filter(person_slug=slug).select_related('user') if manage else [],
+        'next': next_one, 'steps': [{'n': n, 'name': name, 'state': state} for n, (name, state) in enumerate(zip(overview.STEP_NAMES, states), 1)],
+        'segments': segments, 'answered': answered, 'sent': known['outcomes']['sent'],
     }
     return render(request, 'portal/person.html', context)
 

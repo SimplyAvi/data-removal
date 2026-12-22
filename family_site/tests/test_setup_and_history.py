@@ -6,6 +6,7 @@ data and the Keychain handling stay the letters tool's own; they can fix a wrong
 variants to tick, and read what was sent to each broker and when.
 """
 
+import datetime
 import json
 import os
 from unittest import mock
@@ -85,7 +86,7 @@ class HistoryAndDetailsTests(SiteCase):
 
     def test_the_history_shows_each_broker_what_was_sent_when_and_the_letter(self):
         page = self.operator_client.get('/people/avery-example/history/').content.decode()
-        for words in ('Acme People Finder', 'Example Data Co', 'sent, waiting for an answer', 'Sent 20', 'acme-people@example.com',
+        for words in ('Acme People Finder', 'Example Data Co', 'sent, waiting for an answer', 'Sent ' + datetime.date.today().strftime('%B '), 'acme-people@example.com',
                       'Please delete the personal information of Avery Example.'):
             self.assertIn(words, page)
 

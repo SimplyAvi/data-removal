@@ -316,7 +316,7 @@ class Simulation:
                 page = self.finished(members[owner], members[owner].post('/people/' + slug + '/letters/'))
                 self.check('  first letters sent for ' + name.split()[0] + ' with progress shown', 'Finished.' in page.text and 'Step 3 of 3' in page.text, page.text[-200:])
         history = members['Sam Rivera'].get('/people/maria-rivera/history/').text
-        self.check('history lists each broker, date and the letter', all(w in history for w in ('Acme People Finder', 'Example Data Co', 'Sent 20', 'Deletion request')))
+        self.check('history lists each broker, date and the letter', all(w in history for w in ('Acme People Finder', 'Example Data Co', 'Sent ' + date.today().strftime('%B ') + str(date.today().day), 'Deletion request')))
         (self.out / 'history-maria.html').write_text(history)
 
     def real_tool(self, name):
