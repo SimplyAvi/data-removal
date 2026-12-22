@@ -136,7 +136,8 @@ def run(home, argv, lines, secret='', extra_env=None, stream=False):
     """Run one upstream command. `secret` is removed from anything this function prints.
 
     `stream` leaves the tool's output on the terminal: Microsoft's sign-in prints a code to type
-    into a web page, and that must be seen while the tool waits.
+    into a web page, and that must be seen while the tool waits. `lines` None also leaves the
+    keyboard to the person, for a command whose questions they answer themselves.
     """
     env = os.environ.copy()
     env['FDB_HOME'] = str(home)
@@ -144,9 +145,10 @@ def run(home, argv, lines, secret='', extra_env=None, stream=False):
         env.pop(name, None)
     env.update(extra_env or {})
     command = [sys.executable, script(), *argv]
+    stream = stream or lines is None
     try:
         completed = subprocess.run(
-            command, input='\n'.join(lines) + '\n', text=True, capture_output=not stream,
+            command, input=None if lines is None else '\n'.join(lines) + '\n', text=True, capture_output=not stream,
             cwd=str(ROOT), env=env, check=False)
     except OSError as problem:
         raise HouseholdError('Could not start the letters tool: ' + _short(problem)) from problem
@@ -182,6 +184,15 @@ def setup_person(person, password):
 
 def auto(person):
     return run(Path(person['home']), ['auto', '--send', '--inbox'], [], extra_env=sender_env(person))
+
+
+def at_terminal(person, argv):
+    """One letters-tool command in this person's folder, with the person answering its questions.
+
+    The tool picks its folder from FDB_HOME, not the working folder, so running it by hand in a
+    person's folder would use the default one and, for a relative, skip the launcher's letter hook.
+    """
+    return run(Path(person['home']), argv, None, extra_env=sender_env(person))
 
 
 def _source_on_path():

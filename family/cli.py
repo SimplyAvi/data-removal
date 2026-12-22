@@ -60,6 +60,12 @@ def main(argv=None):
     check.add_argument('--done', default='', help='mark a step done, by its id')
     check.add_argument('--undo', default='', help='clear a step')
 
+    tel = sub.add_parser('telecom', help='the letters tool’s telecom, in one person’s folder: stop their phone company selling their data')
+    tel.add_argument('name')
+    tel.add_argument('carrier', nargs='?', default='', help='their carrier or brand; leave out to see them all')
+    tel.add_argument('--phone', default=None, help='the phone number they have with it; asked if left out')
+    tel.add_argument('--drop', action='store_true', help='it is not theirs: write nothing new to it')
+
     ps_parser = people_search.add_parser(sub)
 
     args = parser.parse_args(argv)
@@ -69,7 +75,7 @@ def main(argv=None):
     try:
         return {
             'setup': cmd_setup, 'form': cmd_form, 'signed': cmd_signed, 'status': cmd_status,
-            'run': cmd_run, 'schedule': cmd_schedule, 'report': cmd_report, 'checklist': cmd_checklist,
+            'run': cmd_run, 'schedule': cmd_schedule, 'report': cmd_report, 'checklist': cmd_checklist, 'telecom': cmd_telecom,
             'people-search': lambda parsed: people_search.dispatch(parsed, ps_parser),
         }[args.command](args) or 0
     except HouseholdError as problem:
@@ -242,6 +248,21 @@ def cmd_checklist(args):
         household.save(data, file)
     extra = _more_lines(person)
     print('\n'.join(checklist.lines_for(person, extra)))
+    return 0
+
+
+def cmd_telecom(args):
+    data, _file = household.load()
+    person = household.find(data, args.name)
+    argv = ['telecom'] + ([args.carrier] if args.carrier else [])
+    if args.phone is not None:
+        argv += ['--phone', args.phone]
+    if args.drop:
+        argv.append('--drop')
+    upstream.at_terminal(person, argv)
+    if args.carrier and not args.drop:
+        # The tool's own closing line says to run its send command, which would use the default folder.
+        print('\nFor ' + person['name'] + ', python3 family.py run sends what it wrote, not the letters tool’s own send.')
     return 0
 
 

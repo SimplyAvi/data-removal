@@ -1,8 +1,10 @@
 """Seventeen free anti-scam steps, plus the one paid option with its price.
 
 The three steps the tools do themselves are marked tool=True. Caller-ID
-unlisting waits for the people-search pass. Carrier opt-out and the password
-leak check are the letters tool's telecom and password commands.
+unlisting waits for the people-search pass. Carrier opt-out is the letters
+tool's telecom command, run by family.py in the person's own folder. The
+password leak check is the tool's password command, which reads no one's
+folder and writes no letter, so it is the same command for everyone.
 """
 
 from .errors import HouseholdError
@@ -26,10 +28,10 @@ STEPS = (
      'detail': 'Forward the scam text to 7726 (SPAM). That reports it to your carrier. Do not reply to the text.'},
     {'id': 'carrier-data', 'group': 'Phone', 'title': 'Carrier data opt-out',
      'url': 'https://www.fcc.gov/consumers/guides/protecting-your-privacy', 'tool': True,
-     'detail': 'Stop the carrier selling or sharing customer data. In this person’s folder, run: python3 fuck_data_brokers.py telecom'},
+     'detail': 'Stop the carrier selling or sharing customer data. In the project folder, run: python3 family.py telecom {person}'},
     {'id': 'password-leak', 'group': 'Email', 'title': 'Password leak check',
      'url': 'https://haveibeenpwned.com/Passwords', 'tool': True,
-     'detail': 'Check a password without sending it whole. In this person’s folder, run: python3 fuck_data_brokers.py password'},
+     'detail': 'Check a password without sending it whole. It reads no one’s records. In the project folder, run: python3 fuck_data_brokers.py password'},
     {'id': 'breach-alerts', 'group': 'Email', 'title': 'Breach alerts',
      'url': 'https://haveibeenpwned.com/NotifyMe', 'tool': False,
      'detail': 'Get a free email when an address shows up in a new breach. Use the mailbox you send these requests from, not an address brokers already know, if you can.'},
@@ -109,7 +111,8 @@ def lines_for(person, extra=()):
         tool = ' The tool does this.' if item['tool'] else ''
         rows.append(str(number) + '. ' + item['title'] + ' [' + mark_word + ']' + tool)
         rows.append('   ' + item['url'])
-        rows.append('   ' + item['detail'])
+        # The slug, not the name: family.py finds a person by either, and a slug needs no shell quoting.
+        rows.append('   ' + item['detail'].replace('{person}', person['slug']))
     rows.append('')
     rows.append('Paid, optional: ' + PAID['title'] + ', ' + PAID['price'])
     rows.append('   ' + PAID['url'])
