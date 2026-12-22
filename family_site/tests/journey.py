@@ -62,8 +62,14 @@ class Journey(unittest.TestCase):
     def sign_in(self, address):
         """The person signs in in their browser with the code mailed to them."""
         video = os.environ.get('FAMILY_JOURNEY_VIDEO')
-        page = (self.chrome.new_context(record_video_dir=video, record_video_size={'width': 1280, 'height': 800},
-                                        viewport={'width': 1280, 'height': 800}).new_page() if video else self.chrome.new_page())
+        if video:
+            # A recording is finished only when its context closes.
+            context = self.chrome.new_context(record_video_dir=video, record_video_size={'width': 1280, 'height': 800},
+                                              viewport={'width': 1280, 'height': 800})
+            self.addCleanup(context.close)
+            page = context.new_page()
+        else:
+            page = self.chrome.new_page()
         page.goto(self.sim.base + '/sign-in/')
         before = len(self.sim.mail.messages)
         page.fill('input[name=email]', address)

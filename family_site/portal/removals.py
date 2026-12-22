@@ -96,7 +96,8 @@ def pass_sent_on(person, site):
         keys = [site.pass_name + '|' + ps_run.label(person)]
     except HouseholdError:
         return None
-    if household.eligible(household.load()[0])[0]['slug'] == person['slug']:
+    runners = household.eligible(household.load()[0])
+    if runners and runners[0]['slug'] == person['slug']:
         keys.append(site.pass_name)
     for key in keys:
         stamp = ((state.get('optOuts') or {}).get(key) or {}).get('lastSuccess')
