@@ -4,7 +4,7 @@ import argparse
 import getpass
 import sys
 
-from . import checklist, form, household, report, schedule, upstream
+from . import checklist, form, household, people_search, ps_config, ps_install, report, schedule, upstream
 from .errors import HouseholdError
 
 
@@ -33,6 +33,9 @@ def main(argv=None):
     who = setup.add_mutually_exclusive_group()
     who.add_argument('--you', action='store_true', help='this person is you, the one running the tool')
     who.add_argument('--member', action='store_true', help='this person is a family member')
+    setup.add_argument('--zip', default='', help='ZIP code (asked only once the people-search tool is installed)')
+    setup.add_argument('--phone', default='', help='10-digit US phone (asked only once the people-search tool is installed)')
+    setup.add_argument('--aliases', default='', help='other names used, separated by commas (people-search only)')
     setup.add_argument('--child', action='store_true', help='under 18; a parent or guardian signs')
     setup.add_argument('--guardian', default='')
 
@@ -57,6 +60,8 @@ def main(argv=None):
     check.add_argument('--done', default='', help='mark a step done, by its id')
     check.add_argument('--undo', default='', help='clear a step')
 
+    ps_parser = people_search.add_parser(sub)
+
     args = parser.parse_args(argv)
     if not args.command:
         parser.print_help()
@@ -65,6 +70,7 @@ def main(argv=None):
         return {
             'setup': cmd_setup, 'form': cmd_form, 'signed': cmd_signed, 'status': cmd_status,
             'run': cmd_run, 'schedule': cmd_schedule, 'report': cmd_report, 'checklist': cmd_checklist,
+            'people-search': lambda parsed: people_search.dispatch(parsed, ps_parser),
         }[args.command](args) or 0
     except HouseholdError as problem:
         print(problem, file=sys.stderr)
@@ -112,9 +118,10 @@ def cmd_setup(args):
         private = args.privacy_only
         if private is None:
             private = _yes(_ask('Is ' + mailbox + ' new, and used only for these requests? Brokers are then not given it to search by. (y/n)', 'n'))
+    extra = _people_search_answers(args, data, name)
     person = household.add_or_edit(
         data, name=name, emails=_split_emails(emails), city=city, state=state, mailbox=mailbox,
-        you=you, child=child, guardian=guardian, smtp_server=smtp_server, graph_client_id=client_id, private=private)
+        you=you, child=child, guardian=guardian, smtp_server=smtp_server, graph_client_id=client_id, private=private, **extra)
     password = ''
     if kind != 'graph':
         whose = 'the mailbox ' + person['mailbox'] + (' that sends for ' + person['name'] if shared else '')
@@ -138,6 +145,17 @@ def cmd_setup(args):
 def operator_mailbox(data):
     operator = household.captain(data)
     return operator['mailbox'] if operator else ''
+
+
+def _people_search_answers(args, data, name):
+    """ZIP, phone and aliases are asked only once the people-search tool is installed."""
+    if not ps_install.is_installed():
+        return {}
+    existing = next((p for p in data['people'] if p['name'].casefold() == ' '.join(name.split()).casefold()), {})
+    zip_code = args.zip or _ask('ZIP code', existing.get('zip', ''))
+    phone = args.phone or _ask('Phone number (10 digits, blank if none)', existing.get('phone', ''))
+    aliases = [part.strip() for part in args.aliases.split(',') if part.strip()] if args.aliases else None
+    return {'zip_code': ps_config.clean_zip(zip_code), 'phone': ps_config.clean_phone(phone) if phone.strip() else '', 'aliases': aliases}
 
 
 def cmd_form(args):

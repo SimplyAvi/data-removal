@@ -9,7 +9,7 @@ import json
 from datetime import date
 from pathlib import Path
 
-from . import checklist, paths
+from . import checklist, paths, ps_run
 
 WAITING = {'sent', 'acknowledged', 'answered'}
 SETTLED = {'done', 'no_record', 'suppressed'}
@@ -91,6 +91,23 @@ def load_state(person):
     return state if isinstance(state, dict) else {}
 
 
+def people_search_html(person):
+    """The people-search results from the last pass, or nothing when that tool has not run."""
+    saved = ps_run.load_results()
+    counts = (saved.get('people') or {}).get(person.get('slug'))
+    if not counts:
+        return ''
+    e = html.escape
+    sites = counts.get('needs_sites') or []
+    needs = ('\n<p>Needs you: ' + ', '.join(e(site) for site in sites)
+             + '. Click any confirmation email, then run: python3 family.py people-search run</p>') if sites else ''
+    return ('<h3>People-search sites</h3>\n<p>Last pass ' + e(str(saved.get('last_run_on', ''))) + '.</p>\n<table>\n'
+            '<tr><th>Found</th><th>Submitted</th><th>Confirmed</th><th>Needs you</th></tr>\n<tr><td>'
+            + str(counts.get('found', 0)) + '</td><td>' + str(counts.get('submitted', 0)) + '</td><td>'
+            + str(counts.get('confirmed', 0)) + '</td><td>' + str(counts.get('needs_you', 0)) + '</td></tr>\n</table>'
+            + needs)
+
+
 def render(data, day=None):
     year, which = quarter(day)
     e = html.escape
@@ -114,6 +131,7 @@ Checklist: ''' + str(done) + ' of ' + str(total) + ''' free steps done.</p>
 + '''</td><td>''' + str(counts['refused']) + '''</td><td>''' + str(counts['id_demanded']) + '''</td><td>'''
 + str(counts['waiting']) + '''</td><td>''' + str(counts['forms_waiting']) + '''</td></tr>
 </table>
+''' + people_search_html(person) + '''
 <h3>Complaint routes</h3>
 <ul>''' + route_html + '''</ul>
 </section>''')

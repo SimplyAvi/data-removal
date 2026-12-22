@@ -108,7 +108,7 @@ def check_emails(emails, mailbox, allow_same=False):
     return cleaned
 
 
-def add_or_edit(data, *, name, emails, city, state, mailbox, you, child, guardian, smtp_server='', graph_client_id='', private=False):
+def add_or_edit(data, *, name, emails, city, state, mailbox, you, child, guardian, smtp_server='', graph_client_id='', private=False, zip_code='', phone='', aliases=None):
     name = ' '.join(name.split())
     city = ' '.join(city.split())
     state = ' '.join(state.split())
@@ -145,6 +145,7 @@ def add_or_edit(data, *, name, emails, city, state, mailbox, you, child, guardia
         person.update(name=name, emails=emails, city=city, state=state, place=place, mailbox=mailbox,
                       mailbox_owner=owner, mailbox_private=bool(private), smtp_server=smtp_server, graph_client_id=graph_client_id,
                       child=bool(child), guardian=guardian if child else '')
+        _set_people_search(person, zip_code, phone, aliases)
         if you:
             person['role'] = 'captain'
     else:
@@ -157,9 +158,20 @@ def add_or_edit(data, *, name, emails, city, state, mailbox, you, child, guardia
             'checklist': {}, 'added': today(),
         }
         data['people'].append(person)
+        _set_people_search(person, zip_code, phone, aliases)
     person['home'] = str(person_home(person['slug']))
     person['updated'] = today()
     return person
+
+
+def _set_people_search(person, zip_code, phone, aliases):
+    """Details only the people-search tool uses. An empty value keeps what is already saved."""
+    if zip_code:
+        person['zip'] = zip_code
+    if phone:
+        person['phone'] = phone
+    if aliases is not None:
+        person['aliases'] = [' '.join(item.split()) for item in aliases if item.strip()]
 
 
 def place_for_state(state_name):
