@@ -104,10 +104,11 @@ class BrokerSearchJourney(unittest.TestCase):
         # The search stops at TruePeopleSearch's check and says so on the page and in a notification.
         self.search(sam)
         self.wait_for(sam, CHECK_NOTE)
-        self.assertIn(CHECK_NOTE, self.notes.read_text())
         self.brokers.answer_check()
         self.wait_for(sam, 'Finished.')
         self.assertIn('TruePeopleSearch: thank you, the check was answered.', sam.inner_text('body'))
+        # The notification is sent just after the page's line, so it is read once the search is over.
+        self.assertIn(CHECK_NOTE, self.notes.read_text())
         sam.click('text=See what each site lists')
 
         # What each site showed, where and when, with a picture and a copy of each page.
