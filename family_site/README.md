@@ -15,8 +15,8 @@ After `site install` and `site start`, nothing else needs Terminal: open the set
 
 | Person | Sees | Can |
 | --- | --- | --- |
-| Operator (the one who ran setup) | everyone | invite members, add relatives, send letters, record or mark forms, answer the new letters warning |
-| Member (invited by the operator) | their household | add relatives, mail approval links, upload scans, fix details, invite a relative to view, send first letters, record or mark forms, answer the new letters warning |
+| Operator (the one who ran setup) | everyone | invite members, add relatives, send letters, record or mark forms, answer the new letters warning, log unwanted contacts and send stop requests |
+| Member (invited by the operator) | their household | add relatives, mail approval links, upload scans, fix details, invite a relative to view, send first letters, record or mark forms, answer the new letters warning, log unwanted contacts and send stop requests |
 | Viewer (invited by a member, optional) | only their own results | read |
 
 There is no sign-up page. An account exists only because someone invited that address. Sign-in codes last 10 minutes, allow 3 tries, and are rate-limited. The site's own mail goes from the operator's mailbox using the letters tool's saved settings (the Keychain entry beside them) and names first names only.
@@ -47,6 +47,16 @@ Phone-only steps go to the person as one page, printed or mailed as a link that 
 
 The permission in `family/form.py` now also covers asking companies to stop marketing calls, texts and mail, including on do-not-call lists. A relative who signed the earlier, brokers-only form (no `signed_scope` in their record) has the company-facing steps shown as waiting. The home page offers to mail each of them a new approval link, and the steps open once they sign again. The operator and a member on their own mailbox never wait. The printed form carries “Permission wording number: 2”. A paper scan counts as the wider permission only when the uploader ticks that the scan shows that number (`family.py signed NAME FILE --wider` in Terminal); an unticked scan is recorded as the earlier, brokers-only permission.
 
+## Unwanted calls, texts and letters
+
+Each person's Stop page ends, after its steps, with Got an unwanted call, text or letter? The member who manages the person picks what came (call, text or letter), the date, the company's name, and optionally the company's number, email or postal address from the call, text or envelope. The site keeps each one and shows counts per month by kind, with the change from the month before, so the household sees whether calls and mail drop. What happens next depends on the contact, in this order:
+
+1. **It looks like a scam** (a ticked box, or words in the name or note, for money, gift cards or crypto; a code, password or PIN; a threat; or a claimed government agency). Nothing is written. The page shows how to report it at ReportFraud.ftc.gov and donotcall.gov, and how to block the number.
+2. **The company is on the letters tool's broker list for that person** (same name, ignoring Inc., LLC and punctuation; platforms such as retailers' apps are left out). That broker's first letter is written and sent now, through the letters tool in that person's folder, so the usual letter hook adds the relative's permission sentence. A broker already written to is not written to twice. A broker with only a web form gets its form sheet on the person's forms page. Nothing goes before the person's first letters have started.
+3. **Anyone else** gets a stop request in the person's name: stop calling (a company-specific do-not-call request, which FCC rules give callers 10 business days to honor), stop texting, stop mailing, and stop selling, renting or sharing their name, number and address. It goes by email from the mailbox that sends for the person when an email address is given, with the sentence that the member sends it with the person's signed permission for a relative. With only a postal address, the site makes a printable letter instead (an 82 cent stamp). With neither, nothing is written and the page says what is needed.
+
+Each request is recorded on the person's history page with a follow-up date 30 days on. Once the date passes, the Stop page lists it under Follow-ups with Stopped and Still coming buttons, which the managing member presses and the site records; a request answered Stopped leaves the list and is counted. A request sends only the person's name, phone number on file, and city, state and ZIP, never their other emails or names. The same company is not asked again within those 30 days, and a person gets at most five stop-request emails a day. For a relative the stop request follows the relatives answer: the member sends it once the relative has signed the wider permission, and until then the contact is logged and marked waiting. A broker's letter needs only the earlier brokers-only permission. Only the member who manages the person can log; a viewer sees the counts.
+
 State lists, carrier pages and prices were read or searched on 22 December 2026. Re-check a price before relying on it. Some sites (OptOutPrescreen, Mississippi, Massachusetts, Mint, Spectrum, California's privacy page) refuse automated reads, so those links were not opened by a program.
 
 ## Tests
@@ -57,7 +67,7 @@ python3 -m unittest                                                       # the 
 ~/FamilyDataRemoval/site-venv/bin/python -m family_site.simulate --out <folder>           # made-up households, stand-in mail
 ```
 
-The simulation drives the real server over HTTP with a stand-in mail server (TLS, with the certificate checked) and a stand-in letters tool that sends nothing.
+The simulation drives the real server over HTTP with a stand-in mail server (TLS, with the certificate checked) and a stand-in letters tool that sends nothing for the first letters. The stop-sender step also runs the real letters tool in two people's folders, and its broker letter and stop requests are mailed to the stand-in server.
 
 ## Where to host it (prices checked December 2026)
 

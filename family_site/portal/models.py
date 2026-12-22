@@ -60,3 +60,47 @@ class PhoneLink(models.Model):
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name='+')
     created = models.DateTimeField(auto_now_add=True)
     expires = models.DateTimeField()
+
+
+class Contact(models.Model):
+    """One unwanted call, text or letter a member logged for a person, and what the site did about it."""
+    CALL, TEXT, LETTER = 'call', 'text', 'letter'
+    person_slug = models.CharField(max_length=60, db_index=True)
+    kind = models.CharField(max_length=6)
+    happened_on = models.DateField()
+    company = models.CharField(max_length=120)
+    number = models.CharField(max_length=40, blank=True, default='')
+    email = models.CharField(max_length=254, blank=True, default='')
+    postal = models.CharField(max_length=300, blank=True, default='')
+    note = models.CharField(max_length=300, blank=True, default='')
+    # Comma-separated reasons it looked like a scam (family.contacts.SCAM_FLAGS); empty when it did not.
+    scam_reasons = models.CharField(max_length=60, blank=True, default='')
+    outcome = models.CharField(max_length=20, default='nothing')
+    detail = models.CharField(max_length=300, blank=True, default='')
+    ref = models.CharField(max_length=40, blank=True, default='')
+    sent_to = models.CharField(max_length=254, blank=True, default='')
+    sent_on = models.DateField(null=True, blank=True)
+    follow_up_on = models.DateField(null=True, blank=True)
+    # What the member saw once the follow-up came due: '' not yet answered, 'stopped' or 'still_coming'.
+    answer = models.CharField(max_length=12, blank=True, default='')
+    subject = models.CharField(max_length=200, blank=True, default='')
+    body = models.TextField(blank=True, default='')
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name='+')
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-happened_on', '-id']
+
+    WORDS = {
+        'scam': 'Looks like a scam, nothing written', 'broker_letter': 'The broker\'s letter was sent', 'broker_form': 'The broker\'s form sheet is ready',
+        'broker_already': 'The broker already has the request', 'email': 'Stop request emailed', 'letter': 'Printable stop letter ready',
+        'repeat': 'Already asked, not sent again', 'waiting': 'Waiting for a signature', 'nothing': 'Nothing written',
+    }
+
+    @property
+    def outcome_words(self):
+        return self.WORDS.get(self.outcome, self.outcome)
+
+    @property
+    def acted(self):
+        return self.outcome in ('broker_letter', 'broker_form', 'broker_already', 'email', 'letter')

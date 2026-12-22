@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Letter to {{ item.company }}</title>
+<style>
+ @page { size: letter; margin: 0.9in; }
+ body { font: 16px/1.5 Georgia, serif; color: #111; max-width: 40rem; margin: 2rem auto; }
+ .to, .from { white-space: pre-line; margin: 0 0 1.2rem; } .body { white-space: pre-line; }
+ .sign { margin-top: 2.2rem; border-top: 1px solid #111; width: 18rem; padding-top: .3rem; }
+ .note { color: #444; font-size: .85rem; border: 1px dashed #888; padding: .5rem .8rem; margin-bottom: 1.5rem; }
+ @media print { .note { display: none; } }
+</style></head><body>
+<p class="note">Print this page, sign it, and mail it with an {{ stamp }} stamp (the first-class letter rate). This note does not print. {% if not person.alone %}Have {{ person.name }} sign it.{% endif %}</p>
+<p class="from">{{ person.name }}
+Return address: ______________________________________
+{{ person.city }}, {{ person.state }}{% if person.zip %} {{ person.zip }}{% endif %}</p>
+<p class="to">{{ item.company }}
+{{ item.postal }}</p>
+<p><strong>{{ item.subject }}</strong></p>
+<p class="body">{{ item.body }}</p>
+<p class="sign">Signature of {{ person.name }}</p>
+<p>Date: {{ item.sent_on|date:"F j, Y" }}</p>
+</body></html>

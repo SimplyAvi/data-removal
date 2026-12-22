@@ -1,20 +1,21 @@
 """The Stop calls, texts and mail page, its printable phone page, and the emailed phone page."""
 
 import secrets
-from datetime import timedelta
+from datetime import date, timedelta
 
 from django.contrib import messages
 from django.db import transaction
 from django.http import Http404
-from django.shortcuts import redirect, render
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods, require_POST
 
-from family import stop
+from family import contacts, household, stop
 
-from . import approvals, forms, hh, mail, notify, scope
+from . import approvals, forms, hh, mail, notify, scope, stopsend
 from .approvals import _digest
-from .models import PhoneLink
+from .models import Contact, PhoneLink
 from .views import _managed, _person_or_404, ready
 
 PHONE_LINK_DAYS = 30
@@ -31,17 +32,65 @@ def _profile_form(person):
                                           'landline': person.get('landline', False), 'mail_for': person.get('mail_for', '')})
 
 
-@ready
-def stop_page(request, slug):
+def _page(request, slug, contact_form=None):
     person, _agent = _person_or_404(request, slug)
     manage = scope.can_manage(request.user, person)
     rows = stop.steps_for(person)
     done, total = stop.progress(person)
+    logged = list(Contact.objects.filter(person_slug=slug))
+    today = date.fromisoformat(household.today())
+    latest = next((item for item in logged if str(item.pk) == request.GET.get('logged', '')), None)
     return render(request, 'portal/stop.html', {
+        'contact_form': contact_form or forms.ContactForm(initial={'happened_on': today.isoformat()}),
+        'months': contacts.months([(item.happened_on, item.kind) for item in logged]), 'kinds': contacts.KIND_PLURAL,
+        'recent': logged[:8], 'latest': latest, 'latest_reasons': [contacts.SCAM_FLAGS[flag] for flag in (latest.scam_reasons.split(',') if latest and latest.scam_reasons else [])],
+        'latest_blocking': contacts.block_steps(latest.number if latest else ''),
+        'due': [item for item in logged if item.follow_up_on and item.follow_up_on <= today and item.outcome in stopsend.TAKEN and not item.answer],
+        'still_coming': [item for item in logged if item.answer == 'still_coming'
+                         and not any(other.company.lower() == item.company.lower() and other.pk > item.pk for other in logged)],
+        'answered': (lambda asked: {'stopped': sum(1 for item in asked if item.answer == 'stopped'), 'asked': len(asked)})(
+            [item for item in logged if item.outcome in stopsend.TAKEN and item.answer]),
+        'report_sites': contacts.REPORT_SITES, 'stamp': contacts.STAMP, 'cannot_write': not stop.permission_current(person),
         'person': person, 'manage': manage, 'groups': _grouped(rows), 'done': done, 'total': total,
         'waiting': sum(1 for row in rows if row['waiting']), 'profile_form': _profile_form(person),
         'phone_count': len(stop.phone_steps(person)), 'phone_to': person.get('approval_email') or '',
     })
+
+
+@ready
+def stop_page(request, slug):
+    return _page(request, slug)
+
+
+@ready
+@require_POST
+def contact_add(request, slug):
+    person = _managed(request, slug)
+    form = forms.ContactForm(request.POST)
+    if not form.is_valid():
+        return _page(request, slug, form)
+    saved = stopsend.handle(request.user, person, form.cleaned_data)
+    return redirect(reverse('stop', kwargs={'slug': slug}) + '?logged=' + str(saved.pk) + '#logged')
+
+
+@ready
+@require_POST
+def contact_answer(request, slug, contact_id):
+    _managed(request, slug)
+    item = get_object_or_404(Contact, pk=contact_id, person_slug=slug, outcome__in=stopsend.TAKEN)
+    answer = request.POST.get('answer', '')
+    if answer not in ('stopped', 'still_coming'):
+        raise Http404
+    item.answer = answer
+    item.save(update_fields=['answer'])
+    return redirect(reverse('stop', kwargs={'slug': slug}) + '#follow-ups')
+
+
+@ready
+def contact_letter(request, slug, contact_id):
+    person = _managed(request, slug)
+    item = get_object_or_404(Contact, pk=contact_id, person_slug=slug, outcome='letter')
+    return render(request, 'portal/contact_letter.html', {'person': person, 'item': item, 'stamp': contacts.STAMP})
 
 
 @ready

@@ -83,3 +83,32 @@ class OperatorMailBackend(BaseEmailBackend):
             if not self.fail_silently:
                 raise MailError('The mail server did not take the message: ' + str(problem)[:200]) from None
         return sent
+
+
+def send_as(slug, to, subject, body):
+    """Send one plain mail to a company from one person's saved mailbox, the one that sends that person's letters.
+
+    The site's own mail uses the operator's mailbox; a stop request goes from the mailbox of whoever sends for the
+    person, so a company that replies writes to them. Returns the address it went from.
+    """
+    from email.message import EmailMessage
+    from email.utils import formatdate, make_msgid
+    sender, options, password, context = connection_for(slug)
+    message = EmailMessage()
+    message['From'], message['To'], message['Subject'] = sender, to, subject
+    message['Date'], message['Message-ID'] = formatdate(), make_msgid(domain=sender.rsplit('@', 1)[-1])
+    message.set_content(body)
+    host, port, implicit = options['host'], options['port'], options['implicit']
+    try:
+        client = (smtplib.SMTP_SSL(host, port, local_hostname='localhost', timeout=30, context=context) if implicit
+                  else smtplib.SMTP(host, port, local_hostname='localhost', timeout=30))
+        with client as server:
+            if not implicit:
+                server.starttls(context=context)
+            server.login(options['user'], password)
+            refused = server.send_message(message)
+    except (smtplib.SMTPException, OSError) as problem:
+        raise MailError('The mail server did not take the message: ' + str(problem)[:200]) from None
+    if refused:
+        raise MailError('The mail server refused the address ' + to + '.')
+    return sender

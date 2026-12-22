@@ -29,4 +29,30 @@
 {% else %}<input type="hidden" name="action" value="done"><button type="submit">Done</button>{% endif %}</form>{% endif %}
 </div>
 {% endfor %}{% endfor %}
+{% if latest %}<div class="card" id="logged"><strong>{{ latest.kind|capfirst }} from {{ latest.company }}, {{ latest.happened_on|date:"F j, Y" }}: logged</strong>
+{% if latest.outcome == 'scam' %}
+<p><span class="pill bad">Looks like a scam</span> Nothing was written to them. Why: {{ latest_reasons|join:"; " }}.</p>
+<p>Report it, then block the number:</p>
+<ul>{% for name, url, why in report_sites %}<li><a href="{{ url }}" rel="noopener noreferrer"><strong>{{ name }}</strong></a>: {{ why }}</li>{% endfor %}</ul>
+<ol>{% for line in latest_blocking %}<li>{{ line }}</li>{% endfor %}</ol>
+{% else %}<p><span class="pill {% if latest.acted %}ok{% endif %}">{{ latest.outcome_words }}</span> {{ latest.detail }}</p>
+{% if latest.outcome == 'letter' %}<p><a href="{% url 'contact_letter' person.slug latest.pk %}">Open the letter to print</a> · mail it with an {{ stamp }} stamp</p>{% endif %}
+{% if latest.follow_up_on %}<p class="muted">Follow up on {{ latest.follow_up_on|date:"F j, Y" }}: if it has not stopped, log the next one here.</p>{% endif %}
+{% endif %}</div>{% endif %}
+{% if due or still_coming or answered.asked %}<div class="card" id="follow-ups"><strong>Follow-ups</strong>
+{% if answered.asked %}<p class="muted">{{ answered.stopped }} of {{ answered.asked }} answered request{{ answered.asked|pluralize }} stopped.</p>{% endif %}
+{% if due %}<p>Due now. Has it stopped?</p><ul>{% for item in due %}<li>{{ item.company }}: asked {{ item.sent_on|date:"F j" }}.
+{% if manage %}<form method="post" action="{% url 'contact_answer' person.slug item.pk %}" style="display:inline">{% csrf_token %}<button class="plain" type="submit" name="answer" value="stopped">Stopped</button> <button class="plain" type="submit" name="answer" value="still_coming">Still coming</button></form>{% endif %}</li>{% endfor %}</ul>{% endif %}
+{% if still_coming %}<p>Still coming. Log the next one below, or report it at <a href="https://www.donotcall.gov/report.html" rel="noopener noreferrer">donotcall.gov</a>:</p><ul>{% for item in still_coming %}<li>{{ item.company }}: asked {{ item.sent_on|date:"F j" }}.</li>{% endfor %}</ul>{% endif %}</div>{% endif %}
+<h2>Got an unwanted call, text or letter?</h2>
+{% if manage %}<form method="post" action="{% url 'contact_add' person.slug %}" class="card" id="contact">{% csrf_token %}
+<p class="muted">Log it here. The site counts them each month so you can see whether they drop. A scam-looking one gets nothing written. A company on the broker list gets its letter. Anyone else gets a stop request in {{ person.name }}’s name: stop calling, texting and mailing, and stop selling or sharing their details.{% if cannot_write %} For {{ person.name }}, only the log and the broker list are used until they sign the wider permission.{% endif %}</p>
+{{ contact_form.as_p }}<button type="submit">Log it and act</button></form>
+{% else %}<p class="muted">Only the person who manages {{ person.name }} can log one.</p>{% endif %}
+<div class="card"><strong>Unwanted contacts per month</strong>
+{% if months %}<table><tr><th>Month</th>{% for key, label in kinds.items %}<th>{{ label }}</th>{% endfor %}<th>Total</th></tr>
+{% for row in months %}<tr><td>{{ row.label }}</td>{% for cell in row.cells %}<td>{{ cell.count }}{% if cell.change %} <span class="muted">({{ cell.change }})</span>{% endif %}</td>{% endfor %}<td>{{ row.total }}</td></tr>{% endfor %}</table>
+<p class="muted">Up and down compare with the month before. Fewer calls and letters over the months means the steps below are working.</p>
+{% else %}<p class="muted">Nothing logged yet.</p>{% endif %}
+{% if recent %}<details><summary>Latest {{ recent|length }} logged</summary><ul>{% for item in recent %}<li>{{ item.happened_on|date:"M j" }} · {{ item.kind }} · {{ item.company }} · {{ item.outcome_words }}</li>{% endfor %}</ul></details>{% endif %}</div>
 {% endblock %}
