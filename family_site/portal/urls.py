@@ -20,5 +20,7 @@ urlpatterns = [
     path('people/<slug:slug>/names/', views_more.suggestions, name='suggestions'),
     path('people/<slug:slug>/names/add/', views_more.add_variants, name='add_variants'),
     path('people/<slug:slug>/history/', views_more.history_page, name='history'),
+    path('people/<slug:slug>/forms/', views_more.forms_page, name='forms'),
+    path('people/<slug:slug>/forms/submitted/', views_more.form_submitted, name='form_submitted'),
     path('approve/<str:token>/', views.approve, name='approve'),
 ]

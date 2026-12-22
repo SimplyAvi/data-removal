@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Forms to fill in for {{ person.name }}</h1>
+<p class="muted">These companies take requests only through their own form, so no letter can go to them. For each one, open their form, give them only what is shown here, do their CAPTCHA and submit it yourself. Then press <strong>I submitted it</strong>: that starts the time they have to answer.</p>
+<p class="muted">First check that the page takes privacy requests, and avoid signup and trial forms. Choose "delete" and "do not sell or share" where offered. If a form demands a photo of ID, do not send one and leave that form here.</p>
+{% for form in forms %}
+<div class="card">
+<div class="row"><strong>{{ form.company }}</strong><span class="muted">{% if form.reminder %}reminder · {% endif %}reference {{ form.ref }}</span></div>
+{% if form.url %}<p><a href="{{ form.url }}" target="_blank" rel="noopener noreferrer">Open their form</a></p>{% endif %}
+{% if form.guidance %}<p>{{ form.guidance }}</p>{% endif %}
+{% if form.needs %}<p><strong>It needs:</strong> {{ form.needs }}.</p>{% endif %}
+{% if form.note %}<p><strong>What it asks:</strong> {{ form.note }}</p>{% endif %}
+{% if form.hold %}<p class="bad">What this form asks was not checked again since it changed. Read the page before you enter anything.</p>
+{% elif form.details %}<table class="details">{% for label, value in form.details %}<tr><th>{{ label }}</th><td>{{ value }}</td></tr>{% endfor %}</table>
+{% else %}<p class="muted">Paste the request text only if the page has a box for it. Enter {{ first }}'s own contact or device details on the company's page.</p>{% endif %}
+<details class="paste"><summary>The request text to paste</summary><pre class="log">{{ form.text }}</pre></details>
+<form method="post" action="{% url 'form_submitted' person.slug %}">{% csrf_token %}<input type="hidden" name="ref" value="{{ form.ref }}"><button>I submitted it</button></form>
+</div>
+{% empty %}<div class="card"><p>No forms wait for {{ first }}.</p></div>{% endfor %}
+<p><a href="{% url 'person' person.slug %}">Back to {{ person.name }}</a> · <a href="{% url 'history' person.slug %}">What was sent</a></p>
+{% endblock %}

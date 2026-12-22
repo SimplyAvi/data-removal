@@ -8,7 +8,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 
 from family import household, upstream
 
-from . import accounts, forms, hh, history, jobs, mail, names, scope, setup
+from . import accounts, company_forms, forms, hh, history, jobs, mail, names, scope, setup
 from .models import Job, Profile
 from .views import _person_or_404, _managed, ready
 
@@ -54,7 +54,8 @@ def job_page(request, job_id):
     person, _agent = _person_or_404(request, job.person_slug)
     if not scope.can_manage(request.user, person):
         raise Http404()
-    return render(request, 'portal/job.html', {'job': job, 'person': person})
+    forms_waiting = company_forms.count(person) if job.kind == 'first_letters' and job.state != 'running' else 0
+    return render(request, 'portal/job.html', {'job': job, 'person': person, 'forms_waiting': forms_waiting})
 
 
 @ready
@@ -82,6 +83,26 @@ def send_letters(request, slug):
         return redirect('person', slug=slug)
     job = jobs.start('first_letters', slug, steps, request.user)
     return redirect('job', job_id=job.pk)
+
+
+@ready
+def forms_page(request, slug):
+    person = _managed(request, slug)
+    return render(request, 'portal/forms.html', {'person': person, 'forms': company_forms.waiting(person), 'first': hh.first_name(person['name'])})
+
+
+@ready
+@require_POST
+def form_submitted(request, slug):
+    person = _managed(request, slug)
+    try:
+        company, due = company_forms.record(person, request.POST.get('ref', '').strip())
+    except hh.HouseholdError as problem:
+        messages.error(request, str(problem))
+    else:
+        messages.success(request, 'Recorded the ' + company + ' form as submitted for ' + hh.first_name(person['name'])
+                         + '. ' + company + ' has until ' + due + ' to answer.')
+    return redirect('forms', slug=slug)
 
 
 @ready

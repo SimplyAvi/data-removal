@@ -15,8 +15,8 @@ After `site install` and `site start`, nothing else needs Terminal: open the set
 
 | Person | Sees | Can |
 | --- | --- | --- |
-| Operator (the one who ran setup) | everyone | invite members, add relatives, send letters |
-| Member (invited by the operator) | their household | add relatives, mail approval links, upload scans, fix details, invite a relative to view, send first letters |
+| Operator (the one who ran setup) | everyone | invite members, add relatives, send letters, record submitted forms |
+| Member (invited by the operator) | their household | add relatives, mail approval links, upload scans, fix details, invite a relative to view, send first letters, record submitted forms |
 | Viewer (invited by a member, optional) | only their own results | read |
 
 There is no sign-up page. An account exists only because someone invited that address. Sign-in codes last 10 minutes, allow 3 tries, and are rate-limited. The site's own mail goes from the operator's mailbox using the letters tool's saved settings (the Keychain entry beside them) and names first names only.
@@ -26,6 +26,10 @@ There is no sign-up page. An account exists only because someone invited that ad
 A member adds a relative (full name, city, state; ZIP, phone, other names optional) through `family/household.py`, so `household.json` stays the one record. The relative gets a mailed link, asks for a code to the same address, reads the `family/form.py` text naming the member as agent, types their full name and ticks the box. The site saves the signed copy with date, time and address, and sets `signed_on`. A paper scan can be uploaded instead, and a guardian signs for a child. Nothing runs for a relative until signed.
 
 A member enters their own details and their own mailbox (Gmail, Yahoo, iCloud, AOL, or another provider with its sending server; not Outlook, Hotmail or Live yet; the app password goes into the Keychain through the letters tool). Their relatives' letters go from that mailbox, naming the member as the sender, and the member's own record asks for themselves, so nobody signs for them. The operator's mailbox sends only the operator's people and the site's own mail. The Your mailbox page lets a member or the operator save the app password again, which also refreshes the folders of their relatives whose letters have started. Dates use the Mac's own time zone.
+
+## Forms to fill in
+
+Some companies take requests only through their own form. The household list and each person's page show how many forms wait in that person's letters folder, and the first letters page points to them too. The forms page lists each one with a link to their form, the details to give and the request text. After submitting a form on the company's site, press I submitted it: the site runs the letters tool's `sent` in that person's own folder, through the family launcher, and shows the date their answer is due. The operator and the member who manages the person see the page; a viewer does not.
 
 ## Tests
 

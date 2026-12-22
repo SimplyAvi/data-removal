@@ -1,5 +1,6 @@
 """Shared fixtures: a scratch household with one operator, a stand-in letters tool and an in-memory outbox."""
 
+import json
 import os
 import re
 import sys
@@ -53,6 +54,17 @@ class SiteCase(TestCase):
         household.save(data, file)
         accounts.ensure_operator()
         self.operator = accounts.find(OPERATOR_MAILBOX)
+
+    def write_mail_settings(self, folder='avery-example', address=OPERATOR_MAILBOX):
+        """What setup --mail smtp --remember saved for one mailbox, with the password supplied the way the letters tool allows."""
+        home = self.root / 'home' / 'people' / folder
+        settings = {'email': address, 'transport': 'smtp', 'remember': False,
+                    'SMTP': {'server': 'smtp.example.com:465', 'security': 'ssl', 'user': address},
+                    'IMAP': {'server': 'imap.example.com:993', 'security': 'ssl', 'user': address}}
+        (home / 'mail.json').write_text(json.dumps(settings))
+        patch = mock.patch.dict(os.environ, {'FDB_SMTP_PASS': 'made-up-test-pass'})
+        patch.start()
+        self.addCleanup(patch.stop)
 
     def household(self):
         return household.load()[0]

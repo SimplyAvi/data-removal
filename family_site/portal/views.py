@@ -11,7 +11,7 @@ from django.utils.safestring import mark_safe
 
 from family import checklist, household, paths, report
 
-from . import accounts, approvals, forms, hh, jobs, mail, notify, scope
+from . import accounts, approvals, company_forms, forms, hh, jobs, mail, notify, scope
 from .models import Profile, ViewAccess
 
 SCAN_TYPES = {
@@ -58,7 +58,8 @@ def _results(person):
 
 
 def _row(person, user):
-    return {'person': person, 'manage': scope.can_manage(user, person), 'alone': hh.runs_alone(person)}
+    manage = scope.can_manage(user, person)
+    return {'person': person, 'manage': manage, 'alone': hh.runs_alone(person), 'forms': company_forms.count(person) if manage else 0}
 
 
 @ready
@@ -166,7 +167,7 @@ def person_page(request, slug):
     manage = scope.can_manage(request.user, person)
     context = {
         'person': person, 'agent': agent, 'manage': manage, 'results': _results(person),
-        'role': request.user.profile.role,
+        'role': request.user.profile.role, 'forms_waiting': company_forms.count(person) if manage else 0,
         'scan_form': forms.ScanForm(), 'invite_form': forms.InviteViewerForm(),
         'viewers': ViewAccess.objects.filter(person_slug=slug).select_related('user') if manage else [],
     }

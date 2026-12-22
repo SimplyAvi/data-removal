@@ -4,5 +4,7 @@
 <h1>{{ person.name }}: {% if job.kind == 'first_letters' %}first letters{% elif job.kind == 'mailbox' %}saving the mailbox{% else %}saving changes{% endif %}</h1>
 <p>{% if job.state == 'running' %}<strong>Working.</strong> This page refreshes by itself.{% elif job.state == 'done' %}<strong class="ok">Finished.</strong>{% else %}<strong class="bad">Stopped.</strong> Nothing more was sent. Fix what the last line says, then try again.{% endif %}</p>
 <pre class="log">{{ job.log }}</pre>
+{% if forms_waiting %}<div class="card"><p>{% if forms_waiting == 1 %}One form waits{% else %}{{ forms_waiting }} forms wait{% endif %} for {{ person.name }}. Where the letters tool above says to run its sent, record each form you submit on the forms page instead.</p>
+<p><a href="{% url 'forms' person.slug %}">Open the forms page</a></p></div>{% endif %}
 <p><a href="{% url 'person' person.slug %}">Back to {{ person.name }}</a> · <a href="{% url 'history' person.slug %}">What was sent</a></p>
 {% endblock %}

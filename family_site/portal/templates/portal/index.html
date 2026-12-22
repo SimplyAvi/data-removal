@@ -4,7 +4,7 @@
 <h1>{% if role == 'operator' %}Everyone{% elif role == 'member' %}Your household{% else %}Your results{% endif %}</h1>
 {% for row in rows %}
 <div class="card"><div class="row"><div><a href="{% url 'person' row.person.slug %}"><strong>{{ row.person.name }}</strong></a>
-<span class="muted">{{ row.person.city }}, {{ row.person.state }}</span></div>
+<span class="muted">{{ row.person.city }}, {{ row.person.state }}</span>{% if row.forms %} · <a href="{% url 'forms' row.person.slug %}">{{ row.forms }} form{{ row.forms|pluralize }} to fill in</a>{% endif %}</div>
 <span class="pill {% if row.person.signed_on or row.alone %}ok{% endif %}">{% if row.person.role == 'captain' %}operator{% elif row.alone %}asks for themselves{% elif row.person.signed_on %}signed {{ row.person.signed_on }}{% else %}waiting for approval{% endif %}</span></div></div>
 {% empty %}<p class="muted">No one is here yet.</p>{% endfor %}
 {% if relative_form %}<p><a href="{% url 'add_relative' %}"><button>Add a relative</button></a></p>{% endif %}

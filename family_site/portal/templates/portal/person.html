@@ -12,6 +12,9 @@
 {% endif %}
 </div>
 <p>{% if manage %}<a href="{% url 'edit_details' person.slug %}">Fix a wrong place or email</a> · <a href="{% url 'suggestions' person.slug %}">Other names</a> · {% endif %}<a href="{% url 'history' person.slug %}">What was sent</a>{% if manage and person.alone and request.user.profile.person_slug == person.slug %} · <a href="{% url 'my_mailbox' %}">Your mailbox</a>{% endif %}</p>
+{% if forms_waiting %}<div class="card"><div class="row"><strong>Forms to fill in</strong><span class="pill">{{ forms_waiting }} waiting</span></div>
+<p>{% if forms_waiting == 1 %}One company takes{% else %}{{ forms_waiting }} companies take{% endif %} requests only through their own form. Fill each one in, then record it on the forms page so the time they have to answer starts.</p>
+<p><a href="{% url 'forms' person.slug %}">Open the forms page</a></p></div>{% endif %}
 <h2>Results</h2>
 <div class="card">
 <table><tr><th>Sent</th><th>Said deleted</th><th>No record</th><th>Refused</th><th>ID demanded</th><th>Waiting</th></tr>

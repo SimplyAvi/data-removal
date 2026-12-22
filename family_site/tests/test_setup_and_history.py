@@ -83,17 +83,6 @@ class HistoryAndDetailsTests(SiteCase):
         self.sam = self.make_member('sam@example.com', 'Sam Rivera')
         self.add_relative(self.sam, 'James Robert Smith', 'james@example.com')
 
-    def write_mail_settings(self, folder='avery-example', address=OPERATOR_MAILBOX):
-        """What setup --mail smtp --remember saved for one mailbox, with the password supplied the way the letters tool allows."""
-        home = self.root / 'home' / 'people' / folder
-        settings = {'email': address, 'transport': 'smtp', 'remember': False,
-                    'SMTP': {'server': 'smtp.example.com:465', 'security': 'ssl', 'user': address},
-                    'IMAP': {'server': 'imap.example.com:993', 'security': 'ssl', 'user': address}}
-        (home / 'mail.json').write_text(json.dumps(settings))
-        patch = mock.patch.dict(os.environ, {'FDB_SMTP_PASS': 'made-up-test-pass'})
-        patch.start()
-        self.addCleanup(patch.stop)
-
     def test_the_history_shows_each_broker_what_was_sent_when_and_the_letter(self):
         page = self.operator_client.get('/people/avery-example/history/').content.decode()
         for words in ('Acme People Finder', 'Example Data Co', 'sent, waiting for an answer', 'Sent 20', 'acme-people@example.com',

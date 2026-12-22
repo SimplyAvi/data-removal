@@ -60,6 +60,22 @@ def start(kind, person_slug, steps, user):
     return job
 
 
+def now(action, wait=20):
+    """Run one short letters-tool call inside the web request, under the same lock as the background runs.
+
+    A background run redirects the process's standard output while it holds the lock, so this call's output
+    would land in that run's log. A run can hold the lock for minutes while it sends, so this waits `wait` seconds.
+    """
+    if not _ONE_AT_A_TIME.acquire(timeout=wait):
+        raise HouseholdError('The letters tool is busy with another step. Nothing was changed. Try again in a minute.')
+    try:
+        with contextlib.redirect_stdout(io.StringIO()) as shown:
+            action()
+        return shown.getvalue()
+    finally:
+        _ONE_AT_A_TIME.release()
+
+
 def _append(job_id, text):
     job = Job.objects.get(pk=job_id)
     job.log += text
