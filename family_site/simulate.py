@@ -173,7 +173,7 @@ class Simulation:
     def finished(self, browser, page):
         """The job page refreshes itself in a browser, so a script reloads it until the letters tool is done."""
         for _ in range(100):
-            if 'This page refreshes by itself' not in page.text:
+            if '<strong>Working.</strong>' not in page.text and '<strong>Searching.</strong>' not in page.text:
                 return page
             time.sleep(0.3)
             page = browser.get(urllib.parse.urlparse(page.url).path)
