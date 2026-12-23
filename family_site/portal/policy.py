@@ -53,6 +53,7 @@ RULES = {
     'person_read': Rule(level=VIEW),
     'person_manage': Rule(level=MANAGE),
     'withdraw': Rule(level=VIEW),
+    'sign_again': Rule(level=VIEW),
     'invite_member': Rule(roles=frozenset({ADMIN}), fresh=True),
     'invite_helper': Rule(roles=frozenset({MEMBER}), fresh=True),
     'decide_helper': Rule(roles=frozenset({ADMIN}), fresh=True),

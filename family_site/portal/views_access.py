@@ -10,7 +10,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 
 from family import household
 
-from . import accounts, activity, forms, hh, mail, notify, policy, security
+from . import accounts, activity, approvals, forms, hh, mail, notify, policy, security
 from .models import HelperRequest, Profile, Setting, ViewAccess
 from .views import _person_or_404
 
@@ -240,6 +240,23 @@ def activity_page(request):
     for row in rows:
         row.kind_words = activity.KINDS.get(row.kind, row.kind)
     return render(request, 'portal/activity.html', {'rows': rows, 'role': request.user.profile.role})
+
+
+@policy.guard('sign_again')
+@require_POST
+def sign_again(request, slug):
+    """A relative who withdrew asks for a fresh approval link to their own address; nobody mails them unasked."""
+    person, _agent = _person_or_404(request, slug)
+    if not policy.owns_permission(request.user, person) or hh.runs_alone(person) or not person.get('withdrawn'):
+        raise Http404()
+    try:
+        approvals.issue(person, request.user)
+    except (approvals.ApprovalError, mail.MailError) as problem:
+        messages.error(request, str(problem))
+    else:
+        activity.record(request.user, 'sent', person=person, detail='Mailed the approval link to ' + hh.first_name(person['name']))
+        messages.success(request, 'The approval link was mailed to ' + person['approval_email'] + '.')
+    return redirect('person', slug=slug)
 
 
 @policy.guard('withdraw')

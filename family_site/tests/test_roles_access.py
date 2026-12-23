@@ -511,6 +511,34 @@ class RelativeWithdraws(Households):
                 self.assertNotIn(wrong, page)
         self.assertNotIn('Mail the approval link', self.sam.get('/people/%s/' % MARIA).content.decode())
 
+    def test_a_relative_who_withdrew_signs_again_on_the_site_and_that_lifts_the_withdrawal(self):
+        self.viewer.post('/people/%s/withdraw/' % MARIA)
+        self.assertIn('action="/people/%s/sign-again/"' % MARIA, self.viewer.get('/people/%s/' % MARIA).content.decode())
+        before = len(mail.outbox)
+        self.assertEqual(self.viewer.post('/people/%s/sign-again/' % MARIA).status_code, 302)
+        link = re.search(r'/approve/[\w-]+/', mail.outbox[before].body).group(0)
+        self.assertEqual(mail.outbox[before].to, ['maria@example.com'])
+        client = Client()
+        client.post(link, {'step': 'code'})
+        reply = client.post(link, {'code': code_in(mail.outbox[-1]), 'typed_name': 'Maria Rivera', 'agree': 'on'})
+        self.assertEqual(reply.status_code, 200)
+        person = household.find(household.load()[0], 'Maria Rivera')
+        self.assertTrue(person['signed_on'])
+        self.assertIsNone(person.get('withdrawn'))
+        self.assertIn('Maria Rivera', [p['name'] for p in household.eligible(household.load()[0])])
+
+    def test_only_the_relative_who_withdrew_can_ask_to_sign_again(self):
+        self.assertEqual(self.viewer.post('/people/%s/sign-again/' % MARIA).status_code, 404)
+        self.viewer.post('/people/%s/withdraw/' % MARIA)
+        for who in (self.sam, self.dana, self.admin, self.helper):
+            self.assertEqual(who.post('/people/%s/sign-again/' % MARIA).status_code, 404)
+
+    def test_the_managing_member_can_still_upload_a_signed_form_for_a_withdrawn_relative(self):
+        self.viewer.post('/people/%s/withdraw/' % MARIA)
+        page = self.sam.get('/people/%s/' % MARIA).content.decode()
+        self.assertIn('Upload a signed paper form', page)
+        self.assertNotIn('Mail the approval link', page)
+
     def test_a_member_withdraws_their_own_permission_and_can_start_again(self):
         self.sam.post('/people/sam-rivera/withdraw/')
         self.assertNotIn('Sam Rivera', [p['name'] for p in household.eligible(household.load()[0])])

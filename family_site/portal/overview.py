@@ -104,7 +104,7 @@ def next_step(person, known, *, manage, first, again, forms_waiting, new_letters
     ]
     if withdrew:
         step, title, text = 1, first + ' withdrew their permission', (
-            'Nothing is sent or searched for ' + first + ' since ' + plain_date(person['withdrawn']) + '. They decide whether to start again.')
+            'Nothing is sent or searched for ' + first + ' since ' + plain_date(person['withdrawn']) + '. They can start again with Sign again on their own page.')
     elif not signed:
         step, title, text = 1, 'Get ' + first + "'s approval", (
             'Nothing runs for ' + first + ' until they approve. ' + ('Mail them the approval link, or upload a signed paper form.' if manage else 'They have to approve first.'))

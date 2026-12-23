@@ -14,10 +14,10 @@
 <details class="step {{ step.state }}" id="step-{{ step.n }}"{% if step.state == 'now' %} open{% endif %}>
 <summary><span class="n">{% if step.state == 'done' %}✓{% else %}{{ step.n }}{% endif %}</span>{{ step.name }}<span class="pill {% if step.state == 'done' %}ok{% elif step.state == 'now' %}warn{% endif %}">{% if step.state == 'done' %}Done{% elif step.state == 'now' %}Next{% else %}Later{% endif %}</span></summary>
 {% if step.n == 1 %}
-<p><strong>Permission.</strong> <span class="{% if person.signed_on or person.alone %}ok{% endif %}">{% if person.role == 'captain' %}This is you, who run this site, asking for yourself.{% elif person.withdrawn %}Withdrew on {{ person.withdrawn|plain_date }}. Nothing runs for this person.{% elif person.alone %}This member asks for themselves, so nobody signs for them.{% elif person.signed_on and person.permission_current %}Signed {{ person.signed_on|plain_date }}.{% elif person.signed_on %}Signed {{ person.signed_on|plain_date }}, for data brokers only. The steps that ask companies to stop marketing wait until they sign the wider permission.{% else %}Not signed yet. Nothing runs for this person.{% endif %}</span></p>
+<p><strong>Permission.</strong> <span class="{% if person.signed_on or person.alone %}{% if not person.withdrawn %}ok{% endif %}{% endif %}">{% if person.role == 'captain' %}This is you, who run this site, asking for yourself.{% elif person.withdrawn %}Withdrew on {{ person.withdrawn|plain_date }}. Nothing runs for this person.{% elif person.alone %}This member asks for themselves, so nobody signs for them.{% elif person.signed_on and person.permission_current %}Signed {{ person.signed_on|plain_date }}.{% elif person.signed_on %}Signed {{ person.signed_on|plain_date }}, for data brokers only. The steps that ask companies to stop marketing wait until they sign the wider permission.{% else %}Not signed yet. Nothing runs for this person.{% endif %}</span></p>
 {% if person.signed_at and not person.withdrawn %}<p class="muted">Signed {{ person.signed_at|plain_date }}{% if person.signed_name %} as {{ person.signed_name }}{% endif %}.</p>{% endif %}
-{% if manage and person.needs_signature and not person.withdrawn %}
-<form method="post" action="{% url 'send_approval' person.slug %}">{% csrf_token %}<button>Mail the approval link to {{ person.approval_email }}</button></form>
+{% if manage and person.needs_signature %}
+{% if not person.withdrawn %}<form method="post" action="{% url 'send_approval' person.slug %}">{% csrf_token %}<button>Mail the approval link to {{ person.approval_email }}</button></form>{% endif %}
 <form method="post" action="{% url 'upload_scan' person.slug %}" enctype="multipart/form-data">{% csrf_token %}{{ scan_form.as_p }}<button class="plain">Upload a signed paper form</button></form>
 {% endif %}
 {% elif step.n == 2 %}
@@ -58,7 +58,8 @@
 {% if person.paused %}<p class="callout">This household is paused. Its member's account was removed, so nothing runs for it now.</p>{% endif %}
 {% if mine %}<h2>Your permission</h2>
 {% if person.withdrawn %}<p class="muted">You withdrew your permission on {{ person.withdrawn|plain_date }}. Nothing runs for you.</p>
-{% if person.alone %}<form method="post" action="{% url 'withdraw' person.slug %}">{% csrf_token %}<input type="hidden" name="resume" value="1"><button class="plain">Start again</button></form>{% endif %}
+{% if person.alone %}<form method="post" action="{% url 'withdraw' person.slug %}">{% csrf_token %}<input type="hidden" name="resume" value="1"><button class="plain">Start again</button></form>
+{% else %}<form method="post" action="{% url 'sign_again' person.slug %}">{% csrf_token %}<button class="plain">Sign again</button></form><p class="muted">The site mails the approval link to your own address; signing it starts things again.</p>{% endif %}
 {% else %}<p class="muted">You can take your permission back at any time. Nothing is sent or searched for you after that{% if not person.alone %} until you sign again{% endif %}.</p>
 <form method="post" action="{% url 'withdraw' person.slug %}">{% csrf_token %}<button class="plain">Withdraw my permission</button></form>{% endif %}
 {% endif %}

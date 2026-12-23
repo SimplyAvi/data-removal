@@ -59,5 +59,6 @@ urlpatterns = [
     path('activity/', views_access.activity_page, name='activity'),
     path('confirm/', views_access.confirm, name='confirm'),
     path('people/<slug:slug>/withdraw/', views_access.withdraw, name='withdraw'),
+    path('people/<slug:slug>/sign-again/', views_access.sign_again, name='sign_again'),
     path('approve/<str:token>/', views.approve, name='approve'),
 ]
