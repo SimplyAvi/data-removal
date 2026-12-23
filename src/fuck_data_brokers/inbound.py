@@ -11,8 +11,9 @@ import re
 import socket
 import ssl
 import time
+import urllib.parse
 
-from . import addresses, clock, cloudmail, errors, mailsettings, outbound, person, registry, replies
+from . import addresses, clock, cloudmail, errors, formcheck, mailsettings, outbound, person, registry, replies
 
 
 reading_server = mailsettings.reading_server
@@ -74,6 +75,9 @@ DAEMONS = ('mailer-daemon', 'postmaster')
 # OneTrust, Forgetmenaut (fmnotify.com), DataGrail and datasubject.com often quote no reference, only the broker's name
 # ("On behalf of X", "A message from X"): such a notice is listed for you to read and changes nothing.
 PLATFORMS = ('trustsuperset.com', 'zendesk.com', 'atlassian.net', 'servicetitan.com', 'onetrust.com', 'fmnotify.com', 'datagrail.io', 'datasubject.com')
+# Hosts where a broker's page or form sits on a service many companies use. The service writes for all of them, so its
+# domain, or the broker's corner of it, is not the broker's own.
+HOSTED = ('saymine.io', 'termly.io', 'trustarc.eu', 'privacypillar.com', 'usepylon.com', 'slack.com', 'salesforce-sites.com', 'google.com')
 SUFFIXES = re.compile(r'\b(?:the|llc|l\.?l\.?c|inc|incorporated|ltd|limited|corp|corporation|co|company|plc|group|gmbh|s\.?a)\b\.?')
 
 
@@ -108,6 +112,26 @@ def set_aside(state, found):
 
 def under(domain, base):
     return bool(domain and base) and (domain == base or domain.endswith('.' + base))
+
+
+def own_domains(broker):
+    """The domains a broker writes from: its mail domain and the sites in its record. A mail provider anyone can sign
+    up at, a request platform and a Google Form are not its own."""
+    home = addresses.email_domain(broker.get('email'))
+    if not home:
+        return set()
+    found = {home} if home not in SHARED_MAIL else set()
+    sites = set()
+    for key in ('website', 'rights_url'):
+        for part in re.split(r'[;,\s]+', str(broker.get(key) or '')):
+            site = addresses.web_address(part)
+            if site and not formcheck.GOOGLE_FORMS.match(site):
+                host = (urllib.parse.urlsplit(site).hostname or '').lower().strip('.')
+                host = addresses.plain_domain('x@' + (host[4:] if host.startswith('www.') else host))
+                if host:
+                    sites.add(host)
+    blocked = SHARED_MAIL | set(PLATFORMS) | set(formcheck.FORM_HOSTS) | set(HOSTED) | registry.SHARED_DOMAINS
+    return found | {domain for domain in sites if not any(under(domain, base) for base in blocked)}
 
 
 def provider_domains(profile):
@@ -278,11 +302,11 @@ def read_message(state, profile, sent, mine, seen, ref, how, raw, fallback=None)
                 'meaning': 'Mail from ' + (sender or 'an unknown address') + ' looks like a delivery report, but it does not plainly say your letter could not be delivered, so I changed nothing. '
                            'Read it yourself; if it answers your request, paste it with "reply".'}
     # From the broker's own domain, or, where that domain is one anyone can sign up at, from the broker's own address only.
-    home = addresses.email_domain(broker.get('email'))
+    own = own_domains(broker)
     # Answering the letter's ID counts exactly as quoting the reference does, and no more: both show the writer has seen the
     # letter, not which company is writing, since a letter that is passed on takes its ID along. So a platform that does
     # either is read, and any other address is listed for you to read.
-    theirs = sender == (broker.get('email') or '').lower() or home not in SHARED_MAIL and addresses.plain_domain(sender) == home or platform(sender) and (ref in full or threaded)
+    theirs = sender == (broker.get('email') or '').lower() or any(under(addresses.plain_domain(sender), domain) for domain in own) or platform(sender) and (ref in full or threaded)
     if bounce or addresses.plain_domain(sender) and theirs:
         return replies.read_reply(state, ref, text, automatic=automatic)
     return {'ref': ref, 'broker': broker['name'], 'kind': 'stranger', 'answer': None, 'meaning': 'A reply came from ' + (sender or 'an unknown address') + ', which is not the broker\'s own address, so I changed nothing. Read it yourself; if it is theirs, paste it with "reply".'}
@@ -351,12 +375,15 @@ def inbox(state, password=None, connect=None, missing=None, interactive=False):
     profile, out, seen = person.need_profile(state), [], set(state.get('read', []))
     mine = {address.lower() for address in person.own_emails(profile)}
     sent = {ref: r for ref, r in state['requests'].items() if r['sent_at'] and r['state'] != 'draft'}
-    domains = {}
+    domains, sites = {}, {}  # open requests by their broker's mail domain, and by the other domains it writes from
     by_message_id = {}
+    provider = {address.split('@')[-1] for address in mine}
     for ref, request in sent.items():
-        domain = addresses.email_domain(state['brokers'][request['broker']].get('email'))
-        if domain and request['state'] not in CLOSED and domain not in SHARED_MAIL | {a.split('@')[-1] for a in mine}:
-            domains.setdefault(domain, []).append(ref)
+        if request['state'] not in CLOSED:
+            broker = state['brokers'][request['broker']]
+            for domain in own_domains(broker):
+                if domain not in provider:
+                    (domains if domain == addresses.email_domain(broker.get('email')) else sites).setdefault(domain, []).append(ref)
         for ident in request.get('sent_ids') or ():
             clean = str(ident or '').strip().strip('<>').strip().lower()
             if clean:
@@ -372,7 +399,10 @@ def inbox(state, password=None, connect=None, missing=None, interactive=False):
         ref = next((by_message_id[key] for key in thread_ids(thread) if key in by_message_id), None)
         if ref:
             return ref, 'thread', None
-        refs = [r for r in domains.get(addresses.plain_domain(sender), []) if not arrived or arrived >= sent[r]['sent_at'] - clock.DAY]
+        sender_domain = addresses.plain_domain(sender)
+        # The broker that takes its mail at the domain comes before one that only names it as a site.
+        refs = next(filter(None, (list(dict.fromkeys(r for base, matching in known.items() if under(sender_domain, base)
+                                                     for r in matching if not arrived or arrived >= sent[r]['sent_at'] - clock.DAY)) for known in (domains, sites))), [])
         if sender.split('@')[0] in DAEMONS:
             return None, 'bounce', refs[0] if len(refs) == 1 else None
         if len(refs) == 1:

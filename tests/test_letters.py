@@ -23,7 +23,7 @@ class LetterTests(FdbCase):
                  'uk': 'UK General Data Protection Regulation', 'brazil': 'Law No. 13,709/2018', 'australia': 'Australian Privacy Principle 7.6', 'new_zealand': 'Privacy Act 2020',
                  'switzerland': 'Article 30 paragraph 2 letter b', 'mexico': 'Article 24 of Mexico', 'south_africa': 'section 11(3)(b)', 'japan': 'Article 27, paragraph (2)',
                  'chile': 'Law No. 19.628', 'argentina': 'Law No. 25,326', 'colombia': 'Law 1581 of 2012', 'ecuador': 'Organic Law on Personal Data Protection',
-                 'peru': 'Law No. 29733', 'uruguay': 'Law No. 18,331', 'israel': 'section 17F(b)', 'india': 'your privacy policy', 'bhutan': 'your privacy policy', 'turkey': '6698 sayılı', 'other': 'your privacy policy'}
+                 'peru': 'Law No. 29733', 'uruguay': 'Law No. 18,331', 'israel': 'section 17F(b)', 'india': 'your privacy policy', 'bhutan': 'your privacy policy', 'thailand': 'section 33(2)', 'turkey': '6698 sayılı', 'other': 'your privacy policy'}
         for place, cite in cites.items():
             state = {'profile': None, 'brokers': {}, 'requests': {}}
             person.set_profile(state, 'Avery Exampleton', 'avery@example.com', 'Sampleville', 'CA', 'USA', place)
@@ -284,6 +284,18 @@ class LetterTests(FdbCase):
         self.assertNotIn('Information, Communications and Media Act', request['body'])
         self.assertNotIn('National Data Governance Framework', request['body'])
         self.assertEqual(laws.REGULATOR['policy'][0], '')
+
+    def test_thailand_quotes_the_pdpa_and_the_expert_committee(self):
+        self.assertEqual(laws.PLACES['thailand'], ('Thailand', 'th_pdpa'))
+        request = self.sent_request('thailand')
+        for words in ('Personal Data Protection Act, B.E. 2562 (2019)', 'section 32(2)', 'direct marketing', 'section 33(2)', 'section 30', 'thirty days', 'section 73'):
+            self.assertIn(words, request['body'])
+        self.assertIn('where you have made it public, inform other data controllers', request['body'], 'section 33 paragraph three reaches published data only')
+        self.assertEqual(laws.DEADLINE_DAYS['th_pdpa'], 30)
+        officer, advice = laws.REGULATOR['th_pdpa']
+        self.assertIn('PDPC', officer)
+        for words in ('https://complaint.pdpc.or.th', 'pdpc.or.th/contact-us/', 'expert committee', 'Section 73'):
+            self.assertIn(words, officer + advice)
 
     def test_asia_pacific_requests_use_the_local_rights_and_complaint_routes(self):
         cases = [

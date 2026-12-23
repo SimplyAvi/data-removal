@@ -290,6 +290,7 @@
     "spain": "ES",
     "suriname": "SR",
     "switzerland": "CH",
+    "thailand": "TH",
     "trinidad_tobago": "TT",
     "turkey": "TR",
     "uk": "GB",
@@ -1746,6 +1747,17 @@
         }
       ]
     },
+    "more-dataleadsupply": {
+      "name": "DataLeadSupply",
+      "sources": [
+        {
+          "markets": [
+            "TH"
+          ],
+          "url": "https://dataleadsupply.com/en/th/"
+        }
+      ]
+    },
     "more-datatrac": {
       "name": "Datatrac Limited",
       "sources": [
@@ -2414,6 +2426,17 @@
         }
       ]
     },
+    "more-frescodata": {
+      "name": "FrescoData LLC",
+      "sources": [
+        {
+          "markets": [
+            "TH"
+          ],
+          "url": "https://www.frescodata.com/mailing-lists-and-email-lists-by-countries/thailand/"
+        }
+      ]
+    },
     "more-gb-group-gbg": {
       "name": "GB Group plc (GBG)",
       "sources": [
@@ -2806,6 +2829,12 @@
             "BT"
           ],
           "url": "https://www.latestdatabase.com/bhutan-email-lists"
+        },
+        {
+          "markets": [
+            "TH"
+          ],
+          "url": "https://www.latestdatabase.com/thailand-email-list"
         }
       ]
     },
@@ -3997,6 +4026,17 @@
         }
       ]
     },
+    "more-ss-base-albaly-group": {
+      "name": "SS Base (Albaly Group Co., Ltd.)",
+      "sources": [
+        {
+          "markets": [
+            "TH"
+          ],
+          "url": "https://ss-base.albaly.jp/pricing"
+        }
+      ]
+    },
     "more-sterreichische-post-ag": {
       "name": "Österreichische Post AG",
       "sources": [
@@ -4055,6 +4095,12 @@
             "BT"
           ],
           "url": "https://techsalerator.com/data/people-and-consumer-contact-data-in-bhutan"
+        },
+        {
+          "markets": [
+            "TH"
+          ],
+          "url": "https://techsalerator.com/data/people-and-consumer-contact-data-in-thailand"
         }
       ]
     },

@@ -5833,6 +5833,16 @@
    "source": "reported, with evidence",
    "website": "https://datagma.com"
   },
+  "more-dataleadsupply": {
+   "email": "support@dataleadsupply.com",
+   "name": "DataLeadSupply",
+   "only": [
+    "thailand"
+   ],
+   "rights_url": "https://dataleadsupply.com/en/remove-my-data/",
+   "source": "reported, with evidence",
+   "website": "https://dataleadsupply.com"
+  },
   "more-datatrac": {
    "email": "compliance@datatrac.co.uk",
    "name": "Datatrac Limited",
@@ -6241,6 +6251,17 @@
    "source": "reported, with evidence",
    "website": "https://www.foryouweb.it"
   },
+  "more-frescodata": {
+   "business": true,
+   "email": "legal@frescodata.com",
+   "name": "FrescoData LLC",
+   "only": [
+    "thailand"
+   ],
+   "rights_url": "https://www.frescodata.com/privacy-policy/",
+   "source": "reported, with evidence",
+   "website": "https://www.frescodata.com"
+  },
   "more-gb-group-gbg": {
    "email": "privacy.rights@gbg.com",
    "name": "GB Group plc (GBG)",
@@ -6566,7 +6587,8 @@
    "email": "remove@latestdatabase.com",
    "name": "Latest Mailing Database",
    "only": [
-    "bhutan"
+    "bhutan",
+    "thailand"
    ],
    "rights_url": "https://www.latestdatabase.com/opt-out",
    "source": "reported, with evidence",
@@ -7546,6 +7568,17 @@
    "source": "reported, with evidence",
    "website": "https://sprouts.ai"
   },
+  "more-ss-base-albaly-group": {
+   "business": true,
+   "email": "corporate_sales@albaly.jp",
+   "name": "SS Base (Albaly Group Co., Ltd.)",
+   "only": [
+    "thailand"
+   ],
+   "rights_url": "https://ss-base.albaly.jp/data-deletion-request",
+   "source": "reported, with evidence",
+   "website": "https://ss-base.albaly.jp"
+  },
   "more-sterreichische-post-ag": {
    "email": "team-datenschutz@post.at",
    "name": "Österreichische Post AG",
@@ -7591,7 +7624,8 @@
    "name": "Techsalerator",
    "only": [
     "bhutan",
-    "nepal"
+    "nepal",
+    "thailand"
    ],
    "rights_url": "https://techsalerator.com/dont-sell-my-data",
    "source": "reported, with evidence",

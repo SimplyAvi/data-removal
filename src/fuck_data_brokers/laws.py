@@ -53,6 +53,7 @@ PLACES = {
     'singapore': ('Singapore', 'sg_pdpa'),
     'hong_kong': ('Hong Kong', 'hk_pdpo'),
     'taiwan': ('Taiwan', 'tw_pdpa'),
+    'thailand': ('Thailand', 'th_pdpa'),
     'albania': ('Albania', 'al_124'),
     'bosnia_herzegovina': ('Bosnia and Herzegovina', 'ba_12'),
     'kosovo': ('Kosovo', 'xk_06'),
@@ -113,6 +114,7 @@ US_PLACES = ('california', 'colorado', 'connecticut', 'delaware', 'indiana', 'io
 # Argentina and Uruguay: five business days; Peru: ten; Colombia: fifteen; Ecuador: fifteen days. The letters say so; the tool waits 30.
 # India: the DPDP Act, 2023, and the DPDP Rules, 2025, fix no time to erase; rule 14(3) puts an outer limit of ninety days on answering a grievance.
 # Taiwan: Article 13 gives 30 days for a decision on an Article 11 request, extendable by 30 with written reasons.
+# Thailand: section 30 paragraph four gives thirty days to answer an access request; the Act fixes no period for erasure or objection, so thirty days is the reminder interval.
 # South Korea, Singapore and Hong Kong: 30 days is a reminder interval only.
 # Philippines: NPC Advisory No. 2021-01 section 5(E) allows 30 working days to comply, extendable by 15 working days for a complex request with notice; the tool waits 45 days.
 # Spain and Austria use the EU reminder interval. Article 12(3) counts a calendar month.
@@ -128,6 +130,7 @@ DEADLINE_DAYS = {'ccpa': 45, 'njdpa': 45, 'vcdpa': 45, 'mncdpa': 45, 'ndpa': 45,
                  'sg_pdpa': 30,
                  'hk_pdpo': 30,
                  'tw_pdpa': 30,
+                 'th_pdpa': 30,
                  'al_124': 30,
                  'ba_12': 30,
                  'xk_06': 30,
@@ -194,6 +197,7 @@ LAW_NAME = {
     'sg_pdpa': 'Singapore PDPA withdrawal of consent and deletion request',
     'hk_pdpo': 'Hong Kong direct marketing opt-out under sections 35G and 35L',
     'tw_pdpa': 'Taiwan PDPA objection to marketing and deletion request',
+    'th_pdpa': 'Thailand PDPA access, objection and erasure request (sections 30, 32 and 33)',
     'al_124': 'Albania direct marketing objection and erasure request',
     'ba_12': 'Bosnia and Herzegovina objection to direct marketing',
     'xk_06': 'Kosovo objection to direct marketing and erasure request',
@@ -299,6 +303,7 @@ LAW_TEXT = {
                 "Under Article 31, delete my data without unjustified delay where it is no longer necessary, where consent was the only legal basis, "
                 "or where my objection prevails, subject to the exceptions in that article. Please explain any reason for retention. "
                 "Under Article 26, please answer free of charge within thirty calendar days of submission or any shorter applicable period.",
+    'th_pdpa': 'I live in Thailand and am a data subject under the Personal Data Protection Act, B.E. 2562 (2019). Under section 32(2) I object to your collection, use or disclosure of my personal data for the purpose of direct marketing, and section 32 paragraph two says you may no longer collect, use or disclose it. I withdraw under section 19 any consent I gave you to process it. Under section 33(2), (3) and paragraph three I request that you erase or destroy my personal data, or make it anonymous, and, where you have made it public, inform other data controllers so that they do the same. Under section 30 I request access to and a copy of the personal data you hold about me, how you obtained it, and disclosure where it was obtained without my consent, within the thirty days that section 30 paragraph four allows. If you reject the access request, section 30 requires you to record the rejection and your reasons. Under section 73 I may complain to the expert committee about a failure to comply.',
     'policy': 'Under your privacy policy and any privacy law that applies where I live, I request that you delete the personal information you hold about me, stop publishing it, and confirm the action taken or the reason it is declined.',
 }
 
@@ -389,6 +394,7 @@ REGULATOR = {
                  "Article 51 gives you fifteen business days from communication of a reply to complain. Do not wait for another reply. "
                  "If the response period expired without an answer, you can complain at any time. Provide the request, proof of submission, "
                  "any reply and the provisions you believe were breached. Article 26 bars the administrative route if you chose habeas data."),
+    'th_pdpa': ('the Office of the Personal Data Protection Committee (PDPC)', 'Section 73 lets you complain that a controller or processor has breached the Act or a notification made under it. File online at https://complaint.pdpc.or.th , in person, or by post; take the current address from https://www.pdpc.or.th/contact-us/ . Send your request, proof that it was delivered and any reply. An official checks the complaint within 15 days and passes it to an expert committee, which can order the controller to act and impose an administrative fine. Sections 77 and 78 also provide compensation and punitive damages of up to twice that amount.'),
     'policy': ('', 'This tool has no complaint route configured for this location.'),
 }
 

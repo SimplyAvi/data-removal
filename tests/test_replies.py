@@ -1750,3 +1750,71 @@ class ReplyTests(FdbCase):
         started = time.monotonic()
         replies.classify('acme-data ' * 20000 + 'declines')
         self.assertLess(time.monotonic() - started, 5)
+
+    def test_more_replies_from_issue_199_read_as_done_details_or_a_pointer(self):
+        # Completion stated beside a later offer, and a question link after it. The wording is the broker's; names are left out.
+        for text in (
+            'The information provided has been added to our suppression lists. If we held any additional data on this '
+            'consumer it has been deleted . We have marked this request as completed . If you wish to provide additional '
+            'contact information for removal, please submit via the following form',
+            'We have taken action per your request. If there are any additional questions, please visit our Privacy Center',
+            'We have marked this request as completed.',
+            'This request has been marked as processed.',
+        ):
+            self.assertEqual(replies.classify(text), 'done', text)
+        # A condition, a part or a future step is not done, and a demand beside it still wins.
+        for text in ('We have taken action per your request to the extent we hold data about you.',
+                     'We have marked this request as completed in part.',
+                     'We will mark this request as completed once we verify your identity.'):
+            self.assertNotEqual(replies.classify(text), 'done', text)
+        self.assertEqual(replies.classify('We have marked this request as completed. Please provide a copy of your passport.'), 'wants_id')
+        self.assertEqual(replies.classify('We have taken action per your request. Please provide your date of birth.'), 'wants_details')
+
+        # "Marked as completed" closes a ticket. A refusal, a form or a demand anywhere in the reply still wins.
+        for text, kind in {
+            'We have taken action per your request. However, your request is denied.': 'refused',
+            'We have marked your request as completed. We were unable to verify your identity.': 'refused',
+            'We have marked your request as completed. You must complete our web form to finish.': 'use_form',
+            'We have marked this request as completed. If you want your data deleted, please submit via the following form.': 'use_form',
+            'We have taken action on your request. We are now reviewing your data.': 'unclear',
+        }.items():
+            self.assertEqual(replies.classify(text), kind, text)
+        for text in ('We require a phone call to complete this.', 'We need a few days to address your request.', 'We need an additional 45 days to address your request.'):
+            self.assertNotEqual(replies.classify(text), 'wants_details', text)
+
+        # A question link is for questions, not a form for making a request.
+        for text in ('We have received your request. If you have any questions, please visit our Privacy Center.',
+                     'If there are any additional questions, please visit our Privacy Center'):
+            self.assertNotEqual(replies.classify(text), 'use_form', text)
+        self.assertEqual(replies.classify('We have received your request. If there are any additional questions, please visit our Privacy Center.'), 'received')
+        for text in ('If you have any questions about how to submit a request, please visit our Privacy Center.',
+                     'If you have questions, please visit our Privacy Center to submit a request.',
+                     'If you have questions, please visit our Privacy Center to opt out of the sale of your data.',
+                     'Please visit our Privacy Center to submit your request.'):
+            self.assertEqual(replies.classify(text), 'use_form', text)
+
+        # The one detail they need is for details, and "we require a full mailing address" asks for one too.
+        for text in (
+            "The one further detail we need is the street address you want excluded . We don't ask you to verify your identity",
+            'We require a full mailing address.',
+            'To process your request we require a full mailing address.',
+            'Please provide your full mailing address.',
+            'The only detail we still need is your postal address.',
+        ):
+            self.assertEqual(replies.classify(text), 'wants_details', text)
+
+        # A denial limited to people outside a region does not say nothing is held about you. One about you still does.
+        for text in ('We do not hold any personal information about you, and we do not transfer data outside the EU.',
+                     'We do not hold any information about you inside or outside the US.',
+                     'We do not have any records for you and we do not process data outside of the United States.'):
+            self.assertEqual(replies.classify(text), 'no_record', text)
+        for text in ('We do not hold any information on individuals outside the US.',
+                     'We do not hold any information on individuals outside of the United States.',
+                     'We do not maintain consumer data for anyone outside of the United States.'):
+            self.assertNotEqual(replies.classify(text), 'no_record', text)
+        for text, kind in {
+            'We do not hold any information on individuals outside the US. Please submit your request through our online form.': 'use_form',
+            'We do not hold any information on individuals outside the US. We require a full mailing address.': 'wants_details',
+            'Please disregard my previous message. After further review, we do not maintain consumer data for anyone outside of the United States. Otherwise, we do not have any of your information on file.': 'no_record',
+        }.items():
+            self.assertEqual(replies.classify(text), kind, text)

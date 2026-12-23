@@ -1236,7 +1236,8 @@
    "evidence": "https://techsalerator.com/data/people-and-consumer-contact-data-in-nepal",
    "only": [
     "bhutan",
-    "nepal"
+    "nepal",
+    "thailand"
    ],
    "checked": "2026-12-22"
   },
@@ -1247,9 +1248,45 @@
    "rights_url": "https://www.latestdatabase.com/opt-out",
    "evidence": "https://www.latestdatabase.com/bhutan-email-lists",
    "only": [
-    "bhutan"
+    "bhutan",
+    "thailand"
    ],
    "checked": "2026-12-22"
+  },
+  {
+   "name": "DataLeadSupply",
+   "email": "support@dataleadsupply.com",
+   "website": "https://dataleadsupply.com",
+   "rights_url": "https://dataleadsupply.com/en/remove-my-data/",
+   "evidence": "https://dataleadsupply.com/en/th/",
+   "only": [
+    "thailand"
+   ],
+   "checked": "2026-12-23"
+  },
+  {
+   "name": "FrescoData LLC",
+   "email": "legal@frescodata.com",
+   "website": "https://www.frescodata.com",
+   "rights_url": "https://www.frescodata.com/privacy-policy/",
+   "evidence": "https://www.frescodata.com/mailing-lists-and-email-lists-by-countries/thailand/",
+   "only": [
+    "thailand"
+   ],
+   "business": true,
+   "checked": "2026-12-23"
+  },
+  {
+   "name": "SS Base (Albaly Group Co., Ltd.)",
+   "email": "corporate_sales@albaly.jp",
+   "website": "https://ss-base.albaly.jp",
+   "rights_url": "https://ss-base.albaly.jp/data-deletion-request",
+   "evidence": "https://ss-base.albaly.jp/pricing",
+   "only": [
+    "thailand"
+   ],
+   "business": true,
+   "checked": "2026-12-23"
   },
   {
    "name": "Address Scoop",
@@ -4501,7 +4538,13 @@
   "NepalYP (Nepal Business Directory)": "Read 2026-12-22. A business directory run from the United States; its privacy policy covers visitors and listings, not a database of people sold to others.",
   "BizDire Nepal": "Read 2026-12-22. A business directory with listings and removal requests; nothing read says it sells a database of people.",
   "NepaIndex": "Read 2026-12-22. A business directory with listings and removal requests; nothing read says it sells a database of people.",
-  "Birauta.com": "Read 2026-12-22. A business directory with listings and removal requests; nothing read says it sells a database of people."
+  "Birauta.com": "Read 2026-12-22. A business directory with listings and removal requests; nothing read says it sells a database of people.",
+  "Results Management Group (RMG Thailand)": "Read 2026-12-23. It sells B2C and B2B databases of the Thai population, but publishes no privacy notice or privacy contact: its pages give only a marketing mailbox and a general contact form, so a request has no recorded privacy route.",
+  "B2C Email List (b2cemaillist.com)": "Read 2026-12-23. Its privacy policy covers visitors and buyers of the site, not the people on the lists it sells; it gives no data-subject request route, only a support mailbox.",
+  "Luna Park Media": "Read 2026-12-23. A Singapore agency that offers Thai B2C leads for campaign work; its privacy policy covers its own site users and names no contact for the people on those leads.",
+  "Companydatabase": "Read 2026-12-23. It sells Thai company and factory contact lists; the only contact read is a Gmail address, and nothing on the site takes a privacy request.",
+  "Marketing Expert 1": "Read 2026-12-23. It sells Thai consumer and business lists, and describes them as sourced from the same research and surveys other brokers describe; the only contact read is a Gmail address.",
+  "WaveLeads": "Read 2026-12-23. It sells regional B2B contact data with Thailand named among its markets, but no Thailand dataset page with fields and counts was read."
  },
  "dead": {
   "americantresurytaxsolutions@gmail.com": "Checked 2026-11-29. Gmail answers 550 5.1.1: the account does not exist. Texas lists it for American Treasury Tax Solutions; see \"found\".",
