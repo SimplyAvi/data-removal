@@ -296,19 +296,20 @@ class Simulation:
 
     def scope(self, members, operator):
         sam, dana = members['Sam Rivera'], members['Dana Cole']
+        ben = self.person('Ben Cole')['slug']
         page = sam.get('/').text
         self.check('Sam sees the Rivera household only', 'Maria Rivera' in page and 'Ben Cole' not in page and 'Anil Nair' not in page)
-        self.check('Sam cannot open a Cole page', sam.get('/people/ben-cole/').status == 404)
-        self.check('Sam cannot act for a Cole', sam.post('/people/ben-cole/approval/').status == 404)
+        self.check('Sam cannot open a Cole page', sam.get('/people/' + ben + '/').status == 404)
+        self.check('Sam cannot act for a Cole', sam.post('/people/' + ben + '/approval/').status == 404)
         page = operator.get('/').text
         self.check('the operator sees every household as progress, with no names',
                    page.count('progress only') == 10 and not any(n in page for n in ('Sam Rivera', 'Dana Cole', 'Priya Nair', 'Maria Rivera', 'Ben Cole', 'Meera Nair', 'sam-rivera', 'dana-cole', 'priya-nair', 'maria-rivera', 'ben-cole', 'meera-nair')))
-        self.check('the operator cannot open a household that has not shared', operator.get('/people/ben-cole/stop/').status == 404)
-        for name, slug, other in (('maria.rivera.view@example.com', 'maria-rivera', 'tom-rivera'), ('ruth.cole.view@icloud.example', 'ruth-cole', 'ben-cole')):
+        self.check('the operator cannot open a household that has not shared', operator.get('/people/' + ben + '/stop/').status == 404)
+        for name, own, other in (('maria.rivera.view@example.com', 'Maria Rivera', 'Tom Rivera'), ('ruth.cole.view@icloud.example', 'Ruth Cole', 'Ben Cole')):
             viewer = self.sign_in(name)
             page = viewer.get('/').text
-            self.check('  viewer ' + name.split('.')[0].title() + ' sees only their own results', slug.replace('-', ' ').title() in page and other.replace('-', ' ').title() not in page)
-            self.check('  viewer cannot open another person', viewer.get('/people/' + other + '/').status == 404)
+            self.check('  viewer ' + name.split('.')[0].title() + ' sees only their own results', own in page and other not in page)
+            self.check('  viewer cannot open another person', viewer.get('/people/' + self.person(other)['slug'] + '/').status == 404)
             self.check('  viewer cannot add or invite', viewer.get('/relatives/add/').status == 404)
 
     def letters(self, members):
@@ -317,7 +318,7 @@ class Simulation:
                 slug = self.person(name)['slug']
                 page = self.finished(members[owner], members[owner].post('/people/' + slug + '/letters/'))
                 self.check('  first letters sent for ' + name.split()[0] + ' with progress shown', 'Finished.' in page.text and 'Step 3 of 3' in page.text, page.text[-200:])
-        history = members['Sam Rivera'].get('/people/maria-rivera/history/').text
+        history = members['Sam Rivera'].get('/people/' + self.person('Maria Rivera')['slug'] + '/history/').text
         self.check('history lists each broker, date and the letter', all(w in history for w in ('Acme People Finder', 'Example Data Co', 'Sent ' + date.today().strftime('%B ') + str(date.today().day), 'Deletion request')))
         (self.out / 'history-maria.html').write_text(history)
 
@@ -341,6 +342,7 @@ class Simulation:
 
     def stop_sender(self, members, operator):
         sam = members['Sam Rivera']
+        sams, maria, tom = (self.person(name)['slug'] for name in ('Sam Rivera', 'Maria Rivera', 'Tom Rivera'))
         today = date.today()
         when = lambda days: (today - timedelta(days=days)).isoformat()
         for name in ('Sam Rivera', 'Maria Rivera'):
@@ -353,36 +355,36 @@ class Simulation:
 
         self.say('Sam logs calls, a text and a letter on his own page')
         for days, kind in ((70, 'call'), (66, 'call'), (35, 'text'), (31, 'call'), (4, 'call')):
-            log(sam, 'sam-rivera', kind=kind, happened_on=when(days), company='Acme Calls', number='555-0100')
-        page = sam.get('/people/sam-rivera/stop/')
+            log(sam, sams, kind=kind, happened_on=when(days), company='Acme Calls', number='555-0100')
+        page = sam.get('/people/' + sams + '/stop/')
         self.check('  the page shows Got an unwanted call, text or letter? and a counts table by month and kind',
                    'Got an unwanted call, text or letter?' in page.text and 'Unwanted contacts per month' in page.text and 'Calls' in page.text and 'Letters' in page.text)
         self.check('  five contacts are saved', page.text.count('<td>') >= 10 and 'Acme Calls' in page.text)
 
         self.say('A scam-looking contact gets nothing written')
         before = len(self.mail.messages)
-        reply = log(sam, 'maria-rivera', company='Prize Desk', kind='call', number='555-0188', email='claims@prize-desk.example', scam='money')
+        reply = log(sam, maria, company='Prize Desk', kind='call', number='555-0188', email='claims@prize-desk.example', scam='money')
         self.check('  no mail went out', len(self.mail.messages) == before)
         self.check('  the page shows ReportFraud.ftc.gov, donotcall.gov and how to block the number',
                    all(words in reply.text for words in ('Looks like a scam', 'ReportFraud.ftc.gov', 'donotcall.gov', 'Block this Caller', '555-0188')))
 
         self.say('A company on the broker list gets that broker\'s letter now')
         before = len(self.mail.messages)
-        reply = log(sam, 'maria-rivera', company='Wiland, Inc.', kind='letter', postal='PO Box 1, Lafayette CO')
+        reply = log(sam, maria, company='Wiland, Inc.', kind='letter', postal='PO Box 1, Lafayette CO')
         sent = self.mail.mail_to(self.broker_email, before)
         self.check('  the broker\'s letter reached the stand-in mail server', len(sent) == 1 and 'Maria Rivera' in sent[0]['body'])
         self.check('  it names Sam as the sender with Maria\'s signed permission', bool(sent) and 'Sam Rivera is sending this request for me, with my signed permission' in sent[0]['body'])
-        history = sam.get('/people/maria-rivera/history/').text
+        history = sam.get('/people/' + maria + '/history/').text
         self.check('  history lists the broker and its status', 'Wiland, Inc.' in history and 'sent, waiting for an answer' in history)
 
         self.say('Anyone else gets a stop request in the person\'s name')
         before = len(self.mail.messages)
-        log(sam, 'maria-rivera', company='Brightline Home Services', number='555-0199', email='optout@brightline.example')
+        log(sam, maria, company='Brightline Home Services', number='555-0199', email='optout@brightline.example')
         sent = self.mail.mail_to('optout@brightline.example', before)
         self.check('  the email went from Sam\'s mailbox with the permission sentence',
                    len(sent) == 1 and sent[0]['from'] == 'sam.rivera@example.com' and 'Sam Rivera is sending this request for me' in sent[0]['body'])
         self.check('  it asks to stop calling, texting, mailing and selling', all(words in sent[0]['body'] for words in ('Stop calling me', 'Stop texting me', 'Stop mailing me', 'Stop selling, renting or sharing')))
-        history = sam.get('/people/maria-rivera/history/').text
+        history = sam.get('/people/' + maria + '/history/').text
         follow_up = (today + timedelta(days=30)).strftime('%B %-d, %Y')
         self.check('  history shows the request with a follow-up 30 days on', 'Brightline Home Services' in history and follow_up in history, follow_up)
 
@@ -399,17 +401,17 @@ class Simulation:
 
         def answer_url(page, wanted):
             return re.search(r'action="(/people/[^"]+/answer/)"[^>]*>.{0,600}?value="' + wanted + '"', page.text, re.S)
-        back_date('Brightline Home Services', 'maria-rivera')
-        page = sam.get('/people/maria-rivera/stop/')
+        back_date('Brightline Home Services', maria)
+        page = sam.get('/people/' + maria + '/stop/')
         found = answer_url(page, 'stopped')
         self.check('  Maria\'s due Brightline request offers Stopped and Still coming', bool(found) and 'value="still_coming"' in page.text)
         answer_path = found.group(1) if found else ''
         if found:
             reply = sam.post(answer_path, {'answer': 'stopped'})
             self.check('  pressing Stopped takes it off the list and counts it', 'value="stopped"' not in reply.text and '1 of 1 answered request stopped.' in reply.text)
-        log(sam, 'sam-rivera', kind='letter', company='Cedar Mailers', postal='4 Elm Street, Springfield')
-        back_date('Cedar Mailers', 'sam-rivera')
-        found = answer_url(sam.get('/people/sam-rivera/stop/'), 'still_coming')
+        log(sam, sams, kind='letter', company='Cedar Mailers', postal='4 Elm Street, Springfield')
+        back_date('Cedar Mailers', sams)
+        found = answer_url(sam.get('/people/' + sams + '/stop/'), 'still_coming')
         if found:
             reply = sam.post(found.group(1), {'answer': 'still_coming'})
             self.check('  pressing Still coming moves it to that list', 'Still coming. Log the next one below' in reply.text and 'Cedar Mailers' in reply.text)
@@ -418,22 +420,22 @@ class Simulation:
 
         self.say('A postal address gets a printable letter')
         before = len(self.mail.messages)
-        reply = log(sam, 'sam-rivera', kind='letter', company='Valley Mortgage Offers', postal='9 Mill Road, Springfield')
-        link = re.search(r'/people/sam-rivera/stop/contact/\d+/letter/', reply.text)
+        reply = log(sam, sams, kind='letter', company='Valley Mortgage Offers', postal='9 Mill Road, Springfield')
+        link = re.search(r'/people/' + sams + r'/stop/contact/\d+/letter/', reply.text)
         letter = sam.get(link.group(0)).text if link else ''
         self.check('  the letter page shows the company, the address and the 82 cents stamp', all(words in letter for words in ('Valley Mortgage Offers', '9 Mill Road, Springfield', '82 cents')))
         self.check('  no mail was sent for a postal address', len(self.mail.messages) == before)
 
         self.say('A relative on the earlier permission waits')
         before = len(self.mail.messages)
-        reply = log(sam, 'tom-rivera', company='Brightline Home Services', email='optout@brightline.example')
+        reply = log(sam, tom, company='Brightline Home Services', email='optout@brightline.example')
         self.check('  Tom\'s contact is logged and the request waits for his wider signature', 'Waiting for a signature' in reply.text and len(self.mail.messages) == before)
 
         self.say('Who may log')
         viewer = self.sign_in('maria.rivera.view@example.com')
-        self.check('  a viewer cannot log for themselves', viewer.post('/people/maria-rivera/stop/contact/', {'kind': 'call'}).status == 404)
+        self.check('  a viewer cannot log for themselves', viewer.post('/people/' + maria + '/stop/contact/', {'kind': 'call'}).status == 404)
         self.check('  a viewer cannot answer a follow-up', bool(answer_path) and viewer.post(answer_path, {'answer': 'stopped'}).status == 404)
-        self.check('  another household\'s member cannot log for Maria', members['Dana Cole'].post('/people/maria-rivera/stop/contact/', {'kind': 'call'}).status == 404)
+        self.check('  another household\'s member cannot log for Maria', members['Dana Cole'].post('/people/' + maria + '/stop/contact/', {'kind': 'call'}).status == 404)
 
 
 def main(argv=None):

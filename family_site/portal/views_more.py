@@ -276,7 +276,7 @@ def my_mailbox(request):
                 saved = hh.person_by_slug(data, person['slug'])
                 saved['smtp_server'] = server
                 person = dict(saved)
-                everyone = [other for other in data['people'] if other.get('mailbox_owner') == person['name']]
+                everyone = household.relatives_sent_by(data, saved)
                 for other in everyone:
                     other['smtp_server'] = server
                 relatives = [dict(other) for other in everyone if upstream.keeps_mailbox(other)]

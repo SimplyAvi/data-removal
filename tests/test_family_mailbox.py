@@ -307,15 +307,31 @@ class WebsiteRecordsTests(MailboxCase):
         data, _file = household.load()
         self.assertEqual({p['mailbox'] for p in data['people']}, {'avery.new' + AOL})
 
-    def test_setup_here_does_not_move_a_person_the_website_added_to_the_operators_mailbox(self):
+    def test_setup_here_leaves_a_website_member_alone_and_adds_their_namesake_to_the_operators_household(self):
+        # Shared names (DAR-68): another household may hold the same full name, so setup adds a separate person.
         data, blair = self.two_members_for_site()
         blair['added_by'] = 'avery-example'
         household.save(data, household.load()[1])
+        with mock.patch('builtins.print') as printed:
+            code = self.setup('--member', '--name', 'Blair Example', '--emails', 'blair.other@example.com')
+        self.assertEqual(code, 0)
+        member, relative = [p for p in household.load()[0]['people'] if p['name'] == 'Blair Example']
+        self.assertEqual((member['slug'], member['mailbox'], member['mailbox_owner'], member['self'], member['emails']),
+                         ('blair-example', 'blair.mail' + AOL, '', True, ['blair.example@example.com']))
+        self.assertEqual((relative['slug'], relative['mailbox'], relative['mailbox_owner'], relative['emails']),
+                         ('blair-example-2', 'avery.mail' + YAHOO, 'Avery Example', ['blair.other@example.com']))
+        self.assertIn('give theirs as blair-example-2', ' '.join(str(call) for call in printed.call_args_list))
+
+    def test_setup_here_does_not_change_a_relative_the_website_added_to_the_operators_household(self):
+        data, _blair = self.two_members_for_site()
+        casey = household.add_or_edit(data, name='Casey Example', emails=['casey.example@example.com'], city='Sampleville', state='California',
+                                      mailbox='', you=False, child=False, guardian='', tail=True)
+        casey['added_by'] = 'avery-example'
+        household.save(data, household.load()[1])
         with mock.patch('sys.stderr'):
-            code = self.setup('--member', '--name', 'Blair Example', '--emails', 'blair.example@example.com')
+            code = self.setup('--member', '--name', 'Casey Example', '--emails', 'casey.other@example.com')
         self.assertEqual(code, 1)
-        again = household.find(household.load()[0], 'Blair Example')
-        self.assertEqual((again['mailbox'], again['mailbox_owner'], again['self']), ('blair.mail' + AOL, '', True))
+        self.assertEqual([p['emails'] for p in household.load()[0]['people'] if p['name'] == 'Casey Example'], [['casey.example@example.com']])
 
     def two_members_for_site(self):
         data, _file = household.load()

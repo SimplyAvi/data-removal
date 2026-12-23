@@ -44,21 +44,21 @@ class RefusedMailKeepsNothingTests(SiteCase):
 
     def test_a_viewer_invitation_the_mailbox_refuses_gives_no_access(self):
         with override_settings(EMAIL_BACKEND=REFUSING):
-            self.sam.post('/people/maria-rivera/invite/', {'email': 'maria.view@example.com'})
+            self.sam.post('/people/%s/invite/' % self.slug('Maria Rivera'), {'email': 'maria.view@example.com'})
         self.assertFalse(ViewAccess.objects.exists())
         self.assertFalse(Profile.objects.filter(user__email='maria.view@example.com').exists())
 
     def test_an_approval_link_the_mailbox_refuses_does_not_count_toward_the_daily_limit(self):
         with override_settings(EMAIL_BACKEND=REFUSING):
             for _ in range(4):
-                self.sam.post('/people/maria-rivera/approval/')
+                self.sam.post('/people/%s/approval/' % self.slug('Maria Rivera'))
         self.assertEqual(Approval.objects.count(), 0)
         for _ in range(3):
-            self.sam.post('/people/maria-rivera/approval/')
+            self.sam.post('/people/%s/approval/' % self.slug('Maria Rivera'))
         self.assertEqual(Approval.objects.count(), 3)
 
     def test_an_approval_code_the_mailbox_refuses_is_not_stored_or_counted(self):
-        self.sam.post('/people/maria-rivera/approval/')
+        self.sam.post('/people/%s/approval/' % self.slug('Maria Rivera'))
         link = re.search(r'/approve/[\w-]+/', mail.outbox[0].body).group(0)
         with override_settings(EMAIL_BACKEND=REFUSING):
             Client().post(link, {'step': 'code'})
@@ -90,7 +90,7 @@ class LocalDatesTests(SiteCase):
         sam = self.make_member('sam@example.com', 'Sam Rivera')
         self.add_relative(sam, 'Maria Rivera', 'maria@example.com')
         mail.outbox.clear()
-        sam.post('/people/maria-rivera/approval/')
+        sam.post('/people/%s/approval/' % self.slug('Maria Rivera'))
         link = re.search(r'/approve/[\w-]+/', mail.outbox[0].body).group(0)
         client = Client()
         client.post(link, {'step': 'code'})

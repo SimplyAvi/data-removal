@@ -54,7 +54,7 @@ class HarborJourney(Journey):
         self.assertNotIn('Sam Rivera', maria.inner_text('body'))
         self.assert_fits(maria, 'the relative home')
         maria.click('nav.side a:has-text("My permission")')
-        self.assertIn('/people/maria-rivera/', maria.url)
+        self.assertIn(self.path(), maria.url)
 
         # Dark theme: the page ground changes while the navy menu stays.
         light = sam.evaluate('getComputedStyle(document.body).backgroundColor')

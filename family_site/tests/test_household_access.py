@@ -5,6 +5,8 @@ through family/household.py so household.json stays the one record; each adult r
 by a mailed link, a code to that address, the form text naming the member as agent, a typed full name
 and a tick; paper scans still upload; a guardian approves for a child; nothing runs for a relative until
 signed; a relative sees only their own results, a member their household, the operator everyone.
+Shared names (DAR-68): two households may each hold a person with the same full name, so a name is looked up only in
+the member's own household and the answer never tells them about another.
 """
 
 import json
@@ -37,7 +39,7 @@ class RelativeTests(SiteCase):
         self.assertEqual((person['city'], person['state'], person['zip'], person['phone']), ('Sampleville', 'California', '94105', '2025550143'))
         self.assertEqual(person['aliases'], ['Mari Rivera', 'M. Rivera'])
         self.assertIsNone(person['signed_on'])
-        self.assertEqual(person['added_by'], 'sam-rivera')
+        self.assertEqual(person['added_by'], self.slug('Sam Rivera'))
         eligible = [p['name'] for p in household.eligible(self.household())]
         self.assertEqual(eligible, ['Avery Example', 'Sam Rivera'])
 
@@ -47,12 +49,21 @@ class RelativeTests(SiteCase):
             self.assertEqual(reply.status_code, 200, fields)
         self.assertEqual([p['name'] for p in self.household()['people']], ['Avery Example', 'Sam Rivera'])
 
-    def test_a_member_cannot_take_over_a_name_in_another_household(self):
+    def test_a_name_another_household_holds_is_added_as_this_households_own_and_reads_like_any_new_name(self):
         self.add_relative(self.sam, 'Maria Rivera', 'maria@example.com')
-        other = self.make_member('dana@example.com', 'Dana Cole')
-        reply = self.add_relative(other, 'Maria Rivera', 'maria2@example.com')
-        self.assertEqual(reply.status_code, 200)
-        self.assertEqual(self.person('Maria Rivera')['added_by'], 'sam-rivera')
+        sams_maria = self.person('Maria Rivera')
+        dana = self.make_member('dana@example.com', 'Dana Cole')
+        answers = []
+        for name, address in (('Nia Cole', 'nia@example.com'), ('Maria Rivera', 'maria2@example.com')):
+            reply = self.add_relative(dana, name, address)
+            self.assertEqual(reply.status_code, 302, name)
+            page = dana.get(reply['Location']).content.decode()
+            answers.append(re.sub(r'/people/[a-z]+-[a-z]+-[a-z2-9]{4}/', '/people/FOLDER/', reply['Location']))
+            self.assertIn('Added. Nothing runs for them until they approve.', page)
+        self.assertEqual(answers, ['/people/FOLDER/'] * 2)
+        marias = [person for person in self.household()['people'] if person['name'] == 'Maria Rivera']
+        self.assertEqual(marias[0], sams_maria)
+        self.assertEqual(marias[1]['added_by'], self.slug('Dana Cole'))
 
     def test_the_letters_name_the_adding_member_as_the_sender_for_a_relative(self):
         self.add_relative(self.sam, 'Maria Rivera', 'maria@example.com')
@@ -66,16 +77,16 @@ class MemberOwnRecordTests(SiteCase):
     def test_a_member_asks_for_themselves_so_nobody_signs_for_them(self):
         sam = self.make_member('sam@example.com', 'Sam Rivera')
         mail.outbox.clear()
-        sam.post('/people/sam-rivera/approval/')
+        sam.post('/people/%s/approval/' % self.slug('Sam Rivera'))
         self.assertEqual(mail.outbox, [])
         self.assertIn('Sam Rivera', [p['name'] for p in household.eligible(self.household())])
-        self.assertContains(sam.get('/people/sam-rivera/'), 'asks for themselves')
+        self.assertContains(sam.get('/people/%s/' % self.slug('Sam Rivera')), 'asks for themselves')
 
     def test_a_member_saves_their_own_mailbox_and_its_password_goes_to_the_letters_tool(self):
         self.make_member('sam@example.com', 'Sam Rivera')
         person = self.person('Sam Rivera')
         self.assertEqual((person['mailbox'], person['mailbox_owner'], person['added_by']), ('sam@example.com', '', 'avery-example'))
-        seen = json.loads((self.root / 'home' / 'people' / 'sam-rivera' / 'mail-seen.json').read_text())
+        seen = json.loads((self.root / 'home' / 'people' / person['slug'] / 'mail-seen.json').read_text())
         self.assertEqual(seen['password_length'], len('stand-in-app-password-1'))
 
     def test_an_unknown_provider_with_no_sending_server_is_refused_before_anything_is_saved(self):
@@ -96,7 +107,9 @@ class MemberOwnRecordTests(SiteCase):
         self.assertEqual([p['name'] for p in self.household()['people']], ['Avery Example'])
 
 
-class OwnDetailsCannotTakeOverTests(SiteCase):
+class OwnDetailsNeverTakeOverTests(SiteCase):
+    """A member's own details always start a record of their own, whatever name another household holds."""
+
     def setUp(self):
         super().setUp()
         self.sam = self.make_member('sam@example.com', 'Sam Rivera')
@@ -109,20 +122,31 @@ class OwnDetailsCannotTakeOverTests(SiteCase):
             'name': name, 'city': 'Austin', 'state': 'Texas', 'emails': 'dana.old@example.com', 'mailbox': 'dana@example.com',
             'smtp_server': 'smtp.example.com', 'app_password': 'stand-in-app-password-1'})
 
-    def test_the_operators_name_is_refused_and_their_record_is_untouched(self):
-        before = self.person('Avery Example')
-        self.assertContains(self.details('Avery Example'), 'That could not be used')
-        self.assertEqual(self.person('Avery Example'), before)
-        self.assertEqual(Profile.objects.get(user__email='dana@example.com').person_slug, '')
+    def saved_as(self):
+        """The record Dana's account now points at."""
+        slug = Profile.objects.get(user__email='dana@example.com').person_slug
+        return next(person for person in self.household()['people'] if person['slug'] == slug)
 
-    def test_a_relatives_name_is_refused_and_their_record_is_untouched(self):
-        before = self.person('Maria Rivera')
-        self.assertContains(self.details('maria  RIVERA'), 'That could not be used')
-        self.assertEqual(self.person('Maria Rivera'), before)
+    def test_the_operators_name_starts_danas_own_record_and_leaves_the_operators_untouched(self):
+        before = self.person('avery-example')
+        self.assertEqual(self.details('Avery Example').status_code, 302)
+        self.assertEqual(self.person('avery-example'), before)
+        dana = self.saved_as()
+        self.assertEqual((dana['name'], dana['city'], dana['mailbox']), ('Avery Example', 'Austin', 'dana@example.com'))
 
-    def test_a_name_that_makes_an_existing_persons_slug_is_refused(self):
-        self.assertContains(self.details('Avery-Example'), 'That could not be used')
-        self.assertEqual(len(self.household()['people']), 3)
+    def test_a_relatives_name_in_another_household_starts_danas_own_record_and_leaves_theirs_untouched(self):
+        sams_maria = self.person('Maria Rivera')
+        self.assertEqual(self.details('maria  RIVERA').status_code, 302)
+        self.assertEqual(self.person(sams_maria['slug']), sams_maria)
+        self.assertEqual((self.saved_as()['name'], self.saved_as()['city']), ('maria RIVERA', 'Austin'))
+
+    def test_a_name_whose_plain_folder_name_is_taken_gets_its_own_folder_with_the_random_ending_everyone_gets(self):
+        # A "-2" ending would tell Dana that someone else holds the name, so the ending is random for every new member.
+        before = self.person('avery-example')
+        self.assertEqual(self.details('Avery-Example').status_code, 302)
+        self.assertEqual(self.person('avery-example'), before)
+        self.assertRegex(self.saved_as()['slug'], r'^avery-example-[a-z2-9]{4}$')
+        self.assertNotEqual(self.saved_as()['home'], before['home'])
 
 
 class ApprovalTests(SiteCase):
@@ -130,8 +154,9 @@ class ApprovalTests(SiteCase):
         super().setUp()
         self.sam = self.make_member('sam@example.com', 'Sam Rivera')
         self.add_relative(self.sam, 'Maria Rivera', 'maria@example.com')
+        self.maria = self.slug('Maria Rivera')
         mail.outbox.clear()
-        self.sam.post('/people/maria-rivera/approval/')
+        self.sam.post('/people/%s/approval/' % self.maria)
         self.link = re.search(r'/approve/[\w-]+/', mail.outbox[0].body).group(0)
         mail.outbox.clear()
 
@@ -214,13 +239,13 @@ class ApprovalTests(SiteCase):
 
     def test_only_three_links_a_day_per_person(self):
         for _ in range(4):
-            self.sam.post('/people/maria-rivera/approval/')
-        self.assertEqual(Approval.objects.filter(person_slug='maria-rivera').count(), 3)
+            self.sam.post('/people/%s/approval/' % self.maria)
+        self.assertEqual(Approval.objects.filter(person_slug=self.maria).count(), 3)
 
     def test_a_guardian_approves_for_a_child_and_types_their_own_name(self):
         self.add_relative(self.sam, 'Leo Rivera', 'sam.guardian@example.com', child='on', guardian='Sam Rivera')
         mail.outbox.clear()
-        self.sam.post('/people/leo-rivera/approval/')
+        self.sam.post('/people/%s/approval/' % self.slug('Leo Rivera'))
         link = re.search(r'/approve/[\w-]+/', mail.outbox[0].body).group(0)
         mail.outbox.clear()
         client = Client()
@@ -234,17 +259,17 @@ class ApprovalTests(SiteCase):
 
     def test_a_paper_scan_upload_records_the_signature_and_a_bad_file_is_refused(self):
         refused = SimpleUploadedFile('scan.pdf', b'not a pdf at all', content_type='application/pdf')
-        self.sam.post('/people/maria-rivera/scan/', {'scan': refused})
+        self.sam.post('/people/%s/scan/' % self.maria, {'scan': refused})
         self.assertIsNone(self.person('Maria Rivera')['signed_on'])
         good = SimpleUploadedFile('scan.pdf', b'%PDF-1.4 made-up signed form', content_type='application/pdf')
-        self.sam.post('/people/maria-rivera/scan/', {'scan': good})
+        self.sam.post('/people/%s/scan/' % self.maria, {'scan': good})
         person = self.person('Maria Rivera')
         self.assertTrue(person['signed_on'])
         self.assertTrue(person['signed_file'].endswith('.pdf'))
 
     def test_every_mail_about_a_relative_names_only_first_names(self):
         self.sign(Client())
-        self.sam.post('/people/maria-rivera/invite/', {'email': 'maria.view@example.com'})
+        self.sam.post('/people/%s/invite/' % self.maria, {'email': 'maria.view@example.com'})
         for message in mail.outbox:
             self.assertNotIn('Rivera', message.subject + message.body, message.subject)
         self.assertTrue(len(mail.outbox) >= 3)
@@ -257,15 +282,16 @@ class ScopeTests(SiteCase):
         self.dana = self.make_member('dana@example.com', 'Dana Cole')
         self.add_relative(self.sam, 'Maria Rivera', 'maria@example.com')
         self.add_relative(self.dana, 'Ben Cole', 'ben@example.com')
+        self.maria, self.ben = self.slug('Maria Rivera'), self.slug('Ben Cole')
 
     def test_a_member_sees_their_household_and_not_another(self):
         page = self.sam.get('/').content.decode()
         self.assertIn('Maria Rivera', page)
         self.assertIn('Sam Rivera', page)
         self.assertNotIn('Ben Cole', page)
-        self.assertEqual(self.sam.get('/people/ben-cole/').status_code, 404)
-        self.assertEqual(self.sam.get('/people/ben-cole/history/').status_code, 404)
-        self.assertEqual(self.sam.post('/people/ben-cole/approval/').status_code, 404)
+        self.assertEqual(self.sam.get('/people/%s/' % self.ben).status_code, 404)
+        self.assertEqual(self.sam.get('/people/%s/history/' % self.ben).status_code, 404)
+        self.assertEqual(self.sam.post('/people/%s/approval/' % self.ben).status_code, 404)
 
     def test_the_operator_sees_every_household_as_progress_with_no_names(self):
         # Intent: the admin_sees answer, progress-only; sharing is covered in test_roles_access.py.
@@ -277,15 +303,15 @@ class ScopeTests(SiteCase):
             self.assertNotIn(name.lower().replace(' ', '-'), page, 'a slug is the name in lower case')
 
     def test_a_viewer_sees_only_their_own_results_and_cannot_change_anything(self):
-        self.sam.post('/people/maria-rivera/invite/', {'email': 'maria.view@example.com'})
+        self.sam.post('/people/%s/invite/' % self.maria, {'email': 'maria.view@example.com'})
         viewer = self.sign_in('maria.view@example.com')
         page = viewer.get('/').content.decode()
         self.assertIn('Maria Rivera', page)
         for hidden in ('Sam Rivera', 'Dana Cole', 'Ben Cole'):
             self.assertNotIn(hidden, page)
-        self.assertEqual(viewer.get('/people/maria-rivera/').status_code, 200)
-        self.assertEqual(viewer.get('/people/sam-rivera/').status_code, 404)
-        self.assertEqual(viewer.post('/people/maria-rivera/approval/').status_code, 404)
+        self.assertEqual(viewer.get('/people/%s/' % self.maria).status_code, 200)
+        self.assertEqual(viewer.get('/people/%s/' % self.slug('Sam Rivera')).status_code, 404)
+        self.assertEqual(viewer.post('/people/%s/approval/' % self.maria).status_code, 404)
         self.assertEqual(viewer.get('/relatives/add/').status_code, 404)
         self.assertEqual(viewer.post('/members/invite/', {'first_name': 'X', 'email': 'x@example.com'}).status_code, 404)
 
@@ -294,7 +320,7 @@ class ScopeTests(SiteCase):
         self.assertEqual(Profile.objects.filter(role=Profile.VIEWER).count(), 0)
 
     def test_signed_out_visitors_go_to_sign_in(self):
-        for path in ('/', '/people/maria-rivera/', '/relatives/add/', '/people/maria-rivera/history/'):
+        for path in ('/', '/people/%s/' % self.maria, '/relatives/add/', '/people/%s/history/' % self.maria):
             reply = Client().get(path)
             self.assertEqual(reply.status_code, 302, path)
             self.assertIn('/sign-in/', reply['Location'])

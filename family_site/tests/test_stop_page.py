@@ -23,7 +23,7 @@ class StopPageTests(SiteCase):
         super().setUp()
         self.sam = self.make_member('sam@example.com', 'Sam Rivera')
         self.add_relative(self.sam, 'Maria Rivera', 'maria@example.com')
-        self.page = '/people/maria-rivera/stop/'
+        self.page = '/people/%s/stop/' % self.slug('Maria Rivera')
 
     def sign_old(self, name='Maria Rivera'):
         """Maria signed before the wider permission existed: a date, no wording number."""
@@ -35,7 +35,7 @@ class StopPageTests(SiteCase):
 
     def sign_by_link(self):
         mail.outbox.clear()
-        self.sam.post('/people/maria-rivera/approval/')
+        self.sam.post('/people/%s/approval/' % self.slug('Maria Rivera'))
         link = re.search(r'/approve/[\w-]+/', mail.outbox[0].body).group(0)
         mail.outbox.clear()
         client = Client()
@@ -112,11 +112,11 @@ class StopPageTests(SiteCase):
         from django.core.files.uploadedfile import SimpleUploadedFile
         self.sign_old()
         scan = lambda: SimpleUploadedFile('scan.pdf', b'%PDF-1.4 made up', content_type='application/pdf')
-        self.sam.post('/people/maria-rivera/scan/', {'scan': scan()})
+        self.sam.post('/people/%s/scan/' % self.slug('Maria Rivera'), {'scan': scan()})
         self.assertEqual(self.person('Maria Rivera')['signed_scope'], 1)
         self.sam.post(self.page + 'mark/', {'step': 'catalog-choice', 'action': 'done'})
         self.assertNotIn('catalog-choice', self.person('Maria Rivera')['checklist'])
-        self.sam.post('/people/maria-rivera/scan/', {'scan': scan(), 'wider': 'on'})
+        self.sam.post('/people/%s/scan/' % self.slug('Maria Rivera'), {'scan': scan(), 'wider': 'on'})
         self.assertEqual(self.person('Maria Rivera')['signed_scope'], form.SCOPE)
         self.sam.post(self.page + 'mark/', {'step': 'catalog-choice', 'action': 'done'})
         self.assertIn('catalog-choice', self.person('Maria Rivera')['checklist'])

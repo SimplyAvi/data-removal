@@ -83,6 +83,7 @@ class HistoryAndDetailsTests(SiteCase):
         self.operator_client.post('/people/avery-example/letters/')
         self.sam = self.make_member('sam@example.com', 'Sam Rivera')
         self.add_relative(self.sam, 'James Robert Smith', 'james@example.com')
+        self.james, self.sam_slug = self.slug('James Robert Smith'), self.slug('Sam Rivera')
 
     def test_the_history_shows_each_broker_what_was_sent_when_and_the_letter(self):
         page = self.operator_client.get('/people/avery-example/history/').content.decode()
@@ -91,36 +92,36 @@ class HistoryAndDetailsTests(SiteCase):
             self.assertIn(words, page)
 
     def test_the_history_of_someone_not_yet_sent_for_is_empty(self):
-        page = self.sam.get('/people/james-robert-smith/history/').content.decode()
+        page = self.sam.get('/people/%s/history/' % self.james).content.decode()
         self.assertIn('Nothing was sent yet.', page)
 
     def test_a_relative_cannot_send_letters_before_they_sign(self):
-        self.sam.post('/people/james-robert-smith/letters/')
-        self.assertEqual(Job.objects.filter(person_slug='james-robert-smith').count(), 0)
+        self.sam.post('/people/%s/letters/' % self.james)
+        self.assertEqual(Job.objects.filter(person_slug=self.james).count(), 0)
 
     def test_a_signed_relatives_first_letters_go_from_the_mailbox_of_the_member_who_added_them(self):
-        self.write_mail_settings('sam-rivera', 'sam@example.com')
+        self.write_mail_settings(self.sam_slug, 'sam@example.com')
         with household_edit() as data:
             household.find(data, 'James Robert Smith')['signed_on'] = '2026-12-21'
-        self.sam.post('/people/james-robert-smith/letters/')
-        job = Job.objects.get(person_slug='james-robert-smith')
+        self.sam.post('/people/%s/letters/' % self.james)
+        job = Job.objects.get(person_slug=self.james)
         self.assertEqual(job.state, 'done')
-        seen = json.loads((self.root / 'home' / 'people' / 'james-robert-smith' / 'mail-seen.json').read_text())
+        seen = json.loads((self.root / 'home' / 'people' / self.james / 'mail-seen.json').read_text())
         self.assertEqual((seen['password_length'], seen['sender_name'], seen['sender_address']),
                          (len('made-up-test-pass'), 'Sam Rivera', 'sam@example.com'))
 
     def test_a_relatives_letters_wait_when_the_members_mailbox_was_never_saved(self):
         with household_edit() as data:
             household.find(data, 'James Robert Smith')['signed_on'] = '2026-12-21'
-        reply = self.sam.post('/people/james-robert-smith/letters/', follow=True)
-        self.assertEqual(Job.objects.filter(person_slug='james-robert-smith').count(), 0)
+        reply = self.sam.post('/people/%s/letters/' % self.james, follow=True)
+        self.assertEqual(Job.objects.filter(person_slug=self.james).count(), 0)
         self.assertContains(reply, 'Open Your mailbox on the site')
 
     def test_a_member_saves_their_mailbox_password_again(self):
         self.sam.post('/me/mailbox/', {'app_password': 'stand-in-app-password-2'})
         job = Job.objects.latest('pk')
-        self.assertEqual((job.kind, job.state, job.person_slug), ('mailbox', 'done', 'sam-rivera'))
-        seen = json.loads((self.root / 'home' / 'people' / 'sam-rivera' / 'mail-seen.json').read_text())
+        self.assertEqual((job.kind, job.state, job.person_slug), ('mailbox', 'done', self.sam_slug))
+        seen = json.loads((self.root / 'home' / 'people' / self.sam_slug / 'mail-seen.json').read_text())
         self.assertEqual(seen['password_length'], len('stand-in-app-password-2'))
 
     def test_only_a_member_or_the_operator_has_a_mailbox_page_and_a_viewer_does_not(self):
@@ -130,11 +131,11 @@ class HistoryAndDetailsTests(SiteCase):
         self.assertEqual(self.sign_in('guest@example.com').get('/me/mailbox/').status_code, 404)
 
     def test_the_new_password_is_saved_in_each_relatives_folder_holding_mail_settings(self):
-        self.write_mail_settings('sam-rivera', 'sam@example.com')
+        self.write_mail_settings(self.sam_slug, 'sam@example.com')
         with household_edit() as data:
             household.find(data, 'James Robert Smith')['signed_on'] = '2026-12-21'
-        self.sam.post('/people/james-robert-smith/letters/')
-        folder = self.root / 'home' / 'people' / 'james-robert-smith' / 'mail-seen.json'
+        self.sam.post('/people/%s/letters/' % self.james)
+        folder = self.root / 'home' / 'people' / self.james / 'mail-seen.json'
         self.assertEqual(json.loads(folder.read_text())['password_length'], len('made-up-test-pass'))
         (folder.parent / 'mail.json').write_text('{}')
         self.sam.post('/me/mailbox/', {'smtp_server': 'smtp.new.example.com', 'app_password': 'stand-in-app-password-2'})
@@ -143,31 +144,31 @@ class HistoryAndDetailsTests(SiteCase):
 
     def test_a_relative_set_up_in_the_terminal_is_saved_again_and_one_not_yet_started_only_gets_the_server(self):
         self.add_relative(self.sam, 'Ada Smith', 'ada@example.com')
-        terminal = self.root / 'home' / 'people' / 'james-robert-smith'
+        terminal = self.root / 'home' / 'people' / self.james
         (terminal / 'mail.json').write_text('{}')
         self.sam.post('/me/mailbox/', {'smtp_server': 'smtp.new.example.com', 'app_password': 'stand-in-app-password-2'})
         self.assertEqual(json.loads((terminal / 'mail-seen.json').read_text())['password_length'], len('stand-in-app-password-2'))
-        self.assertFalse((self.root / 'home' / 'people' / 'ada-smith' / 'mail-seen.json').exists())
+        self.assertFalse((self.root / 'home' / 'people' / self.slug('Ada Smith') / 'mail-seen.json').exists())
         self.assertEqual(self.person('Ada Smith')['smtp_server'], 'smtp.new.example.com')
 
     def test_a_member_runs_for_themselves_and_sends_from_their_own_mailbox(self):
-        self.write_mail_settings('sam-rivera', 'sam@example.com')
-        self.sam.post('/people/sam-rivera/letters/')
-        seen = json.loads((self.root / 'home' / 'people' / 'sam-rivera' / 'mail-seen.json').read_text())
+        self.write_mail_settings(self.sam_slug, 'sam@example.com')
+        self.sam.post('/people/%s/letters/' % self.sam_slug)
+        seen = json.loads((self.root / 'home' / 'people' / self.sam_slug / 'mail-seen.json').read_text())
         self.assertEqual((seen['sender_name'], seen['sender_address']), ('', ''))
-        self.assertEqual(Job.objects.filter(person_slug='sam-rivera', kind='first_letters', state='done').count(), 1)
+        self.assertEqual(Job.objects.filter(person_slug=self.sam_slug, kind='first_letters', state='done').count(), 1)
 
     def test_a_wrong_place_can_be_fixed_and_the_record_changes(self):
-        reply = self.sam.post('/people/james-robert-smith/edit/', {
+        reply = self.sam.post('/people/%s/edit/' % self.james, {
             'name': 'James Robert Smith', 'city': 'Riverton', 'state': 'Texas', 'zip_code': '', 'phone': '', 'aliases': '', 'emails': 'james.known@example.com',
             'approval_email': 'james@example.com'})
         self.assertEqual(reply.status_code, 302)
         person = self.person('James Robert Smith')
         self.assertEqual((person['city'], person['state'], person['emails']), ('Riverton', 'Texas', ['james.known@example.com']))
-        self.assertEqual(person['added_by'], 'sam-rivera')
+        self.assertEqual(person['added_by'], self.sam_slug)
 
     def test_a_bad_state_is_refused_when_fixing(self):
-        reply = self.sam.post('/people/james-robert-smith/edit/', {
+        reply = self.sam.post('/people/%s/edit/' % self.james, {
             'name': 'James Robert Smith', 'city': 'Riverton', 'state': 'Atlantis', 'emails': 'james.known@example.com', 'approval_email': 'james@example.com'})
         self.assertEqual(reply.status_code, 200)
         self.assertEqual(self.person('James Robert Smith')['city'], 'Sampleville')
@@ -179,12 +180,12 @@ class HistoryAndDetailsTests(SiteCase):
         self.assertEqual(self.person('Avery Example')['city'], 'Riverton')
 
     def test_name_suggestions_offer_short_forms_and_a_ticked_one_is_saved_as_another_name(self):
-        page = self.sam.get('/people/james-robert-smith/names/').content.decode()
+        page = self.sam.get('/people/%s/names/' % self.james).content.decode()
         for variant in ('James Smith', 'James R. Smith', 'Jim Smith', 'Jimmy Smith'):
             self.assertIn('value="' + variant + '"', page)
-        self.sam.post('/people/james-robert-smith/names/add/', {'variant': ['Jim Smith'], 'other': 'J Smith'})
+        self.sam.post('/people/%s/names/add/' % self.james, {'variant': ['Jim Smith'], 'other': 'J Smith'})
         self.assertEqual(self.person('James Robert Smith')['aliases'], ['Jim Smith', 'J Smith'])
-        self.assertNotIn('value="Jim Smith"', self.sam.get('/people/james-robert-smith/names/').content.decode())
+        self.assertNotIn('value="Jim Smith"', self.sam.get('/people/%s/names/' % self.james).content.decode())
 
 
 class household_edit:

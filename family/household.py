@@ -4,6 +4,7 @@ import contextlib
 import fcntl
 import json
 import re
+import secrets
 import shutil
 from datetime import date
 from pathlib import Path
@@ -60,13 +61,67 @@ def captain(data):
     return next((person for person in data['people'] if person.get('role') == 'captain'), None)
 
 
+def same_name(first, second):
+    return ' '.join(str(first).split()).casefold() == ' '.join(str(second).split()).casefold()
+
+
+def runs_alone(person):
+    """The operator and a member on their own mailbox ask for themselves, so each heads a household of their own."""
+    return person.get('role') == 'captain' or bool(person.get('self'))
+
+
+def head_slug(data, person):
+    """The slug of the person whose household this person belongs to: themselves when they run alone, else whoever added
+    them, and the operator for a relative added from the command line (or whose adder is gone)."""
+    if runs_alone(person):
+        return person['slug']
+    owner = person.get('added_by')
+    if owner and any(other['slug'] == owner for other in data['people']):
+        return owner
+    operator = captain(data)
+    return operator['slug'] if operator else ''
+
+
+def in_household(data, head, name):
+    """The person of this household with this full name, or None. A full name is unique within one household only."""
+    return next((person for person in data['people'] if head_slug(data, person) == head and same_name(person['name'], name)), None)
+
+
+def sender_slug(data, person):
+    """The slug of the member whose mailbox sends this person's letters.
+
+    Two members may share a full name, so `mailbox_owner` is only the name a relative's letters show, and the sender is
+    found by slug. A record saved before `mailbox_owner_slug` existed has its sender in `added_by` when the website added
+    it, and the operator otherwise, because the command line adds relatives only to the operator's mailbox.
+    """
+    if not person.get('mailbox_owner'):
+        return person['slug']
+    slugs = {other['slug'] for other in data['people']}
+    for owner in (person.get('mailbox_owner_slug'), person.get('added_by')):
+        if owner and owner in slugs:
+            return owner
+    operator = captain(data)
+    return operator['slug'] if operator else person['slug']
+
+
+def relatives_sent_by(data, person):
+    """The relatives whose letters go from this person's mailbox."""
+    return [other for other in data['people']
+            if other is not person and other.get('mailbox_owner') and sender_slug(data, other) == person['slug']]
+
+
 def find(data, name):
+    """A person by full name or folder name, for the command line, which acts for every household on this Mac."""
     want = ' '.join(str(name).split()).casefold()
     matches = [person for person in data['people'] if person['name'].casefold() == want or person['slug'] == want]
     if not matches:
         raise HouseholdError('No household member named ' + str(name) + '. "status" lists them.')
     if len(matches) > 1:
-        raise HouseholdError('More than one person matches ' + str(name) + '. Use the full name.')
+        by_folder = [person for person in matches if person['slug'] == want]
+        if len(by_folder) == 1:
+            return by_folder[0]
+        raise HouseholdError('More than one person is named ' + ' '.join(str(name).split()) + '. Use their folder name instead: '
+                             + ', '.join(person['slug'] for person in matches) + '.')
     return matches[0]
 
 
@@ -109,20 +164,42 @@ def eligible(data):
     return chosen
 
 
-def slug_for(name, taken):
+def _slug_base(name):
     chars = []
     for character in name.casefold():
         if character.isascii() and character.isalnum():
             chars.append(character)
         elif chars and chars[-1] != '-':
             chars.append('-')
-    base = ''.join(chars).strip('-')[:40] or 'person'
+    return ''.join(chars).strip('-')[:40] or 'person'
+
+
+def slug_for(name, taken):
+    base = _slug_base(name)
     slug, number = base, 2
     while slug in taken:
         suffix = '-' + str(number)
         slug = base[:40 - len(suffix)] + suffix
         number += 1
     return slug
+
+
+# No 0, 1, l or o, so a folder name read aloud or typed from a page is not mistaken.
+TAIL_LETTERS = 'abcdefghijkmnpqrstuvwxyz23456789'
+TAIL_LENGTH = 4
+
+
+def slug_with_tail(name, taken):
+    """A folder name for someone added on the website: their name and a random ending, always.
+
+    The website shows the folder name in each page's address. slug_for's -2 would appear only when someone else already
+    has the name, which would tell a member that another household holds it; an ending every new person gets tells nothing.
+    """
+    base = _slug_base(name)[:40 - TAIL_LENGTH - 1]
+    while True:
+        slug = base + '-' + ''.join(secrets.choice(TAIL_LETTERS) for _ in range(TAIL_LENGTH))
+        if slug not in taken:
+            return slug
 
 
 def person_home(slug):
@@ -150,9 +227,11 @@ def check_emails(emails, mailbox, allow_same=False):
     return cleaned
 
 
-def add_or_edit(data, *, name, emails, city, state, mailbox, you, child, guardian, smtp_server='', graph_client_id='', private=False, zip_code='', phone='', aliases=None, sender=None, own=False):
+def add_or_edit(data, *, name, emails, city, state, mailbox, you, child, guardian, smtp_server='', graph_client_id='', private=False, zip_code='', phone='', aliases=None, sender=None, own=False, slug=None, tail=False):
     """`sender` is the member whose mailbox sends for a relative (the operator when left out).
-    `own` is a member entering themselves on their own mailbox: nobody signs for them."""
+    `own` is a member entering themselves on their own mailbox: nobody signs for them, and they start a household.
+    `slug` edits exactly that person. Without it, a relative's name is looked up only in the household they join, so
+    another household may hold the same full name. `tail` gives a new person a folder name from slug_with_tail."""
     name = ' '.join(name.split())
     city = ' '.join(city.split())
     state = ' '.join(state.split())
@@ -163,7 +242,7 @@ def add_or_edit(data, *, name, emails, city, state, mailbox, you, child, guardia
     if not city or not state:
         raise HouseholdError('Enter the city and the state.')
     operator = captain(data)
-    owner = ''
+    owner, owner_slug = '', ''
     if not you:
         if not operator:
             raise HouseholdError('Set yourself up first, then add family members.')
@@ -172,7 +251,7 @@ def add_or_edit(data, *, name, emails, city, state, mailbox, you, child, guardia
         private = True
         sender = sender or operator
         mailbox = sender['mailbox']
-        owner = sender['name']
+        owner, owner_slug = sender['name'], sender['slug']
         smtp_server = sender.get('smtp_server', '')
         graph_client_id = sender.get('graph_client_id', '')
     emails = check_emails(emails, mailbox, allow_same=bool(you or own) and not private)
@@ -180,8 +259,19 @@ def add_or_edit(data, *, name, emails, city, state, mailbox, you, child, guardia
         raise HouseholdError('A parent or guardian signs for a child. Enter the guardian’s name.')
     if child and you:
         raise HouseholdError('The person running the tool is not entered as a child.')
-    existing = next((person for person in data['people'] if person['name'].casefold() == name.casefold()), None)
-    if you and operator and (not existing or existing.get('role') != 'captain'):
+    if slug is not None:
+        existing = next((person for person in data['people'] if person['slug'] == slug), None)
+        if existing is None:
+            raise HouseholdError('No such person.')
+    elif you:
+        existing = operator if operator and same_name(operator['name'], name) else None
+    elif own:
+        existing = None
+    else:
+        existing = in_household(data, head_slug(data, sender), name)
+        if existing is not None and runs_alone(existing):
+            raise HouseholdError(existing['name'] + ' runs this household. Enter the relative’s own full legal name.')
+    if you and operator and existing is not operator:
         raise HouseholdError('A captain is already set up: ' + operator['name'] + '.')
     if not you and not operator and not existing:
         raise HouseholdError('Set yourself up first, then add family members.')
@@ -189,17 +279,18 @@ def add_or_edit(data, *, name, emails, city, state, mailbox, you, child, guardia
     if existing:
         person = existing
         person.update(name=name, emails=emails, city=city, state=state, place=place, mailbox=mailbox,
-                      mailbox_owner=owner, mailbox_private=bool(private), smtp_server=smtp_server, graph_client_id=graph_client_id,
-                      child=bool(child), guardian=guardian if child else '')
+                      mailbox_owner=owner, mailbox_owner_slug=owner_slug, mailbox_private=bool(private), smtp_server=smtp_server,
+                      graph_client_id=graph_client_id, child=bool(child), guardian=guardian if child else '')
         person['self'] = bool(own)
         _set_people_search(person, zip_code, phone, aliases)
         if you:
             person['role'] = 'captain'
     else:
-        slug = slug_for(name, {person['slug'] for person in data['people']})
+        taken = {person['slug'] for person in data['people']}
+        slug = slug_with_tail(name, taken) if tail else slug_for(name, taken)
         person = {
             'slug': slug, 'name': name, 'emails': emails, 'city': city, 'state': state, 'place': place,
-            'mailbox': mailbox, 'mailbox_owner': owner, 'mailbox_private': bool(private), 'smtp_server': smtp_server,
+            'mailbox': mailbox, 'mailbox_owner': owner, 'mailbox_owner_slug': owner_slug, 'mailbox_private': bool(private), 'smtp_server': smtp_server,
             'graph_client_id': graph_client_id, 'role': 'captain' if you else 'member', 'child': bool(child),
             'guardian': guardian if child else '', 'self': bool(own), 'signed_on': None, 'signed_file': None,
             'checklist': {}, 'added': today(),

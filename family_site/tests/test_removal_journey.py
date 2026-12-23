@@ -42,7 +42,7 @@ class RemovalJourney(Journey):
         with contextlib.closing(sqlite3.connect(str(self.sim.home / 'site' / 'db.sqlite3'))) as db, db:
             for site in sites:
                 db.execute('update portal_removal set recheck_on = ? where site_key = ? and person_slug = ?',
-                           ((date.today() - timedelta(days=1)).isoformat(), site, 'maria-rivera'))
+                           ((date.today() - timedelta(days=1)).isoformat(), site, self.maria_slug))
 
     def counts(self, page):
         self.open_step(page, 4)
@@ -52,11 +52,11 @@ class RemovalJourney(Journey):
         return {'Found': listed, 'Removal sent': sent, 'Gone': gone, 'Still listed': still}
 
     def search_again_due(self, page, listings):
-        page.goto(self.sim.base + '/people/maria-rivera/')
+        page.goto(self.sim.base + self.path())
         self.open_step(page, 4)
         page.click('button:has-text("Search again the ' + listings + ' due now")')
         self.wait_for(page, 'Finished.')
-        page.goto(self.sim.base + '/people/maria-rivera/')
+        page.goto(self.sim.base + self.path())
         self.open_step(page, 4)
 
     def test_found_to_gone_and_still_listed_to_needs_a_person(self):
@@ -67,7 +67,7 @@ class RemovalJourney(Journey):
         self.wait_for(sam, 'TruePeopleSearch asks you to confirm you are a person.')
         self.brokers.answer_check()
         self.wait_for(sam, 'Finished.')
-        sam.goto(self.sim.base + '/people/maria-rivera/')
+        sam.goto(self.sim.base + self.path())
 
         # Every listing shows its route; a letter sent 40 days ago was still shown, so it went again at once.
         card = sam.locator('#removals')
@@ -121,11 +121,11 @@ class RemovalJourney(Journey):
 
         # A viewer reads the counts and has no button; another household cannot reach the page.
         viewer = self.sim.sign_in('maria.rivera.view@example.com')
-        self.assertIn('Gone on ' + today + '.', viewer.get('/people/maria-rivera/').text)
-        self.assertNotIn('I submitted it</button>', viewer.get('/people/maria-rivera/').text)
-        self.assertEqual(viewer.post('/people/maria-rivera/removals/recheck/').status, 404)
+        self.assertIn('Gone on ' + today + '.', viewer.get(self.path()).text)
+        self.assertNotIn('I submitted it</button>', viewer.get(self.path()).text)
+        self.assertEqual(viewer.post(self.path('removals/recheck/')).status, 404)
         dana = self.sim.sign_in('dana.cole@aol.example')
-        self.assertEqual(dana.post('/people/maria-rivera/removals/submitted/', {'removal': '1'}).status, 404)
+        self.assertEqual(dana.post(self.path('removals/submitted/'), {'removal': '1'}).status, 404)
 
 
 class UnattendedRecheckJourney(RemovalJourney):
@@ -146,7 +146,7 @@ class UnattendedRecheckJourney(RemovalJourney):
         self.wait_for(sam, 'TruePeopleSearch asks you to confirm you are a person.')
         self.brokers.answer_check()
         self.wait_for(sam, 'Finished.')
-        sam.goto(self.sim.base + '/people/maria-rivera/')
+        sam.goto(self.sim.base + self.path())
         self.open_step(sam, 4)
         sam.click(FBC + ' summary')
         sam.click(FBC + ' button:has-text("I submitted it")')
@@ -155,10 +155,10 @@ class UnattendedRecheckJourney(RemovalJourney):
         self.thirty_days_pass('fastbackgroundcheck')
         for _ in range(60):
             sam.wait_for_timeout(2000)
-            sam.goto(self.sim.base + '/people/maria-rivera/')
+            sam.goto(self.sim.base + self.path())
             self.open_step(sam, 4)
             if 'Gone on' in sam.locator(FBC).inner_text():
                 break
         self.assertIn('Gone on ' + date.today().strftime('%B ') + str(date.today().day) + '.', sam.locator(FBC).inner_text())
-        sam.goto(self.sim.base + '/people/maria-rivera/listings/')
+        sam.goto(self.sim.base + self.path('listings/'))
         self.assertIn('Recheck · Finished', sam.inner_text('body'))

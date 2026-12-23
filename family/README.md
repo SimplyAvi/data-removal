@@ -19,6 +19,10 @@ Relatives share one inbox. A broker's reply that only matches by the broker's ma
 
 The people-search forms give the member's mailbox as each relative's email, so every confirmation comes to that mailbox and relatives do nothing.
 
+## Same names
+
+Two households may each hold someone with the same full legal name. Setup looks a name up only in your own household, so it never edits or takes over a person a member added on the website. When someone in another household has the same name, setup says so and gives their folder name, which a command that takes a name accepts instead.
+
 ## Forms you submit yourself
 
 Some brokers and phone companies, such as Verizon and AT&T, take requests only through their own form, and some companies answer a letter by asking for theirs. On the family site, a person's page and the household list show how many forms wait for them, and their forms page lists each one with an I submitted it button that records it in that person's own folder, so its reply clock starts. Its It demands ID and It does not work buttons do what the letters tool's `noid` and `formproblem REF broken` do, in that same folder; they have no `family.py` command. From Terminal, record it from the project folder instead: `python3 family.py sent blair-example REF`, with the person's name or folder name and the reference beside the form. The letters tool's own `sent`, which its output and forms page name, looks in its default folder and finds nothing. Setup, `run` and `telecom` say where to record it whenever forms wait, except that a relative's setup leaves it to the first run after their signed form. With the family site installed, they name the person's forms page there and its I submitted it button; without it, they print this command with the person's name filled in.

@@ -57,8 +57,9 @@ class ContactMixin:
         self.sam = self.make_member('sam@example.com', 'Sam Rivera')
         self.add_relative(self.sam, 'Maria Rivera', 'maria@example.com')
         self.save_mailbox(self.person('Sam Rivera')['home'])
-        self.page = '/people/maria-rivera/stop/'
-        self.own_page = '/people/sam-rivera/stop/'
+        self.maria_slug, self.sam_slug = self.slug('Maria Rivera'), self.slug('Sam Rivera')
+        self.page = '/people/%s/stop/' % self.maria_slug
+        self.own_page = '/people/%s/stop/' % self.sam_slug
 
     def tool(self, name):
         """The real letters tool set up in this person's folder, mailing the stand-in server, with two real brokers listed."""
@@ -143,7 +144,7 @@ class LogAndCountTests(ContactCase):
         self.make_member('dana@example.com', 'Dana Cole')
         dana = self.sign_in('dana@example.com')
         self.assertEqual(self.log(client=dana).status_code, 404)
-        self.sam.post('/people/maria-rivera/invite/', {'email': 'maria.view@example.com'})
+        self.sam.post('/people/%s/invite/' % self.maria_slug, {'email': 'maria.view@example.com'})
         viewer = self.sign_in('maria.view@example.com')
         self.assertEqual(self.log(client=viewer).status_code, 404)
         self.assertEqual(Client().post(self.page + 'contact/', {}).status_code, 302)
@@ -209,7 +210,7 @@ class BrokerLetterTests(ContactCase):
         sent = self.server.messages[before:]
         self.assertEqual([m['to'] for m in sent], [[shipped_brokers()[WILAND]['email']]])
         self.assertIn('Sam Rivera', sent[0]['body'])
-        history = self.sam.get('/people/sam-rivera/history/').content.decode()
+        history = self.sam.get('/people/%s/history/' % self.sam_slug).content.decode()
         self.assertIn('Wiland, Inc.', history)
         self.assertIn('sent, waiting for an answer', history)
         self.assertEqual(self.last().follow_up_on, date.fromisoformat(household.today()) + timedelta(days=30))
@@ -219,7 +220,7 @@ class BrokerLetterTests(ContactCase):
         self.log(page=self.own_page, company='AllPeople')
         self.assertEqual(self.last().outcome, 'broker_form')
         self.assertEqual(self.server.messages, [])
-        self.assertIn('AllPeople', self.sam.get('/people/sam-rivera/forms/').content.decode())
+        self.assertIn('AllPeople', self.sam.get('/people/%s/forms/' % self.sam_slug).content.decode())
 
     def test_a_broker_that_already_has_the_letter_is_not_written_to_twice(self):
         self.tool('Sam Rivera')
@@ -342,7 +343,7 @@ class StopRequestTests(ContactCase):
         self.assertNotIn('is sending this request for me', body)
         record = self.last()
         self.assertEqual((record.outcome, record.follow_up_on), ('email', date.fromisoformat(household.today()) + timedelta(days=30)))
-        history = self.sam.get('/people/sam-rivera/history/').content.decode()
+        history = self.sam.get('/people/%s/history/' % self.sam_slug).content.decode()
         self.assertIn('Brightline Home Services', history)
         self.assertIn(record.follow_up_on.strftime('%B %-d, %Y'), history)
 
@@ -437,7 +438,7 @@ class FollowUpAnswerTests(ContactCase):
         record = self.due_request()
         dana = self.make_member('dana@example.com', 'Dana Cole')
         self.assertEqual(self.answer(record, 'stopped', client=dana).status_code, 404)
-        self.sam.post('/people/sam-rivera/invite/', {'email': 'sam.view@example.com'})
+        self.sam.post('/people/%s/invite/' % self.sam_slug, {'email': 'sam.view@example.com'})
         self.assertEqual(self.answer(record, 'stopped', client=self.sign_in('sam.view@example.com')).status_code, 404)
         self.assertEqual(self.answer(record, 'maybe').status_code, 404)
         self.assertEqual(Contact.objects.get(pk=record.pk).answer, '')

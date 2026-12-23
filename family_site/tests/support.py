@@ -82,6 +82,10 @@ class SiteMixin:
     def person(self, name):
         return household.find(self.household(), name)
 
+    def slug(self, name):
+        """People added on the site carry a random tail on their folder name, so tests read it from the record."""
+        return self.person(name)['slug']
+
     def sign_in(self, address):
         """Sign in as a real visitor would: ask for a code, read it from the mail, type it."""
         client = Client()

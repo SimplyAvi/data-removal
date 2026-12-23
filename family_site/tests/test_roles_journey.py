@@ -47,7 +47,7 @@ class RolesJourney(Journey):
         sam.check('input[name=share]')
         sam.click('button:has-text("Save")')
         self.assertIn('Saved.', sam.inner_text('body'))
-        admin.goto(self.sim.base + '/people/maria-rivera/')
+        admin.goto(self.sim.base + self.path())
         self.assertIn('Maria Rivera', admin.inner_text('h1'))
 
         # Remove: the member removes the helper, and the helper's open browser is signed out on its next page.
@@ -63,7 +63,7 @@ class RolesJourney(Journey):
         household.find(data, 'Maria Rivera')['emails'].append(RELATIVE_VIEW)
         household.save(data, file)
         relative = self.sign_in(RELATIVE_VIEW)
-        relative.goto(self.sim.base + '/people/maria-rivera/')
+        relative.goto(self.sim.base + self.path())
         relative.click('button:has-text("Withdraw my permission")')
         self.assertIn('You withdrew your permission', relative.inner_text('body'))
         self.assertIsNone(self.person()['signed_on'])

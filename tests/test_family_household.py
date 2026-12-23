@@ -21,6 +21,7 @@ from unittest import mock
 
 import tests.test_family_support as support
 from family import household, upstream
+from family.errors import HouseholdError
 from family.cli import main
 
 
@@ -190,6 +191,69 @@ class HouseholdTests(unittest.TestCase):
         self.assertIn('Blair Example', lines)
         self.assertIn('signed 2026-12-21', lines)
         self.assertIn('form waiting', lines)
+
+
+class SharedNameTests(unittest.TestCase):
+    """Shared names (DAR-68): two households may each hold a person with the same full name, and nothing about one
+    household's people decides what another household's answer or page address looks like."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        patch = mock.patch.dict(os.environ, {'FAMILY_DATA_HOME': str(Path(folder.name).resolve() / 'FamilyDataRemoval')})
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.data, _file = _person(you=True)
+        self.sam = household.add_or_edit(
+            self.data, name='Sam Rivera', emails=['sam.old@example.com'], city='Sampleville', state='California',
+            mailbox='sam.rivera' + support.GMAIL, you=False, child=False, guardian='', own=True, tail=True)
+
+    def relative(self, name, sender=None, city='Sampleville', tail=False):
+        person = household.add_or_edit(
+            self.data, name=name, emails=[name.lower().replace(' ', '.') + '@example.com'], city=city, state='California',
+            mailbox='', you=False, child=False, guardian='', sender=sender, tail=tail)
+        if sender:
+            # The website records who added a relative (portal.hh.add_relative); the command line adds for the operator.
+            person['added_by'] = sender['slug']
+        return person
+
+    def test_a_relative_is_looked_up_only_in_the_household_that_adds_them(self):
+        averys = self.relative('Maria Rivera')
+        before = dict(averys)
+        sams = self.relative('Maria Rivera', sender=self.sam, tail=True)
+        self.assertIsNot(sams, averys)
+        self.assertEqual((sams['mailbox_owner'], averys['mailbox_owner']), ('Sam Rivera', 'Avery Example'))
+        again = self.relative('maria  RIVERA', sender=self.sam, city='Austin', tail=True)
+        self.assertIs(again, sams)
+        self.assertEqual(averys, before)
+
+    def test_a_person_added_on_the_site_gets_a_tail_on_their_folder_name_whether_or_not_the_plain_name_is_free(self):
+        sams = self.relative('Maria Rivera', sender=self.sam, tail=True)
+        averys = self.relative('Maria Rivera', tail=True)
+        for person in (self.sam, sams, averys):
+            self.assertRegex(person['slug'], r'^(sam|maria)-rivera-[a-z2-9]{4}$')
+        self.assertNotEqual(sams['slug'], averys['slug'])
+
+    def test_a_name_two_people_hold_is_found_by_folder_name_and_the_bare_name_lists_both(self):
+        averys = self.relative('Maria Rivera')
+        sams = self.relative('Maria Rivera', sender=self.sam, tail=True)
+        with self.assertRaises(HouseholdError) as raised:
+            household.find(self.data, 'maria rivera')
+        self.assertEqual(str(raised.exception), 'More than one person is named maria rivera. Use their folder name instead: '
+                         + averys['slug'] + ', ' + sams['slug'] + '.')
+        self.assertIs(household.find(self.data, sams['slug']), sams)
+        self.assertIs(household.find(self.data, 'maria-rivera'), averys)
+
+    def test_each_of_two_members_who_share_a_name_sends_for_their_own_relatives(self):
+        # Letters go from the sender's mailbox, so a sender found by name could mail from the other household's mailbox.
+        other_sam = household.add_or_edit(
+            self.data, name='Sam Rivera', emails=['sam.austin@example.com'], city='Austin', state='Texas',
+            mailbox='sam.austin' + support.GMAIL, you=False, child=False, guardian='', own=True, tail=True)
+        first = self.relative('Nora Rivera', sender=self.sam, tail=True)
+        second = self.relative('Nora Rivera', sender=other_sam, tail=True)
+        self.assertEqual((household.sender_slug(self.data, first), household.sender_slug(self.data, second)),
+                         (self.sam['slug'], other_sam['slug']))
+        self.assertEqual([person['slug'] for person in household.relatives_sent_by(self.data, other_sam)], [second['slug']])
 
 
 def _person(you):

@@ -117,7 +117,7 @@ def cmd_setup(args):
     else:
         default = 'n' if household.captain(data) else 'y'
         you = _yes(_ask('Is this you, the person running the tool? (y/n)', default))
-    existing = next((person for person in data['people'] if person['name'].casefold() == ' '.join(name.split()).casefold()), None)
+    existing = _in_operators_household(data, name, you)
     if existing and 'added_by' in existing:
         # The website records who adds each person and whose mailbox sends; setup here would hand them to the operator.
         raise HouseholdError(existing['name'] + ' was added on the website. Change their details there.')
@@ -149,7 +149,7 @@ def cmd_setup(args):
         private = args.privacy_only
         if private is None:
             private = _yes(_ask('Is ' + mailbox + ' new, and used only for these requests? Brokers are then not given it to search by. (y/n)', 'n'))
-    extra = _people_search_answers(args, data, name)
+    extra = _people_search_answers(args, data, name, you)
     password = ''
     if kind != 'graph':
         whose = 'the mailbox ' + mailbox + (' that sends for ' + ' '.join(name.split()) if shared else '')
@@ -165,11 +165,16 @@ def cmd_setup(args):
         send = any(other['slug'] == person['slug'] for other in household.eligible(data))
         # Each relative's record copies the mailbox that sends for them, so a changed mailbox is copied again.
         # A new password alone also leaves their folders on the old one, so every relative is saved again below.
-        stale_all = [other for other in data['people'] if other.get('mailbox_owner') == person['name']]
+        stale_all = household.relatives_sent_by(data, person)
         for other in stale_all:
             other.update(mailbox=person['mailbox'], smtp_server=person.get('smtp_server', ''), graph_client_id=person.get('graph_client_id', ''))
         stale_all = [dict(other) for other in stale_all]
+        namesakes = [other['slug'] for other in data['people'] if other is not person and household.same_name(other['name'], person['name'])]
     print('Saved ' + person['name'] + ' in ' + person['home'] + '.')
+    if namesakes:
+        # Commands that take a name need the folder name once two people share it.
+        print('Someone in another household is also named ' + person['name'] + ' (' + ', '.join(namesakes) + '). This is a separate person. '
+              'Where a command takes a name, give theirs as ' + person['slug'] + '.')
     if kind == 'graph':
         print('Outlook.com, Hotmail and Live use Microsoft sign-in, so no app password is saved. Follow the sign-in steps shown.')
     else:
@@ -204,11 +209,22 @@ def _hold_first_batch(slug, held):
                     person.pop('first_batch_held', None)
 
 
-def _people_search_answers(args, data, name):
+def _in_operators_household(data, name, you):
+    """The person setup would change: the operator for --you, else the operator's relative of that name.
+
+    Setup adds to the operator's own household only, so a namesake in a member's household is never changed.
+    """
+    operator = household.captain(data)
+    if you:
+        return operator if operator and household.same_name(operator['name'], name) else None
+    return household.in_household(data, operator['slug'], name) if operator else None
+
+
+def _people_search_answers(args, data, name, you):
     """ZIP, phone and aliases are asked only once the people-search tool is installed."""
     if not ps_install.is_installed():
         return {}
-    existing = next((p for p in data['people'] if p['name'].casefold() == ' '.join(name.split()).casefold()), {})
+    existing = _in_operators_household(data, name, you) or {}
     zip_code = args.zip or _ask('ZIP code', existing.get('zip', ''))
     phone = args.phone or _ask('Phone number (10 digits, blank if none)', existing.get('phone', ''))
     aliases = [part.strip() for part in args.aliases.split(',') if part.strip()] if args.aliases else None

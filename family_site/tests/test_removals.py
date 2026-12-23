@@ -35,15 +35,15 @@ def search_id(day, number=1):
     return day.strftime('%Y%m%d') + '-10%02d00-%04x' % (number, number)
 
 
-def record_of(day, number=1, **found):
-    """A finished search's record: each keyword is a site key and what the search found there."""
+def record_of(slug, day, number=1, **found):
+    """A finished search's record for the person with that folder name: each keyword is a site key and what the search found there."""
     results = []
     for key, outcome in found.items():
         listing = [{'name': 'Maria Rivera', 'link': 'https://www.' + SITE[key] + '/maria-rivera/' + key, 'likely': True, 'why_likely': 'lists Sampleville, CA'}]
         results.append({'broker': key, 'broker_name': brokers.by_key(key).name, 'kind': 'name', 'outcome': outcome,
                         'listings': listing if outcome == 'listed' else [], 'why': 'The site said it found nobody.' if outcome == 'not_listed' else '',
                         'shot': key + '-name.jpg', 'page': key + '-name.html'})
-    return {'id': search_id(day, number), 'slug': 'maria-rivera', 'state': 'done', 'results': results, 'purpose': 'search', 'only': None}
+    return {'id': search_id(day, number), 'slug': slug, 'state': 'done', 'results': results, 'purpose': 'search', 'only': None}
 
 
 def keep(record):
@@ -91,13 +91,13 @@ class RemovalCase(ContactCase):
         self.addCleanup(stack.close)
 
     def found(self, day=TODAY, number=1, **sites):
-        record = record_of(day, number, **sites)
+        record = record_of(self.maria_slug, day, number, **sites)
         keep(record)
         removals.after_search(self.maria, record)
         return record
 
     def row(self, key):
-        return Removal.objects.get(person_slug='maria-rivera', site_key=key)
+        return Removal.objects.get(person_slug=self.maria_slug, site_key=key)
 
     def later(self, days):
         self.today = TODAY + timedelta(days=days)
@@ -156,7 +156,7 @@ class RoutePerListing(RemovalCase):
 
     def test_a_site_neither_tool_reaches_shows_its_own_opt_out_link_and_a_form_sheet(self):
         self.found(fastbackgroundcheck='listed')
-        page = self.sam.get('/people/maria-rivera/').content.decode()
+        page = self.sam.get('/people/%s/' % self.maria_slug).content.decode()
         for words in ('FastBackgroundCheck', 'A form sheet, filled in by hand', 'https://www.fastbackgroundcheck.com/optout',
                       'I submitted it', 'Name: Maria Rivera', 'https://www.fastbackgroundcheck.example/maria-rivera/fastbackgroundcheck'):
             self.assertIn(words, page)
@@ -165,7 +165,7 @@ class RoutePerListing(RemovalCase):
 class FormRecordedLikeTheFormsPage(RemovalCase):
     def test_a_member_records_the_form_as_submitted_and_the_thirty_days_start(self):
         self.found(fastbackgroundcheck='listed')
-        reply = self.sam.post('/people/maria-rivera/removals/submitted/', {'removal': self.row('fastbackgroundcheck').pk}, follow=True)
+        reply = self.sam.post('/people/%s/removals/submitted/' % self.maria_slug, {'removal': self.row('fastbackgroundcheck').pk}, follow=True)
         row = self.row('fastbackgroundcheck')
         self.assertEqual((row.state, row.sends, row.sent_on, row.recheck_on), ('sent', 1, TODAY, TODAY + timedelta(days=30)))
         self.assertContains(reply, 'Recorded the FastBackgroundCheck form as submitted for Maria. FastBackgroundCheck is searched again on January 21.')
@@ -174,14 +174,14 @@ class FormRecordedLikeTheFormsPage(RemovalCase):
     def test_someone_who_may_not_manage_her_page_changes_nothing(self):
         self.found(fastbackgroundcheck='listed')
         dana = self.make_member('dana@example.com', 'Dana Cole')
-        reply = dana.post('/people/maria-rivera/removals/submitted/', {'removal': self.row('fastbackgroundcheck').pk})
+        reply = dana.post('/people/%s/removals/submitted/' % self.maria_slug, {'removal': self.row('fastbackgroundcheck').pk})
         self.assertEqual(reply.status_code, 404)
         self.assertEqual(self.row('fastbackgroundcheck').state, 'found')
 
     def test_a_form_sheet_cannot_be_recorded_for_a_letter_listing(self):
         self.write_letter(days_ago=5)
         self.found(whitepages='listed')
-        reply = self.sam.post('/people/maria-rivera/removals/submitted/', {'removal': self.row('whitepages').pk}, follow=True)
+        reply = self.sam.post('/people/%s/removals/submitted/' % self.maria_slug, {'removal': self.row('whitepages').pk}, follow=True)
         self.assertContains(reply, 'That listing is not waiting for its form. Nothing was changed.')
         self.assertEqual(self.row('whitepages').sends, 1)
 
@@ -189,14 +189,14 @@ class FormRecordedLikeTheFormsPage(RemovalCase):
         self.found(fastbackgroundcheck='listed')
         with household.edit() as data:
             household.find(data, 'Maria Rivera').pop('signed_on')
-        reply = self.sam.post('/people/maria-rivera/removals/submitted/', {'removal': self.row('fastbackgroundcheck').pk}, follow=True)
+        reply = self.sam.post('/people/%s/removals/submitted/' % self.maria_slug, {'removal': self.row('fastbackgroundcheck').pk}, follow=True)
         self.assertContains(reply, 'Nothing runs for this person until they sign.')
         self.assertEqual(self.row('fastbackgroundcheck').state, 'found')
 
 
 class RecheckAfterThirtyDays(RemovalCase):
     def submit(self, key='fastbackgroundcheck'):
-        self.sam.post('/people/maria-rivera/removals/submitted/', {'removal': self.row(key).pk})
+        self.sam.post('/people/%s/removals/submitted/' % self.maria_slug, {'removal': self.row(key).pk})
 
     def test_a_listing_no_longer_shown_is_gone_with_the_day_and_the_search_that_proved_it(self):
         self.found(fastbackgroundcheck='listed')
@@ -205,9 +205,9 @@ class RecheckAfterThirtyDays(RemovalCase):
         again = self.found(self.today, 2, fastbackgroundcheck='not_listed')
         row = self.row('fastbackgroundcheck')
         self.assertEqual((row.state, row.gone_on, row.gone_search, row.recheck_on), ('gone', self.today, again['id'], None))
-        page = self.sam.get('/people/maria-rivera/').content.decode()
+        page = self.sam.get('/people/%s/' % self.maria_slug).content.decode()
         self.assertIn('Gone on January 21.', page)
-        self.assertIn('/people/maria-rivera/listings/' + again['id'] + '/copy/fastbackgroundcheck-name.jpg', page)
+        self.assertIn('/people/%s/listings/' % self.maria_slug + again['id'] + '/copy/fastbackgroundcheck-name.jpg', page)
 
     def test_a_site_that_shows_only_other_people_with_the_name_counts_as_not_showing_them(self):
         self.found(fastbackgroundcheck='listed')
@@ -229,7 +229,7 @@ class RecheckAfterThirtyDays(RemovalCase):
         self.found(fastbackgroundcheck='listed')
         self.submit()
         self.later(30)
-        record = record_of(self.today, 2, fastbackgroundcheck='others')
+        record = record_of(self.maria_slug, self.today, 2, fastbackgroundcheck='others')
         record['results'].append(dict(record['results'][0], kind='phone', outcome='unclear', listings=[], why='The site asked for a check.'))
         keep(record)
         removals.after_search(self.maria, record)
@@ -255,7 +255,7 @@ class RecheckAfterThirtyDays(RemovalCase):
             self.later(30 * round_)
             self.found(self.today, round_ + 1, radaris='listed')
         self.assertEqual(self.row('radaris').state, 'needs_person')
-        self.assertContains(self.sam.get('/people/maria-rivera/'), 'Ask Radaris yourself, on its own opt-out page: <a href="https://radaris.com/control-privacy"')
+        self.assertContains(self.sam.get('/people/%s/' % self.maria_slug), 'Ask Radaris yourself, on its own opt-out page: <a href="https://radaris.com/control-privacy"')
         self.found(self.today, 9, radaris='not_listed')
         self.assertEqual(self.row('radaris').state, 'gone')
 
@@ -273,7 +273,7 @@ class RecheckAfterThirtyDays(RemovalCase):
         self.found(self.today, 2, fastbackgroundcheck='listed')
         row = self.row('fastbackgroundcheck')
         self.assertEqual((row.state, row.sends), ('still_listed', 1))
-        self.assertContains(self.sam.get('/people/maria-rivera/'), '<button>I submitted it</button>')
+        self.assertContains(self.sam.get('/people/%s/' % self.maria_slug), '<button>I submitted it</button>')
 
     def test_a_form_listing_still_shown_after_two_more_submissions_needs_a_person(self):
         self.found(fastbackgroundcheck='listed')
@@ -283,7 +283,7 @@ class RecheckAfterThirtyDays(RemovalCase):
             self.found(self.today, round_ + 1, fastbackgroundcheck='listed')
         row = self.row('fastbackgroundcheck')
         self.assertEqual((row.state, row.sends, row.recheck_on), ('needs_person', 3, None))
-        self.assertNotContains(self.sam.get('/people/maria-rivera/'), '<button>I submitted it</button>')
+        self.assertNotContains(self.sam.get('/people/%s/' % self.maria_slug), '<button>I submitted it</button>')
 
     def test_a_listing_that_came_back_after_it_was_gone_is_found_again(self):
         self.found(fastbackgroundcheck='listed')
@@ -373,10 +373,10 @@ class SentAgainAtMostTwice(RemovalCase):
     def test_the_pass_button_runs_the_pass_as_a_job_and_counts_the_removal_only_when_it_was_recorded(self):
         self.found(spokeo='listed')
         self.pass_installed(lambda node, env, argv: 0)
-        self.sam.post('/people/maria-rivera/removals/pass/', {'removal': self.row('spokeo').pk})
+        self.sam.post('/people/%s/removals/pass/' % self.maria_slug, {'removal': self.row('spokeo').pk})
         self.assertEqual((self.row('spokeo').state, self.row('spokeo').sends), ('found', 0))
         self.pass_installed(lambda node, env, argv: self.pass_state(0) or 0)
-        reply = self.sam.post('/people/maria-rivera/removals/pass/', {'removal': self.row('spokeo').pk})
+        reply = self.sam.post('/people/%s/removals/pass/' % self.maria_slug, {'removal': self.row('spokeo').pk})
         self.assertEqual(reply.status_code, 302)
         self.assertRegex(reply['Location'], r'/jobs/\d+/')
         row = self.row('spokeo')
@@ -410,17 +410,17 @@ class CountsAndTheClock(RemovalCase):
     def test_the_page_counts_found_removal_sent_gone_and_still_listed(self):
         self.write_letter(days_ago=40)
         self.found(whitepages='listed', fastbackgroundcheck='listed', radaris='listed')
-        self.sam.post('/people/maria-rivera/removals/submitted/', {'removal': self.row('fastbackgroundcheck').pk})
+        self.sam.post('/people/%s/removals/submitted/' % self.maria_slug, {'removal': self.row('fastbackgroundcheck').pk})
         self.later(30)
         self.found(self.today, 2, fastbackgroundcheck='not_listed')
-        self.assertEqual(removals.counts('maria-rivera'), {'found': 3, 'sent': 2, 'gone': 1, 'still': 1, 'needs_person': 0})
-        page = self.sam.get('/people/maria-rivera/').content.decode()
+        self.assertEqual(removals.counts(self.maria_slug), {'found': 3, 'sent': 2, 'gone': 1, 'still': 1, 'needs_person': 0})
+        page = self.sam.get('/people/%s/' % self.maria_slug).content.decode()
         self.assertIn('<strong>1 of 3 gone.</strong> 3 listings found, 2 removals sent, 1 still listed.', page)
 
     def test_the_recheck_visits_only_the_sites_that_are_due(self):
         self.write_letter(days_ago=5)
         self.found(whitepages='listed', fastbackgroundcheck='listed', radaris='listed')
-        self.sam.post('/people/maria-rivera/removals/submitted/', {'removal': self.row('fastbackgroundcheck').pk})
+        self.sam.post('/people/%s/removals/submitted/' % self.maria_slug, {'removal': self.row('fastbackgroundcheck').pk})
         self.later(30)  # the letter's 30 days (day 25) and the form's (day 30) are up, Radaris was never removed
         captured = []
         with mock.patch.object(removals.jobs, 'start', side_effect=lambda kind, slug, steps, user, quiet=False: captured.append(steps)):
@@ -430,7 +430,7 @@ class CountsAndTheClock(RemovalCase):
 
     def test_the_clock_starts_one_recheck_and_tries_a_site_that_could_not_be_read_once_a_day(self):
         self.found(fastbackgroundcheck='listed')
-        self.sam.post('/people/maria-rivera/removals/submitted/', {'removal': self.row('fastbackgroundcheck').pk})
+        self.sam.post('/people/%s/removals/submitted/' % self.maria_slug, {'removal': self.row('fastbackgroundcheck').pk})
         self.assertEqual(removals.run_due(), [])
         self.later(30)
         with mock.patch.object(removals.jobs, 'start', return_value=object()) as start:
@@ -446,7 +446,7 @@ class CountsAndTheClock(RemovalCase):
     def test_a_recheck_that_stopped_is_not_started_again_the_same_day(self):
         # A stopped search leaves its sites due, and the hourly clock must not reopen Chrome each hour.
         self.found(fastbackgroundcheck='listed')
-        self.sam.post('/people/maria-rivera/removals/submitted/', {'removal': self.row('fastbackgroundcheck').pk})
+        self.sam.post('/people/%s/removals/submitted/' % self.maria_slug, {'removal': self.row('fastbackgroundcheck').pk})
         self.later(30)
         with mock.patch.object(removals.jobs, 'start', return_value=object()) as start:
             self.assertEqual(len(removals.run_due()), 1)
@@ -480,7 +480,7 @@ class CountsAndTheClock(RemovalCase):
         self.write_letter(days_ago=40)
         with mock.patch.dict(os.environ, {'FDB_SMTP_PASS': 'wrong-password'}):
             self.found(whitepages='listed')
-        self.assertEqual(removals.due('maria-rivera')[0].tried_on, TODAY)
+        self.assertEqual(removals.due(self.maria_slug)[0].tried_on, TODAY)
         with mock.patch.object(removals.jobs, 'start', return_value=object()) as start:
             self.assertEqual(removals.run_due(), [])
         self.assertEqual(start.call_count, 0)
@@ -491,7 +491,7 @@ class CountsAndTheClock(RemovalCase):
 
     def test_the_pass_note_says_what_is_true_about_the_pass(self):
         self.found(spokeo='listed')
-        page = lambda: self.sam.get('/people/maria-rivera/').content.decode()
+        page = lambda: self.sam.get('/people/%s/' % self.maria_slug).content.decode()
         with mock.patch.object(removals.ps_install, 'is_installed', return_value=False):
             self.assertIn('is not installed on this computer, so nothing sends this removal yet', page())
             self.assertNotIn('Send it through the pass now', page())
@@ -506,23 +506,23 @@ class CountsAndTheClock(RemovalCase):
         from family_site.portal import accounts
         from family_site.portal.models import Profile, ViewAccess
         viewer = accounts.create_account('maria.view@example.com', Profile.VIEWER, invited_by=self.operator)
-        ViewAccess.objects.create(user=viewer, person_slug='maria-rivera')
-        page = self.sign_in('maria.view@example.com').get('/people/maria-rivera/').content.decode()
+        ViewAccess.objects.create(user=viewer, person_slug=self.maria_slug)
+        page = self.sign_in('maria.view@example.com').get('/people/%s/' % self.maria_slug).content.decode()
         self.assertIn('<strong>0 of 1 gone.</strong> 1 listing found, 0 removals sent, 0 still listed.', page)
         self.assertNotIn('<button>I submitted it</button>', page)
 
     def test_the_recheck_search_is_kept_in_the_history_and_says_which_sites_it_visited(self):
         self.found(fastbackgroundcheck='listed')
-        self.sam.post('/people/maria-rivera/removals/submitted/', {'removal': self.row('fastbackgroundcheck').pk})
+        self.sam.post('/people/%s/removals/submitted/' % self.maria_slug, {'removal': self.row('fastbackgroundcheck').pk})
         self.later(30)
-        record = record_of(self.today, 2, fastbackgroundcheck='not_listed')
+        record = record_of(self.maria_slug, self.today, 2, fastbackgroundcheck='not_listed')
         record.update(purpose='recheck', only=['fastbackgroundcheck'], started='2027-01-21T15:00:00+00:00', finished='2027-01-21T15:01:00+00:00',
                       by='the thirty-day recheck', searched_for={'name': 'Maria Rivera', 'city': 'Sampleville', 'state': 'CA', 'phone': ''}, by_hand=[])
         keep(record)
         removals.after_search(self.maria, record)
-        history = self.sam.get('/people/maria-rivera/listings/').content.decode()
+        history = self.sam.get('/people/%s/listings/' % self.maria_slug).content.decode()
         self.assertIn('Recheck · Finished', history)
-        page = self.sam.get('/people/maria-rivera/listings/' + record['id'] + '/').content.decode()
+        page = self.sam.get('/people/%s/listings/' % self.maria_slug + record['id'] + '/').content.decode()
         self.assertIn('This search checked a removal: it visited only fastbackgroundcheck.', page)
 
 

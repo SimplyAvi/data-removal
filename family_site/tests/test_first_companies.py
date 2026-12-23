@@ -17,7 +17,7 @@ class FirstCompaniesTests(SiteCase):
         super().setUp()
         self.sam = self.make_member('sam@example.com', 'Sam Rivera')
         self.add_relative(self.sam, 'Maria Rivera', 'maria@example.com')
-        self.page = '/people/maria-rivera/first/'
+        self.page = '/people/%s/first/' % self.slug('Maria Rivera')
 
     def write_state(self, brokers, requests):
         home = self.person('Maria Rivera')['home']
@@ -37,10 +37,10 @@ class FirstCompaniesTests(SiteCase):
         self.assertContains(self.sam.get(self.page), 'sent, waiting for an answer')
 
     def test_only_the_operator_sets_the_pace_and_it_is_saved_in_the_household_record(self):
-        self.assertEqual(self.sam.post('/people/maria-rivera/first/pace/', {'pace': 'first-50'}).status_code, 404)
+        self.assertEqual(self.sam.post('/people/%s/first/pace/' % self.slug('Maria Rivera'), {'pace': 'first-50'}).status_code, 404)
         self.assertNotIn('pace', self.household())
         operator = self.sign_in('avery.letters@example.com')
-        operator.post('/people/maria-rivera/first/pace/', {'pace': 'first-50'})
+        operator.post('/people/%s/first/pace/' % self.slug('Maria Rivera'), {'pace': 'first-50'})
         self.assertEqual(self.household()['pace'], 'first-50')
         # A household that has not shared is closed to the administrator, so they read the pace on their own page.
         self.assertEqual(operator.get(self.page).status_code, 404)
@@ -48,7 +48,7 @@ class FirstCompaniesTests(SiteCase):
 
     def test_an_unknown_pace_changes_nothing(self):
         operator = self.sign_in('avery.letters@example.com')
-        operator.post('/people/maria-rivera/first/pace/', {'pace': 'all-of-them'})
+        operator.post('/people/%s/first/pace/' % self.slug('Maria Rivera'), {'pace': 'all-of-them'})
         self.assertNotIn('pace', household.load()[0])
 
     def test_a_person_the_visitor_cannot_see_has_no_page(self):

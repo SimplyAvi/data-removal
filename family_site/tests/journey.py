@@ -55,9 +55,15 @@ class Journey(unittest.TestCase):
         with mock.patch('builtins.print'):
             self.sim.play()
         self.assertEqual(self.sim.failures, 0, 'the made-up households were not set up: ' + '\n'.join(self.sim.lines[-20:]))
+        # People added on the site have a random tail in their folder name, and a name change keeps the folder.
+        self.maria_slug = self.person()['slug']
 
     def person(self):
         return household.find(household.load()[0], 'Maria Rivera')
+
+    def path(self, rest=''):
+        """A page of Maria's."""
+        return '/people/' + self.maria_slug + '/' + rest
 
     def sign_in(self, address):
         """The person signs in in their browser with the code mailed to them."""
@@ -97,7 +103,7 @@ class Journey(unittest.TestCase):
             step.locator('> summary').click()
 
     def search(self, page):
-        page.goto(self.sim.base + '/people/maria-rivera/')
+        page.goto(self.sim.base + self.path())
         self.open_step(page, 3)
         page.click('text=Search the brokers now')
         return page

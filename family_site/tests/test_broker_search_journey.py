@@ -22,7 +22,7 @@ OTHER_NAME = 'Maria L Rivera'
 class BrokerSearchJourney(Journey):
     def test_search_answer_a_check_keep_what_was_found_and_look_back(self):
         sam = self.sign_in('sam.rivera@example.com')
-        sam.goto(self.sim.base + '/people/maria-rivera/')
+        sam.goto(self.sim.base + self.path())
         self.open_step(sam, 3)
         self.assertIn('Not searched yet', sam.inner_text('body'))
 
@@ -89,7 +89,7 @@ class BrokerSearchJourney(Journey):
         self.assertEqual(viewer.get(search_path).status, 200)
         self.assertNotIn('Save the ticked ones', viewer.get(search_path).text)
         self.assertEqual(viewer.post(search_path + 'keep/', {'address': '77 Elm Ct, Peoria, IL 61602'}).status, 404)
-        self.assertEqual(viewer.post('/people/maria-rivera/listings/search/').status, 404)
+        self.assertEqual(viewer.post(self.path('listings/search/')).status, 404)
         dana = self.sim.sign_in('dana.cole@aol.example')
         self.assertEqual(dana.get(search_path).status, 404)
         self.assertEqual(dana.get(urllib.parse.urlparse(urllib.parse.urljoin(results_url, copy_link)).path).status, 404)

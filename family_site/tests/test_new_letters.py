@@ -105,20 +105,21 @@ class AnswerOnTheSiteJourneyTests(SiteCase):
         self.finished(sam, sam.post('/me/', {'name': 'Sam Rivera', 'city': 'Sampleville', 'state': STATE, 'emails': 'sam.rivera@example.com',
                                              'mailbox': MEMBER_MAILBOX, 'smtp_server': self.member_mail.hostport, 'app_password': PASSWORD}))
         self.add_relative(sam, 'Maria Rivera', 'maria@example.com', state=STATE)
-        sam.post('/people/maria-rivera/scan/', {'scan': SimpleUploadedFile('signed.pdf', b'%PDF-1.4 signed paper form')})
-        for slug in ('sam-rivera', 'maria-rivera'):
+        sam_slug, maria = self.slug('Sam Rivera'), self.slug('Maria Rivera')
+        sam.post('/people/%s/scan/' % maria, {'scan': SimpleUploadedFile('signed.pdf', b'%PDF-1.4 signed paper form')})
+        for slug in (sam_slug, maria):
             self.finished(sam, sam.post('/people/' + slug + '/letters/'))
         first = self.sent()
         self.assertTrue(first, 'the first letters went out')
 
         self.typed('run')
         self.assertEqual(self.sent(), first, 'the weekly run sent new letters before the warning was answered')
-        waiting = {slug: {ref: to for ref, to in self.drafted(slug).items() if ref not in first} for slug in ('sam-rivera', 'maria-rivera')}
-        self.assertTrue(waiting['sam-rivera'] and waiting['maria-rivera'], 'the weekly run wrote no new letters')
+        waiting = {slug: {ref: to for ref, to in self.drafted(slug).items() if ref not in first} for slug in (sam_slug, maria)}
+        self.assertTrue(waiting[sam_slug] and waiting[maria], 'the weekly run wrote no new letters')
 
         asked = {slug: int(count) for slug, count in ASKED.findall(self.page(sam, '/'))}
         self.assertEqual(asked, {slug: len(refs) for slug, refs in waiting.items()}, 'the household list does not show the letters that wait')
-        for slug, who, first in (('maria-rivera', 'Maria', 'Maria'), ('sam-rivera', 'you', 'Sam')):
+        for slug, who, first in ((maria, 'Maria', 'Maria'), (sam_slug, 'you', 'Sam')):
             page = self.page(sam, '/people/' + slug + '/')
             self.assertIn('Some of these companies may not have ' + who + ' yet.', page)
             action = re.search(r'action="([^"]+)">(?:(?!</form>).)*Write to them anyway', page, re.S).group(1)

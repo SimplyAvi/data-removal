@@ -29,7 +29,7 @@ class NameAndAddressJourney(Journey):
         self.assertTrue(self.person().get('signed_on'))
 
         # The edit page carries the name, warns what a change does, and saves the change.
-        sam.goto(self.sim.base + '/people/maria-rivera/edit/')
+        sam.goto(self.sim.base + self.path('edit/'))
         self.assertIn('Changing the name asks for a new signature', sam.inner_text('body'))
         self.assertEqual(sam.input_value('input[name=name]'), 'Maria Rivera')
         before = len(self.sim.mail.messages)
@@ -41,7 +41,7 @@ class NameAndAddressJourney(Journey):
         self.assertFalse(household.may_act(self.person_named('Maria Lucia Rivera')))
 
         # The page says she must sign again, and the mailed link opens a form that names her new name.
-        sam.goto(self.sim.base + '/people/maria-rivera/')
+        sam.goto(self.sim.base + self.path())
         self.assertIn('so they have to sign again', sam.inner_text('body'))
         link, subject = self.approval_link('maria.rivera@example.com', before)
         self.assertIn('name on it changed', subject)
@@ -60,7 +60,7 @@ class NameAndAddressJourney(Journey):
         self.assertTrue(household.may_act(person))
 
         # A past address saved on the addresses page is in the lookup details of her letter.
-        sam.goto(self.sim.base + '/people/maria-rivera/addresses/')
+        sam.goto(self.sim.base + self.path('addresses/'))
         sam.fill('textarea[name=addresses]', STREET)
         sam.click('form.card button:has-text("Save")')
         self.assertIn('Saved the past addresses.', sam.inner_text('body'))

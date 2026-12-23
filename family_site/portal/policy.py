@@ -82,15 +82,7 @@ def can(user, action):
     return bool(user.is_authenticated and role_of(user) in rule.roles)
 
 
-def head_of(data, person):
-    """The slug of the person whose household this person belongs to."""
-    if hh.runs_alone(person):
-        return person['slug']
-    owner = person.get('added_by')
-    if owner and hh.person_by_slug(data, owner):
-        return owner
-    operator = household.captain(data)
-    return operator['slug'] if operator else ''
+head_of = household.head_slug
 
 
 def own_household(user):

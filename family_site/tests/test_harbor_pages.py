@@ -55,7 +55,7 @@ class SideMenuPerRole(SiteCase):
         super().setUp()
         self.sam = self.make_member('sam@example.com', 'Sam Rivera')
         self.add_relative(self.sam, 'Maria Rivera', 'maria@example.com')
-        self.sam.post('/people/maria-rivera/invite/', {'email': 'maria.view@example.com'})
+        self.sam.post('/people/%s/invite/' % self.slug('Maria Rivera'), {'email': 'maria.view@example.com'})
         self.admin = self.sign_in(OPERATOR_MAILBOX)
         self.viewer = self.sign_in('maria.view@example.com')
 
@@ -103,7 +103,7 @@ class FrameOnEveryHome(SiteCase):
             self.assertEqual(client.get('/').headers['Content-Security-Policy'], "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
 
     def test_a_persons_page_shows_the_five_stage_track_and_the_one_next_step(self):
-        page = self.sam.get('/people/maria-rivera/').content.decode()
+        page = self.sam.get('/people/%s/' % self.slug('Maria Rivera')).content.decode()
         track = re.search(r'<ol class="stepper".*?</ol>', page, re.S).group(0)
         self.assertEqual(re.findall(r'</i>([A-Za-z]+)</li>', track), STAGES)
         self.assertIn('Get Maria&#x27;s approval', page)

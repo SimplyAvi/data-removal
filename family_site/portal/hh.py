@@ -28,9 +28,7 @@ def person_by_slug(data, slug):
     return next((person for person in data['people'] if person['slug'] == slug), None)
 
 
-def runs_alone(person):
-    """The operator and a member on their own mailbox ask for themselves, so nobody signs for them."""
-    return person.get('role') == 'captain' or bool(person.get('self'))
+runs_alone = household.runs_alone
 
 
 def agent_for(data, person):
@@ -41,13 +39,12 @@ def agent_for(data, person):
 
 def sender_of(data, person):
     """Whose mailbox sends this person's letters: the member who added them, or the person themselves."""
-    if not person.get('mailbox_owner'):
-        return person
-    return next((other for other in data['people'] if other['name'] == person['mailbox_owner']), None) or household.captain(data)
+    return person_by_slug(data, household.sender_slug(data, person)) or household.captain(data)
 
 
 def add_relative(data, added_by, *, name, emails, city, state, approval_email, zip_code='', phone='', aliases=None, child=False, guardian=''):
-    """Add or update a relative through household.add_or_edit. They stay unsigned, so nothing runs for them."""
+    """Add a relative to the adder's household, or update the one of that name already in it, through household.add_or_edit.
+    They stay unsigned, so nothing runs for them."""
     zip_code = ps_config.clean_zip(zip_code) if zip_code.strip() else ''
     phone = ps_config.clean_phone(phone) if phone.strip() else ''
     if not household.EMAIL.fullmatch(approval_email.strip()):
@@ -55,30 +52,24 @@ def add_relative(data, added_by, *, name, emails, city, state, approval_email, z
     operator = household.captain(data)
     if not operator:
         raise HouseholdError('The operator has not been set up yet. Run: python3 family.py setup --you')
-    existing = next((p for p in data['people'] if p['name'].casefold() == ' '.join(name.split()).casefold()), None)
-    if existing and existing.get('role') == 'captain':
-        raise Taken()
-    if existing and added_by['role'] != 'captain' and existing.get('added_by') != added_by['slug']:
-        raise Taken()
+    # Only the adder's own household is searched for the name, so a namesake in another household is never touched or revealed.
     person = household.add_or_edit(
         data, name=name, emails=emails, city=city, state=state, mailbox='', you=False, child=child, guardian=guardian,
-        zip_code=zip_code, phone=phone, aliases=aliases, sender=added_by)
+        zip_code=zip_code, phone=phone, aliases=aliases, sender=added_by, tail=True)
     person['added_by'] = added_by['slug']
     person['approval_email'] = approval_email.strip()
     return person
 
 
 def add_self(data, invited_by, *, name, emails, city, state, mailbox, smtp_server='', private=False, **extra):
-    """A member's own details and mailbox. They are a new record: a name already in the household is never taken over."""
-    wanted = ' '.join(name.split()).casefold()
-    if any(person['name'].casefold() == wanted or person['slug'] == household.slug_for(name, set()) for person in data['people']):
-        raise Taken()
+    """A member's own details and mailbox. They are always a new record heading a new household, so a namesake anywhere
+    else is never taken over and nothing tells the member one exists."""
     if upstream.provider(mailbox) == 'other' and not smtp_server.strip():
         raise HouseholdError('Enter the sending server for ' + mailbox + ', such as smtp.example.com.')
     if upstream.provider(mailbox) == 'graph':
         raise HouseholdError('Outlook.com, Hotmail and Live cannot send for a member yet. Use another mailbox, such as Gmail, Yahoo, iCloud or AOL.')
     person = household.add_or_edit(data, name=name, emails=emails, city=city, state=state, mailbox=mailbox, you=False,
-                                   child=False, guardian='', smtp_server=smtp_server, private=private, own=True, **extra)
+                                   child=False, guardian='', smtp_server=smtp_server, private=private, own=True, tail=True, **extra)
     person['added_by'] = (invited_by or household.captain(data))['slug']
     return person
 
@@ -99,14 +90,14 @@ def _rename(data, person, new_name):
         raise HouseholdError('Enter the full legal name.')
     if new_name == person['name']:
         return
-    if any(other is not person and other['name'].casefold() == new_name.casefold() for other in data['people']):
-        raise Taken()
+    namesake = household.in_household(data, household.head_slug(data, person), new_name)
+    if namesake is not None and namesake is not person:
+        raise HouseholdError('Someone in this household already has that name.')
     old_name = person['name']
     person['name'] = new_name
-    # A relative's letters are sent from a member's mailbox, found by that member's name.
-    for other in data['people']:
-        if other.get('mailbox_owner') == old_name:
-            other['mailbox_owner'] = new_name
+    # The letters of the relatives this person sends for show the sender's name.
+    for other in household.relatives_sent_by(data, person):
+        other['mailbox_owner'] = new_name
     if person.get('signed_on') and not runs_alone(person):
         person['renamed'] = {'was': (person.get('renamed') or {}).get('was', old_name), 'on': household.today()}
 
@@ -128,7 +119,7 @@ def edit_person(data, slug, *, city, state, emails, zip_code='', phone='', alias
         data, name=person['name'], emails=emails, city=city, state=state, mailbox=person['mailbox'], you=captain,
         child=bool(person.get('child')), guardian=person.get('guardian', '') if guardian is None else guardian,
         smtp_server=person.get('smtp_server', ''), graph_client_id=person.get('graph_client_id', ''),
-        private=bool(person.get('mailbox_private')), sender=sender, own=own, **keep)
+        private=bool(person.get('mailbox_private')), sender=sender, own=own, slug=slug, **keep)
     if not zip_code.strip():
         updated.pop('zip', None)
     if not phone.strip():

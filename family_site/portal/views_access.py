@@ -76,20 +76,26 @@ def team_page(request):
 @policy.guard('invite_helper')
 @require_POST
 def invite_helper(request):
-    """A member asks for a second manager. Nobody is mailed and no account exists until the administrator approves."""
+    """A member asks for a second manager. Nobody is mailed and no account exists until the administrator approves.
+
+    Only this household's own people are checked here. Whether the address has an account or waits in another
+    household's request is left to the administrator's approval, so the answer tells a member nothing about other
+    households."""
     form = forms.InviteViewerForm(request.POST)
     if not form.is_valid():
         messages.error(request, 'Enter a valid email address.')
         return redirect('team')
     address = accounts.normal(form.cleaned_data['email'])
-    taken = HelperRequest.objects.filter(member=request.user, state=HelperRequest.PENDING).count() + Profile.objects.filter(helps=request.user).count()
-    if refusals.exhausted(request.user):
-        messages.error(request, refusals.TOO_MANY)
-    elif taken >= HELPERS_PER_MEMBER:
+    asked = HelperRequest.objects.filter(member=request.user, state=HelperRequest.PENDING)
+    helpers = Profile.objects.filter(helps=request.user)
+    if address == accounts.normal(request.user.email):
+        messages.error(request, 'That is your own address.')
+    elif helpers.filter(user__email__iexact=address).exists():
+        messages.error(request, 'That address already helps this household.')
+    elif asked.filter(email__iexact=address).exists():
+        messages.error(request, 'You already asked for that address. The administrator has not answered yet.')
+    elif asked.count() + helpers.count() >= HELPERS_PER_MEMBER:
         messages.error(request, 'A household can have up to ' + str(HELPERS_PER_MEMBER) + ' helpers.')
-    elif accounts.find(address) or HelperRequest.objects.filter(email__iexact=address, state=HelperRequest.PENDING).exists():
-        refusals.note(request.user)
-        messages.error(request, hh.TAKEN)
     else:
         HelperRequest.objects.create(member=request.user, email=address)
         activity.record(request.user, 'helper_asked', household=request.user.profile.person_slug, detail='Asked to add a helper')

@@ -53,10 +53,11 @@ class FormsCase(SiteCase):
         super().setUp()
         self.sam = self.make_member('sam@example.com', 'Sam Rivera')
         self.add_relative(self.sam, 'Maria Rivera', 'maria@example.com')
+        self.maria_slug = self.slug('Maria Rivera')
         if self.signed:
             self.upload_signed_form()
-            self.write_mail_settings('sam-rivera', 'sam@example.com')
-            self.first_letters = self.sam.post('/people/maria-rivera/letters/')['Location']
+            self.write_mail_settings(self.slug('Sam Rivera'), 'sam@example.com')
+            self.first_letters = self.sam.post('/people/%s/letters/' % self.maria_slug)['Location']
             self.assertRegex(self.first_letters, r'^/jobs/\d+/$')
 
         self.account = self.root / 'account'
@@ -73,7 +74,7 @@ class FormsCase(SiteCase):
         [self.form] = [request for request in self.requests().values() if request.get('via') == 'form']
 
     def upload_signed_form(self):
-        self.sam.post('/people/maria-rivera/scan/', {'scan': SimpleUploadedFile('signed.pdf', b'%PDF-1.4 signed paper form')})
+        self.sam.post('/people/%s/scan/' % self.maria_slug, {'scan': SimpleUploadedFile('signed.pdf', b'%PDF-1.4 signed paper form')})
 
     def requests(self):
         return json.loads((Path(self.maria['home']) / 'state.json').read_text(encoding='utf-8'))['requests']
@@ -109,7 +110,7 @@ class RecordAFormJourneyTests(FormsCase):
         forms_page = link.group(1)
         pointer = 'href="' + forms_page + '">Open the forms page</a>'
         self.assertIn(pointer, self.text(self.sam, self.first_letters))
-        self.assertIn(pointer, self.text(self.sam, '/people/maria-rivera/'))
+        self.assertIn(pointer, self.text(self.sam, '/people/%s/' % self.maria_slug))
 
         page = self.text(self.sam, forms_page)
         tool_page = (Path(self.maria['home']) / 'outbox' / 'forms.html').read_text(encoding='utf-8')
@@ -157,7 +158,7 @@ class MarkAFormJourneyTests(FormsCase):
                       "with AT&T to follow up on. Look on AT&T's privacy page for another way to ask.", html.unescape(after))
         self.assertIn('No forms wait for Maria.', after)
         self.assertNotIn('form to fill in', self.text(self.sam, '/'))
-        history = html.unescape(self.text(self.sam, '/people/maria-rivera/history/'))
+        history = html.unescape(self.text(self.sam, '/people/%s/history/' % self.maria_slug))
         self.assertIn('their only form demands ID', history)
         self.assertIn('on hold, no email follow-up', history)
         self.assertEqual(mail.outbox, [])
@@ -205,7 +206,7 @@ class EmailedCompanyFormTests(FormsCase):
 
     def test_each_mark_writes_a_letter_that_waits_to_be_sent(self):
         acxiom, equifax = self.asked_for_their_form('Acxiom'), self.asked_for_their_form('Equifax Information')
-        page = self.text(self.sam, '/people/maria-rivera/forms/')
+        page = self.text(self.sam, '/people/%s/forms/' % self.maria_slug)
         mail.outbox.clear()
 
         after = self.press(page, acxiom, 'It demands ID')
@@ -240,7 +241,7 @@ class EmailedCompanyFormTests(FormsCase):
         self.assertEqual([item for item in state.get('mail', []) if item['ref'] == equifax], [])
         self.assertNotIn('reference ' + equifax, after)
         self.assertIn('reference ' + self.form['ref'], after)
-        self.assertIn('their only form demands ID', html.unescape(self.text(self.sam, '/people/maria-rivera/history/')))
+        self.assertIn('their only form demands ID', html.unescape(self.text(self.sam, '/people/%s/history/' % self.maria_slug)))
         self.assertEqual(mail.outbox, [])
 
 
@@ -260,7 +261,7 @@ class FormReminderTests(FormsCase):
         self.tool('chase')
         self.assertTrue(self.requests()[self.form['ref']]['reminded'])
 
-        page = html.unescape(self.text(self.sam, '/people/maria-rivera/forms/'))
+        page = html.unescape(self.text(self.sam, '/people/%s/forms/' % self.maria_slug))
         self.assertIn('reminder · reference ' + self.form['ref'], page)
         self.assertIn(CARRIER + ' takes requests only through this form, so no letter can go to them.', page)
         self.assertNotIn('letter by asking for this form', page)
@@ -270,13 +271,13 @@ class WhoCanRecordTests(FormsCase):
     def test_another_household_and_a_viewer_can_neither_see_nor_record_the_form(self):
         with mock.patch.dict(os.environ, {'FAMILY_UPSTREAM_SCRIPT': str(HERE / 'letters.py')}):
             dana = self.make_member('dana@example.com', 'Dana Cole')
-        self.sam.post('/people/maria-rivera/invite/', {'email': 'maria.view@example.com'})
+        self.sam.post('/people/%s/invite/' % self.maria_slug, {'email': 'maria.view@example.com'})
         viewer = self.sign_in('maria.view@example.com')
         for client in (dana, viewer):
-            self.assertEqual(client.get('/people/maria-rivera/forms/').status_code, 404)
-            self.assertEqual(client.post('/people/maria-rivera/forms/submitted/', {'ref': self.form['ref']}).status_code, 404)
+            self.assertEqual(client.get('/people/%s/forms/' % self.maria_slug).status_code, 404)
+            self.assertEqual(client.post('/people/%s/forms/submitted/' % self.maria_slug, {'ref': self.form['ref']}).status_code, 404)
             for problem in ('id', 'broken'):
-                reply = client.post('/people/maria-rivera/forms/problem/', {'ref': self.form['ref'], 'problem': problem})
+                reply = client.post('/people/%s/forms/problem/' % self.maria_slug, {'ref': self.form['ref'], 'problem': problem})
                 self.assertEqual(reply.status_code, 404)
         self.assertNotIn('form to fill in', self.text(viewer, '/'))
         self.assertEqual(self.requests()[self.form['ref']]['state'], 'draft')
@@ -291,18 +292,18 @@ class UnsignedRelativeTests(FormsCase):
 
     def test_a_relatives_forms_wait_on_the_site_until_their_signed_form_is_recorded(self):
         self.assertNotIn('form to fill in', self.text(self.sam, '/'))
-        self.assertNotIn('Open the forms page', self.text(self.sam, '/people/maria-rivera/'))
-        page = self.text(self.sam, '/people/maria-rivera/forms/')
+        self.assertNotIn('Open the forms page', self.text(self.sam, '/people/%s/' % self.maria_slug))
+        page = self.text(self.sam, '/people/%s/forms/' % self.maria_slug)
         self.assertNotIn(self.form['ref'], page)
         self.assertIn("Nothing is submitted for Maria until Maria's signed form is recorded.", html.unescape(page))
 
-        reply = self.sam.post('/people/maria-rivera/forms/submitted/', {'ref': self.form['ref']}, follow=True)
+        reply = self.sam.post('/people/%s/forms/submitted/' % self.maria_slug, {'ref': self.form['ref']}, follow=True)
         self.assertIn("Nothing was recorded. Maria's signed form is not recorded yet", html.unescape(reply.content.decode()))
         for problem in ('id', 'broken'):
-            reply = self.sam.post('/people/maria-rivera/forms/problem/', {'ref': self.form['ref'], 'problem': problem}, follow=True)
+            reply = self.sam.post('/people/%s/forms/problem/' % self.maria_slug, {'ref': self.form['ref'], 'problem': problem}, follow=True)
             self.assertIn("Nothing was recorded. Maria's signed form is not recorded yet", html.unescape(reply.content.decode()))
         self.assertEqual(self.requests()[self.form['ref']]['state'], 'draft')
 
         self.upload_signed_form()
         self.assertIn('1 form to fill in', self.text(self.sam, '/'))
-        self.assertIn('reference ' + self.form['ref'], self.text(self.sam, '/people/maria-rivera/forms/'))
+        self.assertIn('reference ' + self.form['ref'], self.text(self.sam, '/people/%s/forms/' % self.maria_slug))

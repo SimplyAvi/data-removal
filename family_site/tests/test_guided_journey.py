@@ -80,7 +80,7 @@ class GuidedJourney(Journey):
         self.wait_for(sam, 'TruePeopleSearch asks you to confirm you are a person.')
         self.brokers.answer_check()
         self.wait_for(sam, 'Finished.')
-        sam.goto(self.sim.base + '/people/maria-rivera/')
+        sam.goto(self.sim.base + self.path())
         self.open_step(sam, 4)
         self.assertIn('0 of 6 gone.', sam.locator('#removals').inner_text())
 
