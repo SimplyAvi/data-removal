@@ -7,7 +7,7 @@ import urllib.request
 from pathlib import Path
 from unittest import mock
 
-from fuck_data_brokers import addresses, cli, clock, commands, errors, laws, mcp_server, pages, person, records, registry, replies, roster, storage, templates, tracker
+from fuck_data_brokers import addresses, cli, clock, commands, coverage, errors, laws, mcp_server, pages, person, records, registry, replies, roster, storage, templates, tracker
 
 from .support import FdbCase, REGISTRY
 
@@ -241,6 +241,41 @@ class BrokerListTests(FdbCase):
         self.assertEqual(found['more-latch-media']['request_subject'], 'Information Request')
         looked_at = json.loads(registry.MORE_LIST.read_text(encoding='utf-8'))['looked_at']
         self.assertNotIn('192.com Ltd', looked_at, 'checked, then added: not both')
+
+    def test_india_and_nepal_sellers(self):
+        registry.MORE_LIST = self.more
+        bundled = json.loads(registry.BUNDLED_LIST.read_text(encoding='utf-8'))['brokers']
+        found = registry.read_more()
+        for key, domain in (('more-b2b-datamart', 'b2bdata.co.in'), ('more-datavanta', 'datavanta.in'),
+                            ('more-india-biz-data', 'indiabizdata.com'), ('more-leadsetu', 'leadsetu.io')):
+            self.assertEqual(found[key], bundled[key], key)
+            self.assertEqual((addresses.email_domain(found[key]['website'].replace('https://', 'x@').replace('www.', '')), found[key]['only'], found[key].get('business', False)), (domain, ['india'], True), key)
+        self.assertEqual(found['more-leadsetu']['email'].partition('@')[0], 'contact', 'the grievance address its own pages give')
+        self.assertEqual(found['more-datavanta']['email'], '', 'datavanta.in takes no mail, so its form is the route')
+        techsalerator = found['more-techsalerator']
+        self.assertEqual(techsalerator, bundled['more-techsalerator'])
+        self.assertEqual((techsalerator['email'].partition('@')[2], techsalerator['only'], techsalerator.get('business', False)), ('techsalerator.com', ['bhutan', 'nepal'], False))
+        self.assertEqual(techsalerator['rights_url'], 'https://techsalerator.com/dont-sell-my-data')
+        for key in ('more-b2b-datamart', 'more-datavanta', 'more-india-biz-data', 'more-leadsetu'):
+            self.assertIn(key, coverage.reviewed('IN'), key)
+        self.assertIn('more-techsalerator', coverage.reviewed('NP'))
+        self.assertIn('more-techsalerator', coverage.reviewed('BT'))
+        looked_at = json.loads(registry.MORE_LIST.read_text(encoding='utf-8'))['looked_at']
+        for name in ('Sulekha', 'IndiaMART', 'CIB Nepal', 'Nepal Yellow Pages', 'NepalYP (Nepal Business Directory)', 'BizDire Nepal', 'NepaIndex', 'Birauta.com'):
+            self.assertIn(name, looked_at)
+        self.assertNotIn('Techsalerator', looked_at, 'checked, then added: not both')
+
+    def test_bhutan_seller(self):
+        registry.MORE_LIST = self.more
+        bundled = json.loads(registry.BUNDLED_LIST.read_text(encoding='utf-8'))['brokers']
+        found = registry.read_more()
+        key = 'more-latest-mailing-database'
+        self.assertEqual(found[key], bundled[key])
+        self.assertEqual((found[key]['email'].partition('@')[2], found[key]['email'].partition('@')[0], found[key]['only'], found[key].get('business', False)),
+                         ('latestdatabase.com', 'remove', ['bhutan'], False), 'it sells consumer records for Bhutan too, so it is not left off as a work-contact seller')
+        self.assertEqual(found[key]['rights_url'], 'https://www.latestdatabase.com/opt-out')
+        self.assertIn(key, coverage.reviewed('BT'))
+        self.assertNotIn(key, coverage.reviewed('NP'))
 
     def test_publicrecords_takes_email_and_keeps_its_listing_removal_form(self):
         registry.MORE_LIST = self.more
@@ -925,6 +960,16 @@ class BrokerListTests(FdbCase):
                 self.assertTrue(fix.get('email') or addresses.web_address(fix.get('rights_url')), key + ' gives an address or a page')
             for key, fix in shipped.get('same', {}).items():
                 self.assertIn(fix['as'], bundled, key)
+
+    def test_agile_education_is_written_to_at_its_opt_out_mailbox(self):
+        """PR #267: Oregon's address would win otherwise, and a refresh of the list would bring it back."""
+        registry.MORE_LIST = self.more
+        raw = json.loads(registry.BUNDLED_LIST.read_text(encoding='utf-8'))['brokers']
+        entries = {key: raw[key] for key in ('ca-1501', 'or-data-00432')}
+        ready = registry.usable(entries)
+        self.assertEqual(list(ready), ['ca-1501'])
+        self.assertEqual(ready['ca-1501']['email'], raw['ca-1501']['email'])
+        self.assertEqual(addresses.form_url(ready['ca-1501']), 'https://personalinforequest.agile-ed.com/')
 
     def test_recruitbot_uses_its_published_privacy_mailbox_and_removal_form(self):
         registry.MORE_LIST = self.more

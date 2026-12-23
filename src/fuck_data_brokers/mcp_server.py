@@ -55,6 +55,8 @@ TOOLS = [
      'Sends nothing. drop "yes" when it is not theirs.', {'text': 'The carrier or brand the person named', 'phone': 'Optional: the number they have with it, only if they gave it', 'drop': '"yes" if the carrier is not theirs'}, []),
     ('fdb_business', 'Companies that sell the contact details of people at work (name, job, work email and phone) to sales teams. They are on the list, but nobody writes to them unless the person chooses to. '
      'Leave out "on" to see where things stand. Ask the person before turning it on or off; never decide it for them. Turned off, unsent first letters to them are thrown away.', {'on': '"yes" to write to them too, "no" to stop'}, []),
+    ('fdb_registered', 'Write to every broker on the list, or only to the ones on a government registry of data brokers. The person decides. Leave out "on" to see where things stand and how many are registered. '
+     'Ask before turning it on or off. Turned on, unsent first letters and form sheets to brokers on no registry are thrown away.', {'on': '"yes" for registered brokers only, "no" for all of them'}, []),
     ('fdb_chase','Write reminders for brokers past their deadline, and list where to complain about the ones that refused twice.', {}, []),
 ]
 
@@ -132,6 +134,7 @@ def run_tool(name, args):
         'fdb_add_broker': lambda: {'added': roster.add_broker(state, args.get('name', ''), args.get('email', ''), args.get('website', ''), by_assistant=True),
                                    'tell_the_person': 'You can write a letter for this company, but fdb_send will not send it: the person looks at the address on their send page and sends it themselves.'},
         'fdb_find_brokers': lambda: roster.find_brokers(state, args.get('text', '')), 'fdb_form_demands_id': lambda: tracker.form_demands_id(state, args.get('ref', '')), 'fdb_check_form': lambda: formcheck.form_check(state, args.get('ref', ''), args.get('url', '')),
+        'fdb_registered': lambda: roster.registered(state, {'yes': True, 'true': True, '1': True, 'no': False, 'false': False, '0': False}.get(str(args.get('on', '')).strip().lower())),
         'fdb_business': lambda: roster.business(state, {'yes': True, 'true': True, '1': True, 'no': False, 'false': False, '0': False}.get(str(args.get('on', '')).strip().lower())),
         'fdb_skip_brokers': lambda: roster.skip_brokers(state, args.get('text', ''), str(args.get('undo', '')).strip().lower() in ('yes', 'true', '1')),
         # Some assistants send a list where the schema asks for commas; read as text, it named no request at all.

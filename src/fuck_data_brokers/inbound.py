@@ -12,7 +12,7 @@ import socket
 import ssl
 import time
 
-from . import addresses, clock, cloudmail, errors, mailsettings, outbound, person, replies
+from . import addresses, clock, cloudmail, errors, mailsettings, outbound, person, registry, replies
 
 
 reading_server = mailsettings.reading_server
@@ -154,13 +154,29 @@ def automatic_reply(message):
     return any(str(value).strip().lower() == 'yes' for value in message.get_all('X-Autoreply') or ())
 
 
+def passed_for(top):
+    """The domains an SPF or DKIM pass in a provider's line was given for: the envelope sender's and the signer's."""
+    found = []
+    for part in re.sub(r'\([^()]*\)', ' ', top).split(';'):
+        kind = re.match(r'\s*(spf|dkim)=pass\b', part) or re.search(r'\s(spf)=pass\b', part)
+        named = kind and re.search(r'\bsmtp\.mailfrom="?([^\s;"]+)' if kind.group(1) == 'spf' else r'\bheader\.[di]="?([^\s;"]+)', part)
+        if named:
+            found.append(named.group(1).rpartition('@')[2].strip('.<>'))
+    return [domain for domain in found if domain]
+
+
 def fails_sender_checks(message):
     """Whether your mail provider found that a mail does not come from the domain it names. A provider writes what its
     checks found (SPF, DKIM, DMARC) at the top of each mail it takes in; only that top line is its own, a sender can add
-    lines below it. No such line, or one that fails nothing, leaves the mail as it was read before."""
+    lines below it. A pass is for the domain it names: without a DMARC pass, one given only for other domains says
+    nothing about the sender's. No such line, or one that names no domain, leaves the mail as it was read before."""
     lines = message.get_all('Authentication-Results') or []
     top = ' '.join(str(lines[0]).lower().split()) if lines else ''
-    return bool(re.search(r'\bdmarc=fail\b', top) or re.search(r'\bspf=(?:fail|softfail)\b', top) and not re.search(r'\bdkim=pass\b', top))
+    if re.search(r'\bdmarc=fail\b', top) or re.search(r'\bspf=(?:fail|softfail)\b', top) and not re.search(r'\bdkim=pass\b', top):
+        return True
+    # Outlook writes bestguesspass for a domain that publishes no DMARC record but would have passed.
+    others, home = passed_for(top), registry.domains({'email': addresses.sender(message['From'])})
+    return bool(others and home) and not re.search(r'\bdmarc=(?:bestguess)?pass\b', top) and not any(registry.domains({'email': 'x@' + domain}) & home for domain in others)
 
 
 def believed_bounce(profile, request, broker, sender, full, forged=False):

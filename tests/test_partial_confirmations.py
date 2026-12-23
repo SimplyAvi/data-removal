@@ -123,3 +123,54 @@ class PartialConfirmationTests(FdbCase):
         self.assertIsNone(replies.read_reply(self.state, self.request['ref'], FIRST_ONLY)['answer'])
         self.assertEqual(records.unsent(self.state), [])
         self.assertFalse(replies.names_address(FIRST + '.invalid', FIRST))
+
+    # Issue 258: "no data under your email address" after a letter that also gave a name and other addresses.
+    BY_EMAIL = ('We found no data associated with your email address.',
+                'We searched our database and were unable to locate any personal information associated with the email address ' + WRITING_FROM + '.',
+                'We do not have any records associated with this email address. If you have questions, contact us at help@broker.example.',
+                'We searched using your e-mail address and did not find any personal information.')
+
+    def test_a_search_by_one_email_address_is_answered_once(self):
+        ref = self.request['ref']
+        for text in self.BY_EMAIL:
+            self.request.update(state='sent', answers=[])
+            result = replies.read_reply(self.state, ref, text)
+            self.assertEqual((result['kind'], self.request['state']), ('no_record', 'answered'), text)
+            body = result['answer']['body']
+            for detail in ('Avery Exampleton', FIRST, SECOND, THIRD):
+                self.assertIn(detail, body)
+            self.assertNotIn(WRITING_FROM, body)
+            self.assertIn('one email address only', result['meaning'])
+            records.clear_mail(self.state, lambda item: item['ref'] == ref)
+            again = replies.read_reply(self.state, ref, text)  # the same answer to the follow-up closes it
+            self.assertEqual((again['answer'], self.request['state']), (None, 'no_record'), text)
+
+    def test_nothing_held_that_looked_further_still_closes(self):
+        for text in ('We found no records matching your name or email address.',
+                     'We found no data associated with your email address or the other information you provided.',
+                     'We found no data associated with the email addresses you provided.',
+                     'We searched all addresses in your request and found no data associated with your email address.',
+                     'We do not hold any personal data about you.',
+                     'We do not hold any personal data about you. For questions, do not hesitate to contact us using the email address below.',
+                     'We do not hold any personal data about you. Thank you for your email.',
+                     'We do not hold any personal data about you.\n\nThis email was sent to ' + WRITING_FROM + '.'):
+            self.request.update(state='sent', answers=[])
+            result = replies.read_reply(self.state, self.request['ref'], text)
+            self.assertEqual((result['kind'], result['answer'], self.request['state']), ('no_record', None, 'no_record'), text)
+        self.assertEqual(records.unsent(self.state), [])
+
+    def test_a_search_by_the_only_address_given_closes(self):
+        letter = '  Email address: ' + FIRST
+        one = {'name': 'Avery Exampleton', 'email': FIRST}
+        self.assertEqual(replies.one_email_only(one, self.BY_EMAIL[0], letter), [])
+        # With a mailbox kept for these requests, the one address brokers know may not be the one they searched.
+        self.assertEqual(replies.one_email_only({'name': 'Avery Exampleton', 'email': WRITING_FROM, 'email2': FIRST, 'reply_only': True},
+                                                self.BY_EMAIL[0], letter), [FIRST])
+
+    def test_the_quoted_search_follow_up_is_not_their_answer(self):
+        ref = self.request['ref']
+        result = replies.read_reply(self.state, ref, self.BY_EMAIL[0])
+        tracker.mark_sent(self.state, [ref])
+        reply = 'Thank you, we are looking into this.\n> ' + result['answer']['body'].replace('\n', '\n> ')
+        self.assertIsNone(replies.read_reply(self.state, ref, reply)['answer'])
+        self.assertEqual(self.request['state'], 'answered')

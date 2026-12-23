@@ -255,6 +255,7 @@
     "bahamas": "BS",
     "barbados": "BB",
     "belize": "BZ",
+    "bhutan": "BT",
     "bosnia_herzegovina": "BA",
     "brazil": "BR",
     "chile": "CL",
@@ -274,6 +275,7 @@
     "mexico": "MX",
     "moldova": "MD",
     "montenegro": "ME",
+    "nepal": "NP",
     "new_zealand": "NZ",
     "nicaragua": "NI",
     "north_macedonia": "MK",
@@ -997,6 +999,17 @@
             "AT"
           ],
           "url": "https://at.az-direct.com/links/datenschutz-adressverlag"
+        }
+      ]
+    },
+    "more-b2b-datamart": {
+      "name": "B2B DataMart",
+      "sources": [
+        {
+          "markets": [
+            "IN"
+          ],
+          "url": "https://b2bdata.co.in/about"
         }
       ]
     },
@@ -1741,6 +1754,17 @@
             "GB"
           ],
           "url": "https://www.datatrac.co.uk/privacy-policy"
+        }
+      ]
+    },
+    "more-datavanta": {
+      "name": "Datavanta",
+      "sources": [
+        {
+          "markets": [
+            "IN"
+          ],
+          "url": "https://datavanta.in/databases/b2b-and-b2c-database"
         }
       ]
     },
@@ -2522,6 +2546,17 @@
         }
       ]
     },
+    "more-india-biz-data": {
+      "name": "India Biz Data",
+      "sources": [
+        {
+          "markets": [
+            "IN"
+          ],
+          "url": "https://www.indiabizdata.com/database-category/business-database/"
+        }
+      ]
+    },
     "more-info": {
       "name": "Company.info",
       "sources": [
@@ -2763,6 +2798,17 @@
         }
       ]
     },
+    "more-latest-mailing-database": {
+      "name": "Latest Mailing Database",
+      "sources": [
+        {
+          "markets": [
+            "BT"
+          ],
+          "url": "https://www.latestdatabase.com/bhutan-email-lists"
+        }
+      ]
+    },
     "more-lead-lists-jbcc-enterprises-pty": {
       "name": "Lead Lists (JBCC Enterprises Pty Ltd)",
       "sources": [
@@ -2882,6 +2928,17 @@
           ],
           "note": "Business contact databases listed by country.",
           "url": "https://leadsblue.com/sales-leads/buy-business-email-list-and-sales-leads/"
+        }
+      ]
+    },
+    "more-leadsetu": {
+      "name": "LeadSetu",
+      "sources": [
+        {
+          "markets": [
+            "IN"
+          ],
+          "url": "https://leadsetu.io/data/decision-makers"
         }
       ]
     },
@@ -3984,6 +4041,23 @@
         }
       ]
     },
+    "more-techsalerator": {
+      "name": "Techsalerator",
+      "sources": [
+        {
+          "markets": [
+            "NP"
+          ],
+          "url": "https://techsalerator.com/data/people-and-consumer-contact-data-in-nepal"
+        },
+        {
+          "markets": [
+            "BT"
+          ],
+          "url": "https://techsalerator.com/data/people-and-consumer-contact-data-in-bhutan"
+        }
+      ]
+    },
     "more-teikoku-databank-tdb": {
       "name": "Teikoku Databank (TDB)",
       "sources": [
@@ -4295,7 +4369,7 @@
       ]
     }
   },
-  "reviewed": "2026-12-21",
+  "reviewed": "2026-12-22",
   "withheld": {
     "more-arre-st": "The contact route lists narrow removal conditions. State coverage and a routine opt-out route could not both be verified.",
     "more-classmates-com": "The policy describes US users and state privacy rights. A current general removal destination could not be independently confirmed for those markets.",

@@ -1181,6 +1181,77 @@
    "checked": "2026-12-04"
   },
   {
+   "name": "B2B DataMart",
+   "email": "info@b2bdata.co.in",
+   "website": "https://b2bdata.co.in",
+   "rights_url": "https://b2bdata.co.in/data-removal",
+   "evidence": "https://b2bdata.co.in/about",
+   "only": [
+    "india"
+   ],
+   "business": true,
+   "checked": "2026-12-22"
+  },
+  {
+   "name": "Datavanta",
+   "email": "",
+   "website": "https://datavanta.in",
+   "rights_url": "https://datavanta.in/data-compliance",
+   "evidence": "https://datavanta.in/databases/b2b-and-b2c-database",
+   "only": [
+    "india"
+   ],
+   "business": true,
+   "checked": "2026-12-22"
+  },
+  {
+   "name": "India Biz Data",
+   "email": "info@indiabizdata.com",
+   "website": "https://www.indiabizdata.com",
+   "rights_url": "https://www.indiabizdata.com/opt-out/",
+   "evidence": "https://www.indiabizdata.com/opt-out/",
+   "only": [
+    "india"
+   ],
+   "business": true,
+   "checked": "2026-12-22"
+  },
+  {
+   "name": "LeadSetu",
+   "email": "contact@leadsetu.io",
+   "website": "https://leadsetu.io",
+   "rights_url": "https://leadsetu.io/remove-my-data",
+   "evidence": "https://leadsetu.io/data/decision-makers",
+   "only": [
+    "india"
+   ],
+   "business": true,
+   "checked": "2026-12-22"
+  },
+  {
+   "name": "Techsalerator",
+   "email": "info@techsalerator.com",
+   "website": "https://techsalerator.com",
+   "rights_url": "https://techsalerator.com/dont-sell-my-data",
+   "evidence": "https://techsalerator.com/data/people-and-consumer-contact-data-in-nepal",
+   "only": [
+    "bhutan",
+    "nepal"
+   ],
+   "checked": "2026-12-22"
+  },
+  {
+   "name": "Latest Mailing Database",
+   "email": "remove@latestdatabase.com",
+   "website": "https://www.latestdatabase.com",
+   "rights_url": "https://www.latestdatabase.com/opt-out",
+   "evidence": "https://www.latestdatabase.com/bhutan-email-lists",
+   "only": [
+    "bhutan"
+   ],
+   "checked": "2026-12-22"
+  },
+  {
    "name": "Address Scoop",
    "email": "support@addressscoop.com",
    "website": "https://www.addressscoop.com",
@@ -4422,7 +4493,15 @@
   "Todotest (Autoinet Interactivo, S.L.)": "Read 2026-12-16. A driving-test practice site that sells advertisers display, email and WhatsApp campaigns aimed at its own users; its privacy policy passes data to third parties only when a user ticks a consent box. Lead generation, not a list sold to others.",
   "LeadGo (Vidika Martech Agency, S.L.U.)": "Read 2026-12-16. Software that tracks the leads its partners sell to brands; its privacy policy covers only its own site's contacts and partners and says it passes no data to third parties.",
   "TapTap Digital, S.L.": "Read 2026-12-16. Its own pages describe audiences built from data aggregated by area, not by individual, and its privacy notices cover only website and platform users. The data-broker description in #169 comes from a press article.",
-  "inAtlas (Intelligent Atlas, S.L.)": "Read 2026-12-16. It sells company, cadastral and property data and area-level socioeconomic profiles; nothing read shows named consumer data being sold, and its privacy policy covers only users, clients and suppliers."
+  "inAtlas (Intelligent Atlas, S.L.)": "Read 2026-12-16. It sells company, cadastral and property data and area-level socioeconomic profiles; nothing read shows named consumer data being sold, and its privacy policy covers only users, clients and suppliers.",
+  "Sulekha": "Read 2026-12-22. Its privacy policy covers enquiries a person sends to businesses through the site; it does not say it sells or rents a database of people who never used it.",
+  "IndiaMART": "Read 2026-12-22. Its privacy policy describes enquiries sent through the marketplace and sharing with affiliates and business partners; it does not say it sells or rents a database of people who never used it.",
+  "CIB Nepal": "Read 2026-12-22. Credit reporting, which this tool does not cover.",
+  "Nepal Yellow Pages": "Read 2026-12-22. A business directory with listings and removal requests; nothing read says it sells a database of people.",
+  "NepalYP (Nepal Business Directory)": "Read 2026-12-22. A business directory run from the United States; its privacy policy covers visitors and listings, not a database of people sold to others.",
+  "BizDire Nepal": "Read 2026-12-22. A business directory with listings and removal requests; nothing read says it sells a database of people.",
+  "NepaIndex": "Read 2026-12-22. A business directory with listings and removal requests; nothing read says it sells a database of people.",
+  "Birauta.com": "Read 2026-12-22. A business directory with listings and removal requests; nothing read says it sells a database of people."
  },
  "dead": {
   "americantresurytaxsolutions@gmail.com": "Checked 2026-11-29. Gmail answers 550 5.1.1: the account does not exist. Texas lists it for American Treasury Tax Solutions; see \"found\".",
@@ -4446,6 +4525,14 @@
   "consumer.documents@lexisnexisrisk.com": "Checked 2026-12-20. LexisNexis Risk Solutions lists online, postal and phone requests on its consumer privacy page. The three registries list this documents mailbox. Use the published privacy choices in \"found\"."
  },
  "found": {
+  "ca-1501": {
+   "name": "Agile Education Marketing, LLC",
+   "email": "personal_data_opt_out@agile-ed.com",
+   "rights_url": "https://personalinforequest.agile-ed.com/",
+   "preferred": true,
+   "checked": "2026-12-22",
+   "why": "California lists this opt-out mailbox; Oregon lists personalinforequests@agile-ed.com, which PR #267 reports as out of date. https://agile-ed.com/privacy-choices/ names no mailbox and links this opt-out form, which also requires a home mailing address."
+  },
   "ca-1151": {
    "name": "Speedeon Data LLC",
    "rights_url": "https://optout.speedeondata.com/",

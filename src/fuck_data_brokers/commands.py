@@ -136,7 +136,7 @@ def do_import(state):
 
 BROKER_REGIONS = {
     'Africa': {'south_africa'},
-    'Asia': {'india', 'israel', 'japan', 'turkey', 'south_korea', 'singapore', 'hong_kong', 'taiwan', 'china', 'macao', 'philippines'},  # Türkiye with Israel under Western Asia, as the UN M49 regions place them
+    'Asia': {'india', 'nepal', 'bhutan', 'israel', 'japan', 'turkey', 'south_korea', 'singapore', 'hong_kong', 'taiwan', 'china', 'macao', 'philippines'},  # Türkiye with Israel under Western Asia, as the UN M49 regions place them
     'Europe': {'eu', 'spain', 'austria', 'uk', 'switzerland', 'albania', 'bosnia_herzegovina', 'kosovo', 'montenegro', 'north_macedonia', 'serbia', 'ukraine', 'moldova'},
     'North America': {*laws.US_PLACES, 'quebec', 'canada_other', 'mexico', 'costa_rica', 'el_salvador', 'nicaragua', 'panama', 'dominican_republic', 'jamaica', 'barbados', 'bahamas',
                       'belize', 'guatemala', 'honduras', 'trinidad_tobago'},
@@ -202,7 +202,7 @@ def do_control(state, name):
     print('Check the result on the official service. No request was marked sent or completed.')
 
 
-def do_letters(state, limit=20, match=None, everything=False, my_number=False):
+def do_letters(state, limit=20, match=None, everything=False, my_number=False, registered=False):
     if person.need_profile(state) and not state['brokers']:  # no list yet (the region menu can be left without one): get it now
         print('\nGetting the list of data brokers first...')
         roster.load_brokers(state)
@@ -228,7 +228,7 @@ def do_letters(state, limit=20, match=None, everything=False, my_number=False):
         return prompts.read_prompt('Your number including ' + prefix + ' (hidden): ', secret=True)
 
     made = tracker.prepare(state, limit, match, everything=everything, confirm=confirm,
-                           my_number=ask_number if my_number else None)
+                           my_number=ask_number if my_number else None, registered=registered)
     if declined:
         print('\nNothing was written. Look the companies up with "find", skip any you do not want, then run "letters" again.')
         return
@@ -280,10 +280,10 @@ def do_letters(state, limit=20, match=None, everything=False, my_number=False):
     print('\nTip: a separate free address just for this keeps their replies out of your real inbox.')
 
 
-def do_forms(state, limit=10, match=''):
+def do_forms(state, limit=10, match='', registered=False):
     if match and any(regions.exact(row, match.strip().lower()) for row in regions.manual(person.need_profile(state)['place'], match)):
         return do_find(state, match)
-    tracker.prepare_forms(state, limit, match)
+    tracker.prepare_forms(state, limit, match, registered)
     waiting = records.forms_waiting(state)
     if not waiting:
         if regions.region(state['profile']):
@@ -733,8 +733,8 @@ def do_update_list(args):
     return 0
 
 
-def do_find(state, text):
-    found = roster.find_brokers(state, text)
+def do_find(state, text, registered=False):
+    found = roster.find_brokers(state, text, registered=registered)
     shown = tracker.request_states(state)
     # Self-service links never receive saved identity details.
     lang = 'zh-Hans' if (state.get('profile') or {}).get('place') == 'china' else 'zh-Hant'
@@ -750,7 +750,7 @@ def do_find(state, text):
         return b['name'] + (' (' + b['alias'] + ')' if b.get('alias') else '')
 
     # Issue 115: each letter's reference under its company, for a reply whose subject line lost it.
-    print(''.join('  ' + label(broker) + '  <' + (broker['email'] or 'no email, form only') + '>  ' + broker['status'] + '\n'
+    print(''.join('  ' + label(broker) + '  <' + (broker['email'] or 'no email, form only') + '>  ' + broker['status'] + ('  (registered)' if broker['registered'] else '') + '\n'
                   + (guidance(broker) if broker.get('evidence') else '')
                   + ''.join('      ' + '  '.join(part for part in (r['ref'], 'sent ' + r['sent'] if r['sent'] else '', shown[r['ref']], 'their number ' + r['theirs'] if r['theirs'] else '') if part) + '\n' for r in broker['requests'])
                   for broker in found['brokers'])
@@ -797,6 +797,21 @@ def do_business(state, switch=None):
     done = roster.business(state, {'on': True, 'off': False}.get(switch))
     print(str(done['companies']) + ' companies on your list sell work contacts. They are ' + ('written to: the next "letters" or "auto" includes them.' if done['written_to'] else 'not written to.')
           + ('' if switch else ' Run "business on" or "business off" to change it.'))
+
+
+def do_registered(state, switch=None):
+    """Write to every broker, or only to those on a government registry. From the menu (no switch given) it explains and asks."""
+    if switch is None:
+        now = roster.registered(state)
+        print('\n' + now['what'] + '\n\nRight now you write to ' + ('registered brokers only.' if now['registered_only'] else 'all of them.'))
+        switch = {'y': 'on', 'n': 'off'}.get(prompts.ask('Write only to registered brokers? (y/n, Enter to leave it as it is)').lower()[:1], '')
+    done = roster.registered(state, {'on': True, 'off': False}.get(switch))
+    print((str(done['registered']) + ' of the ' + str(done['brokers']) + ' companies on your list are on a government registry.' if done['brokers']
+           else 'You have no broker list yet. Run "brokers" to download it.') + ' You write to '
+          + ('registered brokers only. Name any other one in full to write to it too.' if done['registered_only'] else 'all of them.')
+          + ('' if switch else ' Run "registered on" or "registered off" to change it.'))
+    if done['removed_drafts']:
+        print('Threw away ' + str(done['removed_drafts']) + ' unsent request' + 's' * (done['removed_drafts'] != 1) + ' to brokers on no registry. Anything already sent carries on.')
 
 
 def do_apps(state, text='', off=False, on=False):

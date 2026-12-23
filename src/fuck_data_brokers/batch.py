@@ -37,6 +37,7 @@ def plan(state):
         raise errors.Oops(regions.BLOCKED)
     result = dict(place=place, market=code, letters=[], forms=[], controls=[], skipped=[], unchanged=[])
     asked = {forms: tracker.asked_keys(state, forms) for forms in (False, True)}
+    on_registry = roster.registered_keys(state) if state.get('registered') else None
     pending = {r['broker']: r['ref'] for r in records.forms_waiting(state)}
     drafts = {}
     for item in tracker.send_queue(state, len(state['requests'])):
@@ -50,6 +51,8 @@ def plan(state):
         details = dict(key=key, name=name, evidence=row['evidence'], proof=row.get('proof', code))
         if key in state.get('skip', ()):
             result['skipped'].append(name)
+        elif on_registry is not None and key not in on_registry and row.get('mode') != 'manual':
+            result['skipped'].append(name)  # "registered on" is your choice too
         elif row.get('mode') == 'manual':
             result['controls'].append(dict(name=name, url=row['rights_url'], kind=row['category']))
         elif not coverage.same_route(broker, row) or not coverage.covers(profile, key, row):

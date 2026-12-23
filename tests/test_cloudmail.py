@@ -73,12 +73,16 @@ class GmailTests(FdbCase):
                 {'name': 'From', 'value': address}, {'name': 'Subject', 'value': subject}, {'name': 'Message-ID', 'value': '<reply>'}]}}
 
         results = [profile, {'messages': [{'id': 'one'}], 'nextPageToken': 'abc'}, head('other@example.org', 'unrelated'),
-                   {'messages': [{'id': 'two'}]}, head(sender, letter['ref']), {'raw': gmail.encoded(raw)}]
+                   {'messages': [{'id': 'two'}]}, head(sender, letter['ref']), {'raw': gmail.encoded(raw)}, {'messages': []}]
         with mock.patch.dict(os.environ, {'FDB_GMAIL_ACCESS_TOKEN': 'fake'}), mock.patch.object(mailapi, 'request', side_effect=results) as api:
             self.assertEqual([r['kind'] for r in inbound.inbox(self.state)], ['done'])
         self.assertIn('pageToken=abc', api.call_args_list[3].args[1])
         metadata = next(call.args[1] for call in api.call_args_list if 'format=metadata' in call.args[1])
         self.assertIn('metadataHeaders=In-Reply-To&metadataHeaders=References', metadata)
+        lists = [parse_qs(urlsplit(call.args[1]).query)
+                 for call in api.call_args_list if call.args[1].startswith('/gmail/v1/users/me/messages?')]
+        self.assertEqual([query.get('labelIds', [''])[0] for query in lists], ['INBOX', 'INBOX', 'SPAM'])
+        self.assertEqual([query.get('includeSpamTrash') for query in lists], [None, None, ['true']])
         self.assertEqual([call.args[1] for call in api.call_args_list if 'format=raw' in call.args[1]], ['/gmail/v1/users/me/messages/two?format=raw'])
         self.assertTrue(all(len(call.args) == 3 for call in api.call_args_list))
 
@@ -94,11 +98,28 @@ class GmailTests(FdbCase):
         head = {'internalDate': '1780000000000', 'payload': {'headers': [
             {'name': 'From', 'value': sender}, {'name': 'Subject', 'value': 'Your request'},
             {'name': 'Message-ID', 'value': '<threaded@example.org>'}, {'name': 'In-Reply-To', 'value': '<sent@example.org>'}]}}
-        results = [{'emailAddress': 'avery@example.com'}, {'messages': [{'id': 'one'}]}, head, {'raw': gmail.encoded(raw)}]
+        results = [{'emailAddress': 'avery@example.com'}, {'messages': [{'id': 'one'}]}, head, {'raw': gmail.encoded(raw)}, {'messages': []}]
         with mock.patch.dict(os.environ, {'FDB_GMAIL_ACCESS_TOKEN': 'fake'}), mock.patch.object(mailapi, 'request', side_effect=results):
             found = inbound.inbox(self.state)
         self.assertEqual([(item['ref'], item['kind']) for item in found], [(letter['ref'], 'done')])
         self.assertEqual(letter['state'], 'done')
+
+    def test_gmail_reads_a_reply_in_spam(self):
+        self.person()
+        mailsettings.save({'transport': 'gmail', 'client_id': 'desktop', 'email': 'avery@example.com'})
+        letter = tracker.prepare(self.state, 1)[0]
+        tracker.mark_sent(self.state, [letter['ref']])
+        sender = self.state['brokers'][letter['broker']]['email']
+        raw = ('From: %s\r\nSubject: Re: %s\r\nMessage-ID: <spam-reply>\r\n\r\nWe have deleted your data.' % (sender, letter['ref'])).encode()
+        head = {'internalDate': '1780000000000', 'payload': {'headers': [
+            {'name': 'From', 'value': sender}, {'name': 'Subject', 'value': 'Re: ' + letter['ref']},
+            {'name': 'Message-ID', 'value': '<spam-reply>'}]}}
+        results = [{'emailAddress': 'avery@example.com'}, {'messages': []}, {'messages': [{'id': 'spam'}]}, head, {'raw': gmail.encoded(raw)}]
+        with mock.patch.dict(os.environ, {'FDB_GMAIL_ACCESS_TOKEN': 'fake'}), mock.patch.object(mailapi, 'request', side_effect=results) as api:
+            found = inbound.inbox(self.state)
+        self.assertEqual([(item['ref'], item['kind']) for item in found], [(letter['ref'], 'done')])
+        self.assertEqual(letter['state'], 'done')
+        self.assertEqual([call.args[1] for call in api.call_args_list if 'format=raw' in call.args[1]], ['/gmail/v1/users/me/messages/spam?format=raw'])
 
     def test_client_secret_and_refresh_are_only_sent_to_google(self):
         with mock.patch.dict(os.environ, {'FDB_GMAIL_CLIENT_SECRET': 'fake'}), mock.patch.object(mailapi, 'request', return_value={}) as api:
@@ -181,13 +202,17 @@ class GraphTests(FdbCase):
         link = 'https://graph.microsoft.com' + cloudmail.Graph.inbox + '?$skip=2'
         first = {'value': [meta(1, stranger, 'Other mail'), meta(2, stranger, ref)], '@odata.nextLink': link}
         second = {'value': [meta(3, sender, ref)]}
-        with mock.patch.object(mailapi, 'request', side_effect=[{'mail': 'avery@example.com'}, first, raw(2, stranger), second, raw(3, sender)]) as api:
+        with mock.patch.object(mailapi, 'request', side_effect=[{'mail': 'avery@example.com'}, first, raw(2, stranger), second, raw(3, sender), {'value': []}]) as api:
             results = inbound.inbox(self.state)
         self.assertEqual([r['kind'] for r in results], ['stranger', 'done'])
         self.assertEqual(letter['state'], 'done')
+        folders = [call.args[1].split('/mailFolders/')[1].split('/messages')[0] for call in api.call_args_list if '/mailFolders/' in call.args[1]]
+        self.assertEqual(folders, ['inbox', 'inbox', 'junkemail'])
         self.assertEqual([call.args[1] for call in api.call_args_list if '$value' in call.args[1]], ['/v1.0/me/messages/2/$value', '/v1.0/me/messages/3/$value'])
-        with mock.patch.object(mailapi, 'request', side_effect=[{'mail': 'avery@example.com'}, first, second]):
+        with mock.patch.object(mailapi, 'request', side_effect=[{'mail': 'avery@example.com'}, first, second, {'value': []}]) as api:
             self.assertEqual(inbound.inbox(self.state), [])
+        folders = [call.args[1].split('/mailFolders/')[1].split('/messages')[0] for call in api.call_args_list if '/mailFolders/' in call.args[1]]
+        self.assertEqual(folders, ['inbox', 'inbox', 'junkemail'])
 
     def test_graph_reads_a_reply_that_answers_the_letters_id_once_it_is_downloaded(self):
         # The list is asked for the same fields as before; the reply is found by its sender, and its own headers name the request.
@@ -198,10 +223,41 @@ class GraphTests(FdbCase):
                 'internetMessageId': '<m1>', 'receivedDateTime': '2099-01-01T00:00:00Z'}  # after the letter went out, whenever this runs
         raw = ('From: Helpdesk <' + sender + '>\r\nMessage-ID: <m1>\r\nSubject: Your request\r\n'
                'References: <older@example.org> <sent@example.org>\r\n\r\nWe have deleted your data.').encode()
-        with mock.patch.object(mailapi, 'request', side_effect=[{'mail': 'avery@example.com'}, {'value': [head]}, raw]) as api:
+        with mock.patch.object(mailapi, 'request', side_effect=[{'mail': 'avery@example.com'}, {'value': [head]}, raw, {'value': []}]) as api:
             results = inbound.inbox(self.state)
         self.assertEqual([(item['ref'], item['kind']) for item in results], [(letter['ref'], 'done')])
         self.assertNotIn('internetMessageHeaders', api.call_args_list[1].args[1])
+
+    def test_graph_reads_a_reply_in_junk_email(self):
+        letter = self.sent_request()
+        sender = self.state['brokers'][letter['broker']]['email']
+        head = {'from': {'emailAddress': {'address': sender}}, 'subject': 'Re: ' + letter['ref'], 'id': 'spam',
+                'internetMessageId': '<spam>', 'receivedDateTime': '2099-01-01T00:00:00Z'}
+        raw = ('From: ' + sender + '\r\nMessage-ID: <spam>\r\nSubject: Re: ' + letter['ref'] + '\r\n\r\nWe have deleted your data.').encode()
+        with mock.patch.object(mailapi, 'request', side_effect=[{'mail': 'avery@example.com'}, {'value': []}, {'value': [head]}, raw]) as api:
+            results = inbound.inbox(self.state)
+        self.assertEqual([(item['ref'], item['kind']) for item in results], [(letter['ref'], 'done')])
+        self.assertEqual(letter['state'], 'done')
+        folders = [call.args[1].split('/mailFolders/')[1].split('/messages')[0] for call in api.call_args_list if '/mailFolders/' in call.args[1]]
+        self.assertEqual(folders, ['inbox', 'junkemail'])
+
+    def test_graph_passes_over_a_missing_junk_folder_and_stops_at_any_other_refusal(self):
+        self.sent_request()
+        for refused, results in ((404, [{'value': []}]), (403, [{'value': []}]), (404, [])):  # the last one is the inbox itself
+            answers = [{'mail': 'avery@example.com'}, *results, mailapi.Rejected('graph.microsoft.com', refused, b'')]
+            with self.subTest(status=refused, inbox=not results), mock.patch.object(mailapi, 'request', side_effect=answers):
+                if refused == 404 and results:
+                    self.assertEqual(inbound.inbox(self.state), [])
+                else:
+                    with self.assertRaises(mailapi.Rejected):
+                        inbound.inbox(self.state)
+
+    def test_graph_page_link_must_stay_in_the_same_folder(self):
+        self.sent_request()
+        page = {'value': [], '@odata.nextLink': 'https://graph.microsoft.com' + cloudmail.Graph.inbox + '?$skip=1'}
+        with mock.patch.object(mailapi, 'request', side_effect=[{'mail': 'avery@example.com'}, {'value': []}, page]):
+            with self.assertRaises(errors.Oops):
+                inbound.inbox(self.state)
 
     def test_pagination_cannot_redirect_the_bearer_token_and_mcp_cannot_initiate_sign_in(self):
         self.sent_request()

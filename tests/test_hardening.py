@@ -254,6 +254,24 @@ class HardeningTests(FdbCase):
             found = self.read(request, 'subject', mail(self.state['brokers'][request['broker']]['email'], 'Re: [' + request['ref'] + ']', deleted, verdict))
             self.assertEqual(found['kind'], 'done', verdict)
 
+    def test_a_pass_for_another_domain_is_not_a_pass_for_the_brokers(self):
+        deleted = 'We have deleted all of your personal information from our systems.'
+        other = 'elsewhere.example.net'
+        for verdict, kind in (
+                ('spf=pass smtp.mailfrom=x@' + other + '; dkim=none; dmarc=none', 'unconfirmed'),
+                ('dkim=pass header.i=@' + other + ' header.s=s1; spf=pass (domain of x@HOME designates 192.0.2.1) smtp.mailfrom=x@' + other, 'unconfirmed'),
+                ('spf=pass (sender IP is 192.0.2.1) smtp.mailfrom=' + other + '; dkim=pass (signature was verified) header.d=' + other + ';dmarc=none action=none header.from=HOME', 'unconfirmed'),
+                ('spf=pass smtp.mailfrom=bounce.HOME; dkim=none; dmarc=none', 'done'),
+                ('spf=pass smtp.mailfrom=' + other + '; dkim=pass header.d=HOME; dmarc=none', 'done'),
+                ('dkim=pass header.d=' + other + '; dkim=pass header.i=@mail.HOME; spf=none', 'done'),
+                ('spf=pass smtp.mailfrom=' + other + '; dkim=none; dmarc=pass header.from=HOME', 'done'),
+                ('spf=pass smtp.mailfrom=' + other + '; dkim=none; dmarc=bestguesspass header.from=HOME', 'done')):
+            request = self.sent_request()
+            address = self.state['brokers'][request['broker']]['email']
+            line = 'Authentication-Results: mx.example.org; ' + verdict.replace('HOME', address.split('@')[1]) + '\r\n'
+            found = self.read(request, 'subject', mail(address, 'Re: [' + request['ref'] + ']', deleted, line))
+            self.assertEqual((found['kind'], request['state']), (kind, 'done' if kind == 'done' else 'sent'), verdict)
+
     def test_a_reply_cannot_move_a_letter_to_a_stranger_at_a_shared_mail_domain(self):
         """A broker that registered a gmail.com address shares that domain with everyone: another gmail.com address in a
         "moved" reply is not theirs, and the letter, with the person's details, must not go there."""

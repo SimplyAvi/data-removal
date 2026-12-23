@@ -46,6 +46,8 @@ PLACES = {
     'uruguay': ('Uruguay', 'ley_18331'),
     'israel': ('Israel', 'il_privacy'),
     'india': ('India', 'dpdp'),
+    'nepal': ('Nepal', 'policy'),  # Individual Privacy Act 2075 gives no general access or erasure right
+    'bhutan': ('Bhutan', 'policy'),  # ICMA 2018 has sectoral privacy duties; NDGF 2025 sets interim minimums
     'turkey': ('Türkiye', 'kvkk'),
     'south_korea': ('South Korea', 'kr_pipa'),
     'singapore': ('Singapore', 'sg_pdpa'),

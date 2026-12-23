@@ -27,7 +27,13 @@ def set_profile(state, name, email, city, region, country, place, email2='', rep
     if previous.get('place') != place and (place in regions.PLACES or regions.region(previous)):
         state.pop('regional_work', None)
         state['business'] = False  # no carry-over of a broad work-contact choice to a new region
-    state['profile'] = {'name': name, 'email': email, **({'email2': email2} if email2 else {}), **({'alias_domain': alias_domain} if alias_domain else {}), 'city': ' '.join(str(city).split()), 'region': ' '.join(str(region).split()), 'country': ' '.join(str(country).split()), 'place': place, **({'reply_only': True} if reply_only else {})}
+    profile = {'name': name, 'email': email, **({'email2': email2} if email2 else {}), **({'alias_domain': alias_domain} if alias_domain else {}), 'city': ' '.join(str(city).split()), 'region': ' '.join(str(region).split()), 'country': ' '.join(str(country).split()), 'place': place, **({'reply_only': True} if reply_only else {})}
+    if previous.get('place') == place:
+        if previous.get('batch_country') and not profile['country']:
+            profile['batch_country'] = previous['batch_country']
+        if previous.get('batch_state') and not profile['region']:
+            profile['batch_state'] = previous['batch_state']
+    state['profile'] = profile
     return state['profile']
 
 

@@ -23,7 +23,7 @@ class LetterTests(FdbCase):
                  'uk': 'UK General Data Protection Regulation', 'brazil': 'Law No. 13,709/2018', 'australia': 'Australian Privacy Principle 7.6', 'new_zealand': 'Privacy Act 2020',
                  'switzerland': 'Article 30 paragraph 2 letter b', 'mexico': 'Article 24 of Mexico', 'south_africa': 'section 11(3)(b)', 'japan': 'Article 27, paragraph (2)',
                  'chile': 'Law No. 19.628', 'argentina': 'Law No. 25,326', 'colombia': 'Law 1581 of 2012', 'ecuador': 'Organic Law on Personal Data Protection',
-                 'peru': 'Law No. 29733', 'uruguay': 'Law No. 18,331', 'israel': 'section 17F(b)', 'india': 'your privacy policy', 'turkey': '6698 sayılı', 'other': 'your privacy policy'}
+                 'peru': 'Law No. 29733', 'uruguay': 'Law No. 18,331', 'israel': 'section 17F(b)', 'india': 'your privacy policy', 'bhutan': 'your privacy policy', 'turkey': '6698 sayılı', 'other': 'your privacy policy'}
         for place, cite in cites.items():
             state = {'profile': None, 'brokers': {}, 'requests': {}}
             person.set_profile(state, 'Avery Exampleton', 'avery@example.com', 'Sampleville', 'CA', 'USA', place)
@@ -268,6 +268,22 @@ class LetterTests(FdbCase):
         self.assertIn('grievance officer', officer)
         for words in ('13 May 2027', 'section 13(3)', 'rule 14(3)', 'ninety days', 'Data Protection Board of India', 'dpbi.gov.in'):
             self.assertIn(words, advice)
+
+    def test_nepal_uses_a_policy_request_and_claims_no_statutory_erasure_right(self):
+        self.assertEqual(laws.PLACES['nepal'], ('Nepal', 'policy'))
+        request = self.sent_request('nepal')
+        self.assertIn('Under your privacy policy and any privacy law that applies where I live', request['body'])
+        self.assertNotIn('Individual Privacy Act', request['body'])
+        self.assertNotIn('section 12', request['body'])
+        self.assertEqual(laws.REGULATOR['policy'][0], '')
+
+    def test_bhutan_uses_a_policy_request_and_claims_no_general_statutory_erasure_right(self):
+        self.assertEqual(laws.PLACES['bhutan'], ('Bhutan', 'policy'))
+        request = self.sent_request('bhutan')
+        self.assertIn('Under your privacy policy and any privacy law that applies where I live', request['body'])
+        self.assertNotIn('Information, Communications and Media Act', request['body'])
+        self.assertNotIn('National Data Governance Framework', request['body'])
+        self.assertEqual(laws.REGULATOR['policy'][0], '')
 
     def test_asia_pacific_requests_use_the_local_rights_and_complaint_routes(self):
         cases = [

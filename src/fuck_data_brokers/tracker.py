@@ -43,10 +43,11 @@ def eligible_first(state, key, broker, want, forms, batch=False):
             and covered and business_ok(state, broker, want, key))
 
 
-def prepare(state, limit=20, match='', forms=False, everything=False, confirm=None, keys=None, my_number=None, batch=False):
+def prepare(state, limit=20, match='', forms=False, everything=False, confirm=None, keys=None, my_number=None, batch=False, registered=False):
     """Write first letters for brokers that have an email address and no request yet. `match` keeps it to
     brokers whose name contains that text. With `forms`, it is the brokers with no email address instead.
-    `confirm` is asked once, before the first letter is written, and returns whether to go ahead. `keys` keeps it to those entries."""
+    `confirm` is asked once, before the first letter is written, and returns whether to go ahead. `keys` keeps it to those entries.
+    `registered` keeps it to brokers on a government registry, as "registered on" does for every run."""
     profile, law = person.need_profile(state), person.law_of(state)
     if regions.region(profile) and not regions.consistent(profile):
         raise errors.Oops(regions.CHECK)
@@ -59,11 +60,14 @@ def prepare(state, limit=20, match='', forms=False, everything=False, confirm=No
         keys = targets if keys is None else targets.intersection(keys)
     asked = asked_keys(state, forms)
     skipped, want, made = set(state.get('skip', [])), str(match or '').strip().lower(), []
+    on_registry = roster.registered_keys(state) if registered or state.get('registered') else None
     selected = state['brokers'].items() if keys is None else ((k, state['brokers'][k]) for k in keys if k in state['brokers'])
     for key, broker in sorted(selected, key=lambda item: item[1]['name'].lower()):
         if len(made) >= limit:
             break
         if key in asked or key in skipped or (broker.get('batch_only') and not batch):
+            continue
+        if on_registry is not None and key not in on_registry and not roster.chosen_by_name(key, broker, want, keys):
             continue
         if not eligible_first(state, key, broker, want, forms, batch):
             continue
@@ -161,10 +165,10 @@ def redraft(state):
     return done
 
 
-def prepare_forms(state, limit=10, match=''):
+def prepare_forms(state, limit=10, match='', registered=False):
     """For brokers with no email address: the form you fill in yourself, with everything ready to paste.
     You are the person, so you press submit and you do any CAPTCHA. Nothing is bypassed and nothing is submitted for you."""
-    return prepare(state, limit, match, forms=True)
+    return prepare(state, limit, match, forms=True, registered=registered)
 
 
 def first_wait(law, sent):
@@ -520,6 +524,7 @@ def status(state):
             'requests': len(state['requests']), 'by_state': dict(sorted(counts.items())),
             'overdue': sum(1 for r in state['requests'].values() if regions.allowed(state, r) and waiting_for_reply(r) and r['due_at'] and r['due_at'] < clock.now() and not brokers.get(r['broker'], {}).get('left_out')),
             'work_contact_sellers': 'written to' if state.get('business') else 'not written to (run "business on" to change it)',
+            'who_gets_letters': 'only brokers on a government registry (run "registered off" to change it)' if state.get('registered') else 'every broker on the list (run "registered on" for only those on a government registry)',
             'app_platforms': 'excluded; no app-* emails or forms (run "apps on" to change it)' if roster.apps_avoided(state) else 'only when named with --match (run "apps off" to exclude all app-*)',
             **({'read_yourself': state['to_read']} if state.get('to_read') else {}),
             **({'shared_addresses': shared_lines} if shared_lines else {}),

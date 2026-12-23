@@ -1218,6 +1218,21 @@ class ReplyTests(FdbCase):
         self.assertNotIn('click it yourself', expired['meaning'])
         self.assertFalse(records.unsent(self.state))
 
+    def test_an_offer_to_search_another_email_does_not_hide_that_nothing_is_held(self):
+        """PR #267: the link is only for giving them another address, so the reply still answers the request."""
+        found = 'No records matching your request exist in our database. '
+        for offer in ('If you wish to provide a work email, respond to this email or use the link below.',
+                      'If you would like to provide another email address, please click the following link.'):
+            self.assertEqual(replies.classify(found + offer), 'no_record', offer)
+        for demand in ('Please verify your email using the link below to continue.',
+                       'To complete your request, click the link below.',
+                       'If you wish to provide a work email, click the link below to confirm your request.',
+                       'If you wish to provide a work email to complete your request, use the link below.',
+                       'If you wish to provide a work email, use the link below. Then click the link we send you.',
+                       'If you wish to provide a work email, use the link below. You must also verify your email.'):
+            self.assertEqual(replies.classify(found + demand), 'click_link', demand)
+        self.assertNotIn(replies.classify('If you wish to provide a work email, use the link below.'), ('no_record', 'done'))
+
     def test_a_second_use_our_form_reply_after_the_form_went_in_changes_nothing(self):
         request = self.sent_request('california')
         ref = request['ref']
@@ -1232,6 +1247,42 @@ class ReplyTests(FdbCase):
         self.assertEqual(again['kind'], 'use_form')
         self.assertIn('already submitted', again['meaning'])
         self.assertEqual((request['state'], request['due_at']), ('sent', due), 'it stays off the forms page and the clock keeps running')
+
+    def test_a_newer_address_from_a_reply_outlasts_the_next_reading_of_the_list(self):
+        # Every run reads the list again (roster.take). The address a reply named must not give way to the old one the
+        # list still gives, or the letter goes back to the mailbox that sent it away, once a run.
+        request = self.sent_request('california')
+        key = request['broker']
+        listed = dict(self.state['brokers'][key])
+        domain = listed['email'].split('@')[1]
+        reply = ('Please note that this mailbox is not monitored for Data Subject Requests (DSRs). Please submit your request '
+                 'through one of the following channels: Data Subject Requests (DSRs) Email: requests@' + domain)
+        self.assertEqual(replies.read_reply(self.state, request['ref'], reply)['kind'], 'moved')
+        self.assertEqual(request['state'], 'draft')
+        roster.take(self.state, {key: listed})
+        self.assertEqual(self.state['brokers'][key]['email'], 'requests@' + domain, 'the list giving the old address again changes nothing')
+        self.assertIn('To: requests@' + domain, Path(request['draft']).read_text(encoding='utf-8'))
+        roster.take(self.state, {key: listed})
+        self.assertEqual(self.state['brokers'][key]['email'], 'requests@' + domain, 'nor on the run after')
+        # A list that has since changed the address itself is believed again.
+        roster.take(self.state, {key: {**listed, 'email': 'dpo@' + domain}})
+        self.assertEqual(self.state['brokers'][key]['email'], 'dpo@' + domain)
+        self.assertIn('To: dpo@' + domain, Path(request['draft']).read_text(encoding='utf-8'))
+        roster.take(self.state, {key: {**listed, 'email': 'dpo@' + domain}})
+        self.assertEqual(self.state['brokers'][key]['email'], 'dpo@' + domain)
+
+    def test_a_newer_address_that_bounces_gives_way_to_the_list_again(self):
+        request = self.sent_request('california')
+        key = request['broker']
+        listed = dict(self.state['brokers'][key])
+        newer = 'requests@' + listed['email'].split('@')[1]
+        self.assertEqual(replies.read_reply(self.state, request['ref'], 'This mailbox is not monitored. Please send your request to ' + newer + ' instead.')['kind'], 'moved')
+        tracker.mark_sent(self.state, [request['ref']])
+        replies.read_reply(self.state, request['ref'], 'Your message to ' + newer + ' could not be delivered. The address was not found.')
+        self.assertEqual(request['bounced_to'], newer)
+        roster.take(self.state, {key: listed})
+        broker = self.state['brokers'][key]
+        self.assertEqual((broker['email'], 'moved_to' in broker, 'moved_from' in broker), (listed['email'], False, False), 'a dead address is not kept over the listed one')
 
     def test_moved_reply_preserves_alias_domain_and_clears_via_form_and_form_only_answer_skips_mail_queue(self):
         person.set_profile(self.state, 'Avery Exampleton', 'avery@example.com', 'Sampleville', 'CA', 'USA', 'california', alias_domain='optout.example.net')
@@ -1440,6 +1491,36 @@ class ReplyTests(FdbCase):
         self.assertEqual(replies.share(self.state), [])
         self.assertEqual(records.unsent(self.state), [])
 
+    def test_an_erasure_the_company_states_and_a_ticket_receipt_from_issue_199(self):
+        # "[Company] has now erased this data from its systems" read as unclear, and as "use our form" when an opt-out page
+        # for the device data an email cannot reach came after it. A help desk's "we will begin this process and let you
+        # know as soon as it has been completed" read as unclear. The company is made up.
+        erased = 'We can confirm that Example Ads has now erased this data from its systems.'
+        device = (' To opt out of the use of this data or request its deletion, please visit and follow instructions on our User '
+                  'Rights and Opt-Out Page.')
+        begun = 'Thank you for submitting! We will begin this process and let you know as soon as it has been completed'
+        for text, kind in {
+            erased: 'done',
+            erased + device: 'done',
+            'Thank you for your request. ' + erased + device: 'done',
+            'Example Ads has already removed all of your personal information.': 'done',
+            begun: 'received',
+            begun + '.': 'received',
+            # A demand beside the receipt still wins.
+            begun + '. Please click the link below to verify your email.': 'click_link',
+            begun + '. Please use our web form.': 'use_form',
+            begun + '. Please provide your date of birth.': 'wants_details',
+        }.items():
+            self.assertEqual(replies.classify(text), kind, text)
+        for text in ('You have removed this data from your profile.', 'Example Ads may have erased this data.',
+                     'Example Ads will have erased this data by Friday.', 'Example Ads should have deleted the data.',
+                     'Example Ads has removed your request from the queue.', 'If Example Ads has erased this data, we will tell you.',
+                     'We cannot confirm that Example Ads has erased this data.', erased + ' No data was deleted from our backups.',
+                     'Has Example Ads deleted your data?', begun):
+            self.assertNotEqual(replies.classify(text), 'done', text)
+        for text in ('We will begin the process once you verify your identity.', 'Once we receive your answer, we will begin this process.'):
+            self.assertNotEqual(replies.classify(text), 'received', text)
+
     def test_processed_closes_nothing_that_still_asks_or_depends_on_what_they_hold(self):
         # "Processed" and "completed" name no deletion. They were read before any demand, so a reply that went on to ask
         # for an ID, a click or more details closed the request, and so did one that was processed only "if we hold" data.
@@ -1484,6 +1565,93 @@ class ReplyTests(FdbCase):
             self.assertNotEqual(replies.classify(text), 'wants_details', text)
         self.assertEqual(replies.classify('We have received your request and will send you more details shortly.'), 'received')
         self.assertEqual(replies.classify('Thank you for the additional information. We have now deleted your record.'), 'done')
+
+    def test_a_german_reply_that_found_nothing_holds_nothing(self):
+        for text in ('Auf Grundlage der vorliegenden Identifizierungsmerkmale, konnten wir keinen aktiven, auf die u. g. Person eindeutig zuordenbaren Datensatz in unseren aktuell verarbeiteten Beständen feststellen. Mit freundlichen Grüßen',
+                     'Zu Ihrer Person haben wir keine Daten gespeichert.',
+                     'Wir haben zu Ihrer Person keine personenbezogenen Daten gefunden.',
+                     'Es sind keine personenbezogenen Daten zu Ihrer Person gespeichert.',
+                     'Wir konnten in unseren Systemen keine Daten zu Ihnen finden.'):
+            self.assertEqual(replies.classify(text), 'no_record', text)
+        # A demand, a condition, a search still going on, one list only, or a sentence about the letter settles nothing.
+        for text in ('Da Sie keine Anschrift angegeben haben, konnten wir keinen Datensatz zu Ihrer Person finden.',
+                     'Wir konnten keine Daten zu Ihrer Person finden. Bitte senden Sie uns Ihre Anschrift.',
+                     'Bitte teilen Sie uns Ihr Geburtsdatum mit. Ohne diese Angabe konnten wir keine Daten zu Ihrer Person finden.',
+                     'Wir haben noch keine Daten zu Ihrer Person gefunden.',
+                     'Wir haben keine Daten zu Ihrer Anfrage gefunden.',
+                     'Wir haben Ihre Daten nicht außerhalb der EU gespeichert.',
+                     'Wir haben keine Daten zu Ihrer Person außerhalb der EU gespeichert.',
+                     'Wir haben keine Daten zu Ihrer Person in unserer Marketingdatenbank gefunden.',
+                     'Wir haben keine Daten zu Ihrer Person länger als nötig gespeichert.',
+                     'Wir haben Ihre Daten gespeichert.',
+                     'Wir konnten keine Daten zu Ihrer Person finden, solange die Prüfung läuft.',
+                     # Something is held, or the sentence is about something else than what they hold.
+                     'Wir haben keine falschen Daten zu Ihrer Person gespeichert.',
+                     'Wir haben keine weiteren Daten zu Ihrer Person gespeichert.',
+                     'Zu Ihrer Person haben wir keine sensiblen Daten gespeichert.',
+                     'Außer Ihrem Namen haben wir keine Daten zu Ihrer Person gespeichert.',
+                     'Wir haben keine Daten zu Ihrer Person ohne Rechtsgrundlage gespeichert.',
+                     'Es wurden keine Verstöße bei der Verarbeitung Ihrer Daten festgestellt.',
+                     'Es wurden keine Gründe für eine Löschung der Daten zu Ihrer Person gefunden.',
+                     # Still looking, or asking without "bitte".
+                     'Wir haben keine Daten zu Ihrer Person gefunden. Die Prüfung ist noch nicht abgeschlossen.',
+                     'Wir haben keine Daten zu Ihrer Person gefunden. Teilen Sie uns Ihre frühere Anschrift mit.',
+                     'Wir haben keine Daten zu Ihrer Person gefunden. Können Sie uns Ihr Geburtsdatum nennen?'):
+            self.assertNotEqual(replies.classify(text), 'no_record', text)
+        for text in ('wir haben keine ' * 3000, 'da ihre person ' * 3000, 'u. g. ' * 6000, 'wir haben ihre person keine daten ' * 2000):
+            began = time.time()
+            replies.classify(text)
+            self.assertLess(time.time() - began, 20, text[:40])
+
+    def test_a_pointer_to_the_privacy_notice_is_not_their_form(self):
+        pointer = 'For additional information about our privacy practices and your privacy rights, please visit our privacy notice: https://x.com/privacy/'
+        self.assertEqual(replies.classify('Based on the information you provided, we were unable to accurately locate a matching record in our databases. ' + pointer), 'no_record')
+        self.assertNotEqual(replies.classify(pointer), 'use_form')
+        self.assertNotEqual(replies.classify('We were unable to accurately locate a matching record yet.'), 'no_record')
+        for text in ('For more information about how to submit a request, please visit our privacy policy.',
+                     'For further information, please visit our privacy policy to opt out.',
+                     'For more information, please visit our privacy notice: https://x.com/p to submit a request.',
+                     'Please visit our privacy policy.',
+                     pointer + '. To delete your data, please complete our web form.'):
+            self.assertEqual(replies.classify(text), 'use_form', text)
+
+    def test_data_not_subject_to_processing_is_no_refusal(self):
+        # A Bulgarian DPO's reply: nothing is stored, so nothing is processed. "not subject to" here is about the data,
+        # not about a law the company says it is outside of, and the reply must not draw the answer to a refusal.
+        reply = ('Following a thorough verification across our systems and databases, we hereby formally confirm, in accordance with '
+                 'Article 15(1) of the GDPR, that no personal data associated with the details you provided is currently stored, '
+                 'processed, or used by the Company Media GVP Ltd.\nConsequently, your personal data is not subject to any processing '
+                 'activities, direct marketing communications, or disclosure to third parties by our organization, and no further action '
+                 'is required with respect to withdrawal of consent (Article 7), erasure (Article 17), notification to recipients '
+                 '(Article 19), or objection to processing (Article 21).')
+        self.assertEqual(replies.classify(reply), 'no_record')
+        self.assertNotEqual(replies.classify('Consequently, your personal data is not subject to any processing activities.'), 'refused')
+        for text in ('Our U.S. entities are not subject to the EU General Data Protection Regulation.',
+                     'Moreover, we are not subject to the GDPR because we are not based in the EU.',
+                     'Your request is not subject to the CCPA.'):
+            self.assertEqual(replies.classify(text), 'refused', text)
+        for text in ('No personal data associated with the details you provided is stored yet; we are still searching.',
+                     'If no personal data associated with the details you provided is stored, we will tell you.'):
+            self.assertNotEqual(replies.classify(text), 'no_record', text)
+        # "Not subject to" about the company or the request, or with a law or a reason after it, still refuses.
+        for text in ('Your request is not subject to further processing because you are not a California resident.',
+                     'We are not subject to disclosure obligations under the CCPA.',
+                     'Publicly available records are not subject to sale restrictions and will remain on our site.',
+                     'Your data is not subject to disclosure under the Act.',
+                     'Your personal data is not subject to any processing, but your request has been denied.'):
+            self.assertEqual(replies.classify(text), 'refused', text)
+        for text in ('Your data is not subject to any such processing.', 'Your personal data are not subject to automated processing or marketing.'):
+            self.assertNotEqual(replies.classify(text), 'refused', text)
+        # Something may still be held, or the search is still open: none of these closes the request.
+        for text in ('No personal data associated with your name is stored longer than necessary.',
+                     'No personal data relating to your e-mail address is stored outside the EU.',
+                     'No personal data related to your information is held by third parties.',
+                     'No data associated with your email address is stored in our marketing database, but we do hold your purchase history.',
+                     'No personal data associated with the details you provided is processed without a legal basis.',
+                     'We cannot confirm that no personal data associated with the details you provided is stored.',
+                     'Please confirm your date of birth so we can verify that no personal data associated with your details is stored.'):
+            self.assertNotEqual(replies.classify(text), 'no_record', text)
+        self.assertEqual(replies.classify('No personal data associated with the details you provided is currently stored in our systems.'), 'no_record')
 
     def test_a_demand_that_waits_on_a_condition_of_yours_asks_for_nothing_now(self):
         # Real replies, trimmed. Each was read as a demand for details, so the reply that answers one would have gone to a

@@ -205,6 +205,20 @@ def partial_letter(profile, broker, request, kind, missing):
         profile['name']])
 
 
+def search_again_letter(profile, broker, request, given):
+    """A follow-up to "no data under that email address" (issue 258). It repeats only what the first letter already gave."""
+    those = ' and '.join(given) if len(given) < 3 else ', '.join(given[:-1]) + ' and ' + given[-1]
+    return 'Re: ' + request['subject'], '\n'.join([
+        'To the privacy contact at ' + broker['name'] + ',', '',
+        'This concerns my privacy request ' + request['ref'] + ' of ' + clock.day(request['sent_at']) + '.', '',
+        'You said you found no data under an email address. My request also gave my full name, ' + profile['name'] + ', and '
+        + ('this email address: ' if len(given) == 1 else 'these email addresses: ') + those + '. '
+        + ('The address I am writing from is one I use only for privacy requests, so a search by it alone will not find my records. ' if profile.get('reply_only') else '')
+        + 'Please search by all the details in my request, including my full name, and act on any record that matches me. '
+        'If you have already done so, or still find nothing, a reply saying so settles it.', '',
+        profile['name']])
+
+
 def final_notice(profile, broker, law, request):
     regulator = laws.REGULATOR[law][0]
     if not regulator:

@@ -50,6 +50,9 @@ def microsoft(settings, refresh=None):
 class Graph:
     host = 'graph.microsoft.com'
     inbox = '/v1.0/me/mailFolders/inbox/messages'
+    # Brokers' replies land in junk email too, as the IMAP reader already allows for with the junk folder.
+    junk = '/v1.0/me/mailFolders/junkemail/messages'
+    folders = (inbox, junk)
 
     def __init__(self, token):
         self.headers = {'Authorization': 'Bearer ' + token}
@@ -67,33 +70,40 @@ class Graph:
         # The list is asked for the same few fields as before. Every header of a hundred messages a page is a far larger
         # answer, and Microsoft documents asking for them on one message only; a reply found here by its sender or its
         # subject is still checked for the letter's ID once it is downloaded.
-        path = self.inbox + '?' + urlencode({'$select': 'id,subject,from,internetMessageId,receivedDateTime',
-                                             '$filter': 'receivedDateTime ge ' + date, '$top': 100}, quote_via=quote)
-        visited = set()
-        while path:
-            if path in visited:
-                raise errors.Oops('Microsoft Graph repeated a page of mail.')
-            visited.add(path)
-            page = mailapi.request(self.host, path, self.headers)
-            if not isinstance(page.get('value'), list):
-                raise errors.Oops('Microsoft Graph returned no message list.')
-            for item in page['value']:
-                sender = ((item.get('from') or {}).get('emailAddress') or {}).get('address', '')
-                stamp = re.sub(r'\.\d+(?=Z|[+-])', '', item['receivedDateTime'])
-                date = datetime.datetime.fromisoformat(stamp.replace('Z', '+00:00'))
-                if date.tzinfo is None:
-                    raise ValueError()
-                arrived = date.timestamp()
-                url = '/v1.0/me/messages/' + mailapi.message_id(item['id']) + '/$value'
-                yield (sender, item.get('subject'), item.get('internetMessageId'), arrived, '',
-                       lambda url=url: mailapi.request(self.host, url, self.headers, raw=True, limit=16 * 1024 * 1024))
-            link = page.get('@odata.nextLink')
-            if not link:
-                break
-            next_page = urlsplit(link)
-            if next_page.scheme != 'https' or next_page.netloc != self.host or next_page.path.lower() != self.inbox.lower():
-                raise errors.Oops('Unexpected Microsoft Graph page link. Stopped reading mail.')
-            path = next_page.path + '?' + next_page.query
+        query = urlencode({'$select': 'id,subject,from,internetMessageId,receivedDateTime',
+                           '$filter': 'receivedDateTime ge ' + date, '$top': 100}, quote_via=quote)
+        for folder in self.folders:
+            path = folder + '?' + query
+            visited = set()
+            while path:
+                if path in visited:
+                    raise errors.Oops('Microsoft Graph repeated a page of mail.')
+                visited.add(path)
+                try:
+                    page = mailapi.request(self.host, path, self.headers)
+                except mailapi.Rejected as problem:
+                    if folder == self.junk and problem.status == 404:  # a mailbox without one still has its inbox read, as over IMAP
+                        break
+                    raise
+                if not isinstance(page.get('value'), list):
+                    raise errors.Oops('Microsoft Graph returned no message list.')
+                for item in page['value']:
+                    sender = ((item.get('from') or {}).get('emailAddress') or {}).get('address', '')
+                    stamp = re.sub(r'\.\d+(?=Z|[+-])', '', item['receivedDateTime'])
+                    date = datetime.datetime.fromisoformat(stamp.replace('Z', '+00:00'))
+                    if date.tzinfo is None:
+                        raise ValueError()
+                    arrived = date.timestamp()
+                    url = '/v1.0/me/messages/' + mailapi.message_id(item['id']) + '/$value'
+                    yield (sender, item.get('subject'), item.get('internetMessageId'), arrived, '',
+                           lambda url=url: mailapi.request(self.host, url, self.headers, raw=True, limit=16 * 1024 * 1024))
+                link = page.get('@odata.nextLink')
+                if not link:
+                    break
+                next_page = urlsplit(link)
+                if next_page.scheme != 'https' or next_page.netloc != self.host or next_page.path.lower() != folder.lower():
+                    raise errors.Oops('Unexpected Microsoft Graph page link. Stopped reading mail.')
+                path = next_page.path + '?' + next_page.query
 
 
 PROVIDERS = {'graph': (microsoft, Graph), 'gmail': (gmail.google, gmail.Gmail)}

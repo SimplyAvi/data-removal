@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest import mock
 
 from fuck_data_brokers import (addresses, batch, cli, coverage, errors, laws, mcp_server,
-                               prompts, records, regions, roster, storage, tracker)
+                               person, prompts, records, regions, roster, storage, tracker)
 from .support import FdbCase
 
 
@@ -221,3 +221,32 @@ class WorldBatchTests(FdbCase):
         with self.assertRaises(errors.Oops):
             mcp_server.call_tool('fdb_optout_all', {'action': 'draft', 'approved': first['review_code']})
         self.assertFalse(storage.load()['requests'])
+
+    def test_set_profile_preserves_batch_market_when_place_is_unchanged(self):
+        self.run_cli('Germany', 'd', 'Example Person', 'test@example.com')
+        state = storage.load()
+        self.assertEqual(state['profile'].get('batch_country'), 'DE')
+        sent_ref = records.unsent(state)[0]['ref']
+        tracker.mark_sent(state, [sent_ref])
+        before_refs = set(state['requests'])
+        person.set_profile(state, 'Example Person', 'test@example.com', '', '', '', 'eu', email2='other@example.com')
+        self.assertEqual(state['profile'].get('batch_country'), 'DE')
+        tracker.redraft(state)
+        self.assertEqual(set(state['requests']), before_refs)
+        self.assertTrue(regions.allowed(state, state['requests'][sent_ref]))
+        # Explicitly setting a different country or changing place clears batch_country
+        person.set_profile(state, 'Example Person', 'test@example.com', '', '', 'France', 'eu')
+        self.assertNotIn('batch_country', state['profile'])
+        self.assertEqual(coverage.market(state['profile']), 'FR')
+
+    def test_set_profile_preserves_batch_state_when_place_is_unchanged(self):
+        self.run_cli('US-OH', 'd', 'Example Person', 'test@example.com')
+        state = storage.load()
+        self.assertEqual(state['profile'].get('batch_state'), 'OH')
+        before_refs = set(state['requests'])
+        person.set_profile(state, 'Example Person', 'test@example.com', '', '', '', 'us_other')
+        self.assertEqual(state['profile'].get('batch_state'), 'OH')
+        tracker.redraft(state)
+        self.assertEqual(set(state['requests']), before_refs)
+        person.set_profile(state, 'Example Person', 'test@example.com', '', '', '', 'california')
+        self.assertNotIn('batch_state', state['profile'])

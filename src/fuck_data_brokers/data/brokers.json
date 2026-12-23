@@ -5189,6 +5189,17 @@
    "source": "reported, with evidence",
    "website": "https://at.az-direct.com"
   },
+  "more-b2b-datamart": {
+   "business": true,
+   "email": "info@b2bdata.co.in",
+   "name": "B2B DataMart",
+   "only": [
+    "india"
+   ],
+   "rights_url": "https://b2bdata.co.in/data-removal",
+   "source": "reported, with evidence",
+   "website": "https://b2bdata.co.in"
+  },
   "more-b2b-datenbank-de": {
    "business": true,
    "email": "connect@b2b-datenbank.de",
@@ -5832,6 +5843,17 @@
    "source": "reported, with evidence",
    "website": "https://www.datatrac.co.uk"
   },
+  "more-datavanta": {
+   "business": true,
+   "email": "",
+   "name": "Datavanta",
+   "only": [
+    "india"
+   ],
+   "rights_url": "https://datavanta.in/data-compliance",
+   "source": "reported, with evidence",
+   "website": "https://datavanta.in"
+  },
   "more-dateas": {
    "email": "",
    "name": "Dateas",
@@ -6350,6 +6372,17 @@
    "source": "reported, with evidence",
    "website": "https://www.easyfichiers.com"
   },
+  "more-india-biz-data": {
+   "business": true,
+   "email": "info@indiabizdata.com",
+   "name": "India Biz Data",
+   "only": [
+    "india"
+   ],
+   "rights_url": "https://www.indiabizdata.com/opt-out/",
+   "source": "reported, with evidence",
+   "website": "https://www.indiabizdata.com"
+  },
   "more-info": {
    "email": "service@company.info",
    "name": "Company.info",
@@ -6529,6 +6562,16 @@
    "source": "reported, with evidence",
    "website": "https://latchmedia.co.uk"
   },
+  "more-latest-mailing-database": {
+   "email": "remove@latestdatabase.com",
+   "name": "Latest Mailing Database",
+   "only": [
+    "bhutan"
+   ],
+   "rights_url": "https://www.latestdatabase.com/opt-out",
+   "source": "reported, with evidence",
+   "website": "https://www.latestdatabase.com"
+  },
   "more-lead-lists-jbcc-enterprises-pty": {
    "email": "suppressions@leadlists.com.au",
    "name": "Lead Lists (JBCC Enterprises Pty Ltd)",
@@ -6555,6 +6598,17 @@
    "rights_url": "",
    "source": "reported, with evidence",
    "website": "https://leadsblue.com"
+  },
+  "more-leadsetu": {
+   "business": true,
+   "email": "contact@leadsetu.io",
+   "name": "LeadSetu",
+   "only": [
+    "india"
+   ],
+   "rights_url": "https://leadsetu.io/remove-my-data",
+   "source": "reported, with evidence",
+   "website": "https://leadsetu.io"
   },
   "more-legendmarketing": {
    "email": "datenschutz@legendmarketing.ch",
@@ -7531,6 +7585,17 @@
    "rights_url": "",
    "source": "reported, with evidence",
    "website": "https://www.tagadamedia.com"
+  },
+  "more-techsalerator": {
+   "email": "info@techsalerator.com",
+   "name": "Techsalerator",
+   "only": [
+    "bhutan",
+    "nepal"
+   ],
+   "rights_url": "https://techsalerator.com/dont-sell-my-data",
+   "source": "reported, with evidence",
+   "website": "https://techsalerator.com"
   },
   "more-teikoku-databank-tdb": {
    "email": "privacy@mail.tdb.co.jp",
