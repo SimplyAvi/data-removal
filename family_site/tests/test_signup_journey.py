@@ -5,15 +5,19 @@ Intent (the sign-up-plans piece of the family site plan, join answer open-signup
 Sign up, must tick the agreement before the site mails a code, picks We handle it, types the code and only then has an
 account; the stand-in checkout says nothing is charged; they enter their details, add a relative who signs the
 permission from the mailed link; they see none of the other households; and Stop and delete, linked from the front
-page, ends every request, deletes the household's records and signs them out. Made-up people only. Set
-FAMILY_JOURNEY_SHOTS to a folder to keep a picture of each page.
+page, ends every request, deletes the household's records and signs them out. Shared names (DAR-68), in the captain's
+words: people-search results were keyed by first and last name, so "Ana Cole and Ana B Cole, in different households,
+share one results entry, and either one's Stop and delete forgets both people's results"; here another household adds
+Ana B Hart, and her results outlast the stop. Made-up people only. Set FAMILY_JOURNEY_SHOTS to a folder to keep a
+picture of each page.
 """
 
+import json
 import os
 import re
 from pathlib import Path
 
-from family import household
+from family import household, paths, ps_install, ps_run
 from family_site.simulate import MAILBOX
 
 from .journey import Journey
@@ -128,6 +132,27 @@ class SignUpJourney(Journey):
         signer.wait_for_selector('text=Thank you')
         self.assertTrue(household.find(household.load()[0], ANA).get('signed_on'))
 
+        # Sam's household adds Ana B Hart, whose first and last names are Ana's. The people-search pass visits real
+        # sites, so the journey saves what it would: counts by folder name, and the tool's state in each one's folder.
+        sam = self.sign_in('sam.rivera@example.com')
+        sam.goto(self.sim.base + '/relatives/add/')
+        sam.fill('input[name=name]', 'Ana B Hart')
+        sam.fill('input[name=city]', 'Austin')
+        sam.fill('input[name=state]', 'Texas')
+        sam.fill('[name=emails]', 'ana.b.known@example.com')
+        sam.fill('input[name=approval_email]', 'ana.b.hart@example.com')
+        sam.click('form.card button')
+        sam.wait_for_url(re.compile(r'/people/ana-b-hart-[a-z2-9]{4}/$'))
+        ana_b_page = sam.url[len(self.sim.base):]
+        anas = [household.find(household.load()[0], name)['slug'] for name in (ANA, 'Ana B Hart')]
+        counts = {'found': 1, 'submitted': 1, 'confirmed': 0, 'needs_you': 0, 'needs_sites': []}
+        state = {'optOuts': {'Spokeo': {'lastSuccess': '2026-12-01T10:00:00Z'}}}
+        results = ps_run.load_results()
+        results.setdefault('people', {}).update({slug: counts for slug in anas})
+        ps_run.save_results(results)
+        for slug in anas:
+            paths.private_file(ps_install.person_home(slug) / 'state.json', json.dumps(state))
+
         # Stop and delete is linked from the front page as plainly as Sign up.
         page.goto(self.sim.base + '/about/')
         self.assertTrue(page.locator('header.ptop a:has-text("Stop and delete")').is_visible())
@@ -147,6 +172,12 @@ class SignUpJourney(Journey):
         self.assertNotIn(ANA, names)
         self.assertIn('Maria Rivera', names)
         self.assertFalse(folder.exists())
+        self.assertNotIn(anas[0], ps_run.load_results()['people'])
+        self.assertFalse(ps_install.person_home_path(anas[0]).exists())
+        self.assertEqual(ps_run.load_results()['people'][anas[1]], counts)
+        self.assertEqual(json.loads((ps_install.person_home_path(anas[1]) / 'state.json').read_text()), state)
+        sam.goto(self.sim.base + ana_b_page)
+        self.assertIn('Ana B Hart', sam.inner_text('h1'))
         before = len(self.sim.mail.messages)
         page.goto(self.sim.base + '/sign-in/')
         page.fill('input[name=email]', NIA_MAIL)
