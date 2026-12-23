@@ -335,6 +335,13 @@ class RemovalEndsSignIns(Households):
         self.assertEqual(self.dana.get('/people/%s/' % MARIA).status_code, 404)
         self.assertEqual(self.dana.get('/').status_code, 200, 'only the access goes; the account and its session stay')
 
+    def test_an_access_removal_is_filed_in_the_household_that_took_the_access_back(self):
+        dana = accounts.find('dana@example.com')
+        accounts.grant_view(dana, MARIA, accounts.find('sam@example.com'))
+        self.sam.post('/team/accounts/%d/remove/' % dana.pk)
+        self.assertEqual(Activity.objects.get(kind='removed').household, 'sam-rivera')
+        self.assertIn('Removed access', self.sam.get('/activity/').content.decode())
+
     def test_a_removal_is_filed_under_the_removed_accounts_household(self):
         self.admin.post('/team/accounts/%d/remove/' % accounts.find('casey@example.com').pk)
         self.assertEqual(Activity.objects.get(kind='removed').household, 'sam-rivera')
@@ -400,6 +407,47 @@ class RemovingAMemberPausesTheHousehold(Households):
         self.admin.post('/team/accounts/%d/remove/' % accounts.find('sam@example.com').pk)
         self.sign_off()
         self.assertNotIn('Maria Rivera', [p['name'] for p in household.eligible(household.load()[0])])
+
+
+class PauseIsShownAndNamed(Households):
+    """The captain's pause choice must be visible, and the administrator must not read a viewer's name from an address."""
+
+    def remove_sam(self):
+        reply = self.admin.post('/team/accounts/%d/remove/' % accounts.find('sam@example.com').pk, follow=True)
+        return reply.content.decode()
+
+    def test_the_member_remove_button_and_its_message_say_the_household_is_paused(self):
+        self.assertIn('pauses the household', self.admin.get('/team/').content.decode())
+        self.assertIn('kept and paused', self.remove_sam())
+
+    def test_a_paused_household_is_marked_on_the_progress_row_progress_page_and_person_page(self):
+        self.remove_sam()
+        home = self.admin.get('/').content.decode()
+        self.assertIn('Nothing runs for this household', home)
+        link = re.search(r'href="(/households/[^"]+)"', home).group(1)
+        self.assertIn('This household is paused', self.admin.get(link).content.decode())
+        accounts.grant_view(accounts.find(OPERATOR_MAILBOX), MARIA, accounts.find(OPERATOR_MAILBOX))
+        self.assertIn('This household is paused', self.admin.get('/people/%s/' % MARIA).content.decode())
+
+    def test_the_administrators_team_page_leaves_out_a_viewer_address_of_a_household_that_does_not_share(self):
+        page = self.admin.get('/team/').content.decode()
+        self.assertNotIn('maria@example.com', page)
+        self.assertIn('A viewer in a household that does not share', page)
+        self.share()
+        self.assertIn('maria@example.com', self.admin.get('/team/').content.decode())
+
+    def test_a_withdrawn_member_cannot_answer_the_new_letters_warning(self):
+        from family_site.portal import new_letters
+        self.sam.post('/people/sam-rivera/withdraw/')
+        with mock.patch.object(new_letters, 'held', return_value=['Example Co']), \
+                mock.patch('family_site.portal.jobs.start') as start:
+            reply = self.sam.post('/people/sam-rivera/letters/new/')
+        self.assertEqual(reply.status_code, 302)
+        start.assert_not_called()
+        page = self.sam.get('/people/sam-rivera/').content.decode()
+        with mock.patch.object(new_letters, 'held', return_value=['Example Co']):
+            page = self.sam.get('/people/sam-rivera/').content.decode()
+        self.assertNotIn('Write to them anyway', page)
 
 
 class WithdrawnPeopleStopEverySiteRun(Households):

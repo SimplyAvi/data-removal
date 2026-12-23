@@ -78,6 +78,15 @@ def may_act(person):
     return bool(person.get('role') == 'captain' or person.get('self') or person.get('signed_on'))
 
 
+def skip_reason(person):
+    """Why nothing runs for this person, in the words the weekly run and send print."""
+    if person.get('paused'):
+        return 'paused on ' + str(person['paused']) + ' because their member\'s account was removed'
+    if person.get('withdrawn'):
+        return 'withdrew on ' + str(person['withdrawn'])
+    return 'no signed form'
+
+
 def eligible(data):
     """The operator and a member who set themselves up on their own mailbox run for themselves.
     Everyone else needs a recorded signature. A person who withdrew their permission is skipped until they sign again.

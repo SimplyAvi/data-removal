@@ -98,6 +98,9 @@ def send_letters(request, slug):
 def answer_new_letters(request, slug):
     """Yes to the letters tool's warning about companies that may not hold this person yet, then send what waited."""
     person = _managed(request, slug)
+    if not household.may_act(person):
+        messages.error(request, 'Nothing runs for this person.')
+        return redirect('person', slug=slug)
     if not new_letters.held(person):
         messages.error(request, 'No new letters wait for an answer for ' + hh.first_name(person['name']) + '. Nothing was changed.')
         return redirect('person', slug=slug)

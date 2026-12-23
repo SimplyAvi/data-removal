@@ -270,7 +270,7 @@ def cmd_run(args):
     ran = {person['slug'] for person in chosen}
     for person in data['people']:
         if person['slug'] not in ran:
-            print('Skipped ' + person['name'] + ': no signed form.')
+            print('Skipped ' + person['name'] + ': ' + household.skip_reason(person) + '.')
     for person in chosen:
         print('Running for ' + person['name'] + '.')
         if person.get('first_batch_held'):
@@ -378,6 +378,9 @@ def cmd_send(args):
     data, _file = household.load()
     person = household.find(data, args.name)
     if person['slug'] not in {other['slug'] for other in household.eligible(data)}:
+        reason = household.skip_reason(person)
+        if reason != 'no signed form':
+            raise HouseholdError('Nothing is sent for ' + person['name'] + ': ' + reason + '.')
         raise HouseholdError('Nothing is sent for ' + person['name'] + ' until their signed form is recorded: '
                              'python3 family.py signed ' + person['slug'] + ' FILE')
     if person.get('first_batch_held'):

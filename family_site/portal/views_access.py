@@ -33,6 +33,17 @@ def _household_viewers(user):
     return list(rows.values())
 
 
+def _viewers_the_administrator_may_name(admin):
+    """A viewer's address often carries a relative's name, so it shows only where some household they view shares with the administrator."""
+    data = household.load()[0]
+    viewers = list(Profile.objects.filter(role=Profile.VIEWER).select_related('user'))
+    for viewer in viewers:
+        slugs = ViewAccess.objects.filter(user=viewer.user).values_list('person_slug', flat=True)
+        people = [hh.person_by_slug(data, slug) for slug in slugs]
+        viewer.show_address = any(person and policy.level(admin, data, person) >= policy.VIEW for person in people)
+    return viewers
+
+
 @policy.guard('team')
 def team_page(request):
     profile = request.user.profile
@@ -42,7 +53,7 @@ def team_page(request):
         context.update({
             'members': Profile.objects.filter(role=Profile.MEMBER).select_related('user'),
             'helpers': Profile.objects.filter(role=Profile.HELPER).select_related('user', 'helps'),
-            'viewers': Profile.objects.filter(role=Profile.VIEWER).select_related('user'),
+            'viewers': _viewers_the_administrator_may_name(request.user),
             'pending': HelperRequest.objects.filter(state=HelperRequest.PENDING).select_related('member'),
         })
     else:
@@ -156,7 +167,10 @@ def remove_account(request, user_id):
     how = _how_to_remove(request.user, target) if target else None
     if how is None:
         raise Http404()
-    address, where = target.email, _household_of(request.user, target)
+    address = target.email
+    # An account that ends is filed where its holder belongs; access taken back is filed in the household that took it.
+    where = _household_of(request.user, target) if how != 'access' else policy.own_household(request.user)
+    was_member = target.profile.role == Profile.MEMBER
     if how == 'access':
         slugs = policy.household_slugs(household.load()[0], policy.own_household(request.user))
         ViewAccess.objects.filter(user=target, person_slug__in=slugs).delete()
@@ -164,7 +178,8 @@ def remove_account(request, user_id):
         accounts.remove(target)
     activity.record(request.user, 'removed', household=where,
                     detail='Removed access for ' + address + (' (their account ended)' if how == 'account' else ''))
-    messages.success(request, 'Removed ' + address + '. Their sign-ins ended at once.')
+    messages.success(request, 'Removed ' + address + '. ' + (
+        'Their household is kept and paused: nothing runs for it.' if was_member else 'Their sign-ins ended at once.'))
     return redirect('team')
 
 

@@ -55,6 +55,7 @@
 <form method="post" action="{% url 'invite_viewer' person.slug %}" class="card">{% csrf_token %}{{ invite_form.as_p }}<button>Send invitation</button></form>
 {% for view in viewers %}<form method="post" action="{% url 'remove_account' view.user.pk %}" class="row">{% csrf_token %}<span class="muted">{{ view.user.email }} can view.</span> <button class="plain">Remove their access</button></form>{% endfor %}
 {% endif %}
+{% if person.paused %}<p class="callout">This household is paused. Its member's account was removed, so nothing runs for it now.</p>{% endif %}
 {% if mine %}<h2>Your permission</h2>
 {% if person.withdrawn %}<p class="muted">You withdrew your permission on {{ person.withdrawn|plain_date }}. Nothing runs for you.</p>
 {% if person.alone %}<form method="post" action="{% url 'withdraw' person.slug %}">{% csrf_token %}<input type="hidden" name="resume" value="1"><button class="plain">Start again</button></form>{% endif %}

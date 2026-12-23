@@ -6,6 +6,8 @@ with --remember, then runs optout-all once. Run includes the operator and each
 signed person, and nobody else.
 """
 
+import contextlib
+import io
 import json
 import os
 import stat
@@ -151,6 +153,31 @@ class HouseholdTests(unittest.TestCase):
         ])
         self.assertEqual([call['home'] for call in calls], [data['people'][0]['home'], signed['home']])
         self.assertNotIn(unsigned['home'], [call['home'] for call in calls])
+
+    def test_run_and_send_say_why_a_withdrawn_or_paused_person_is_skipped(self):
+        # Intent: the review of the roles change; a skipped line must give the real reason, not always a missing form.
+        script, _log = recorder(self.root)
+        os.environ['FAMILY_UPSTREAM_SCRIPT'] = str(script)
+        data, file = _person(you=True)
+        reasons = {}
+        for name, mark in (('Blair Example', 'withdrawn'), ('Casey Example', 'paused')):
+            person = household.add_or_edit(
+                data, name=name, emails=[name.split()[0].lower() + '@example.com'], city='Sampleville',
+                state='California', mailbox=name.split()[0].lower() + '.privacy' + support.GMAIL, you=False, child=False, guardian='')
+            household.record_signature(person, _scan(self.root), when='2026-12-21')
+            person[mark] = '2026-12-22'
+        household.save(data, file)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            main(['run'])
+        self.assertIn('Skipped Blair Example: withdrew on 2026-12-22.', out.getvalue())
+        self.assertIn("Skipped Casey Example: paused on 2026-12-22 because their member's account was removed.", out.getvalue())
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+            code = main(['send', 'Casey Example'])
+        self.assertNotEqual(code, 0)
+        self.assertIn('paused on 2026-12-22', err.getvalue())
+        self.assertNotIn('signed form is recorded', err.getvalue())
 
     def test_status_shows_the_signed_date(self):
         data, file = _person(you=True)

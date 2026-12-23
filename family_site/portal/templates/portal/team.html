@@ -12,10 +12,11 @@
 {% empty %}<p class="muted">No helper waits for you.</p>{% endfor %}
 <h2>Members</h2>
 {% for member in members %}<div class="card"><div class="row"><span>{{ member.user.email }} <span class="muted">{% if member.person_slug %}{% if member.shares_with_admin or member.plan == 'we_handle' %}shares details with you{% else %}progress only{% endif %}{% else %}has not signed in yet{% endif %}</span></span>
-<form method="post" action="{% url 'remove_account' member.user.pk %}">{% csrf_token %}<button class="plain">Remove</button></form></div></div>{% empty %}<p class="muted">No members yet.</p>{% endfor %}
+<form method="post" action="{% url 'remove_account' member.user.pk %}">{% csrf_token %}<button class="plain">Remove</button></form></div>
+<p class="muted" style="margin:0.3rem 0 0">Removing a member keeps their household's records but pauses the household: nothing runs for it, and the site cannot resume it.</p></div>{% empty %}<p class="muted">No members yet.</p>{% endfor %}
 <h2>Helpers and viewers</h2>
 {% for helper in helpers %}<div class="card"><div class="row"><span>{{ helper.user.email }} <span class="muted">helper for {{ helper.helps.email }}</span></span><form method="post" action="{% url 'remove_account' helper.user.pk %}">{% csrf_token %}<button class="plain">Remove</button></form></div></div>{% endfor %}
-{% for viewer in viewers %}<div class="card"><div class="row"><span>{{ viewer.user.email }} <span class="muted">viewer</span></span><form method="post" action="{% url 'remove_account' viewer.user.pk %}">{% csrf_token %}<button class="plain">Remove</button></form></div></div>{% endfor %}
+{% for viewer in viewers %}<div class="card"><div class="row"><span>{% if viewer.show_address %}{{ viewer.user.email }} <span class="muted">viewer</span>{% else %}<span class="muted">A viewer in a household that does not share</span>{% endif %}</span><form method="post" action="{% url 'remove_account' viewer.user.pk %}">{% csrf_token %}<button class="plain">Remove</button></form></div></div>{% endfor %}
 <h2>Hand over the administrator role</h2>
 <p class="muted">The member you pick becomes the administrator and you become a member, so the site is never left with none. Both sign-ins end now.</p>
 <form method="post" action="{% url 'hand_over' %}" class="card">{% csrf_token %}<label>Member<select name="member">{% for member in members %}{% if member.person_slug %}<option value="{{ member.user.pk }}">{{ member.user.email }}</option>{% endif %}{% endfor %}</select></label><button>Hand over the role</button></form>

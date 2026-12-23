@@ -4,6 +4,7 @@
 <div class="who" style="margin-top:0.6rem"><span class="av">{{ initials }}</span><div><h1 style="margin:0">A household that does not share details</h1>
 <span class="muted">You see progress and counts only. Names, places, addresses, signed forms, saved pages and the call log stay with this household unless they share them.</span></div></div>
 <ol class="track" aria-label="Where this household stands">{% for name, state in track %}<li class="{{ state }}">{% if state == 'done' %}✓ {% endif %}{{ name }}</li>{% endfor %}</ol>
+{% if paused %}<p class="callout">This household is paused. Its member's account was removed, so nothing runs for it.</p>{% endif %}
 <div class="card"><div class="row"><strong>Counts</strong></div>
 <p>{{ sent }} letter{{ sent|pluralize }} sent · {{ searched }} search{{ searched|pluralize:'es' }} done · {{ found }} listing{{ found|pluralize }} found · {{ gone }} gone · {{ steps.0 }} of {{ steps.1 }} stop steps done.</p></div>
 {% endblock %}

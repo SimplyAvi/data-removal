@@ -49,7 +49,8 @@ def _row(person, user, data):
     alone = hh.runs_alone(person)
     again = not alone and bool(person.get('signed_on')) and not stop.permission_current(person)
     return {'person': person, 'manage': manage, 'detail': reach >= policy.VIEW, 'token': policy.opaque(person['slug']), 'alone': alone, 'again': again, 'forms': company_forms.count(person) if manage else 0,
-            'new_letters': len(new_letters.held(person)) if manage else 0}
+            'new_letters': len(new_letters.held(person)) if manage and household.may_act(person) else 0,
+            'paused': bool(person.get('paused'))}
 
 
 def _needs(rows):
@@ -226,7 +227,7 @@ def person_page(request, slug):
     manage = policy.can_manage(request.user, person)
     known = overview.facts(person)
     waiting_forms = company_forms.count(person) if manage else 0
-    held = new_letters.held(person) if manage else []
+    held = new_letters.held(person) if manage and household.may_act(person) else []
     first = hh.first_name(person['name'])
     next_one, states = overview.next_step(
         person, known, manage=manage, first=first, again=not person['alone'] and bool(person.get('signed_on')) and not person['permission_current'],
@@ -264,7 +265,7 @@ def _progress_page(request, person):
     return render(request, 'portal/person_progress.html', {
         'initials': overview.initials(person['name']), 'track': overview.stage_track(person, known),
         'sent': known['outcomes']['sent'], 'found': known['removals']['found'], 'gone': known['removals']['gone'],
-        'steps': known['steps'], 'searched': known['searched']})
+        'steps': known['steps'], 'searched': known['searched'], 'paused': bool(person.get('paused'))})
 
 
 @policy.guard('person_manage')
