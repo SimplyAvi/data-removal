@@ -93,10 +93,12 @@ class SignUpJourney(Journey):
         page.fill('input[name=emails]', 'ana.known@example.com')
         page.fill('input[name=approval_email]', ANA_MAIL)
         page.click('button[type=submit]')
-        page.wait_for_selector('text=Ana')
+        # A relative added on the site gets a folder name with a random four-character ending, read from their page.
+        page.wait_for_url(re.compile(r'/people/ana-hart-[a-z2-9]{4}/$'))
+        ana_page = page.url[len(self.sim.base):]
 
         # Sealed: none of the made-up households is visible to them.
-        for path in ('/', '/team/', '/activity/', '/people/ana-hart/'):
+        for path in ('/', '/team/', '/activity/', ana_page):
             page.goto(self.sim.base + path)
             body = page.inner_text('body')
             for other in ('Rivera', 'Nair', 'Cole', 'Avery'):
@@ -109,7 +111,7 @@ class SignUpJourney(Journey):
 
         # The relative signs from the link mailed to their own address.
         before = len(self.sim.mail.messages)
-        page.goto(self.sim.base + '/people/ana-hart/')
+        page.goto(self.sim.base + ana_page)
         page.click('button:has-text("Mail the approval link")')
         sent = self.mail_to(ANA_MAIL, before)
         self.assertTrue(sent, 'the approval link was not mailed to ' + ANA_MAIL)
