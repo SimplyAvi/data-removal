@@ -9,7 +9,10 @@ last 12 hours and the others 14 days; the administrator role can be handed to a 
 a page that no role is allowed to reach answers "not found".
 """
 
+import re
 from datetime import timedelta
+
+from unittest import mock
 
 from django.contrib.sessions.models import Session
 from django.core import mail
@@ -18,7 +21,7 @@ from django.urls import get_resolver, reverse
 from django.utils import timezone
 
 from family import household
-from family_site.portal import accounts, policy, security
+from family_site.portal import accounts, policy, removals, security
 from family_site.portal.models import Activity, HelperRequest, Profile, ViewAccess
 
 from .support import OPERATOR_MAILBOX, SiteCase, code_in
@@ -82,7 +85,8 @@ class RoleByUrlTable(Households):
             ('weekly_on', {}, 'post', {ADMIN}),
             ('weekly_off', {}, 'post', {ADMIN}),
             ('resign_all', {}, 'post', managers),
-            ('person', slug, 'get', {ADMIN, SAM, HELPER, VIEWER}),
+            ('person', slug, 'get', {SAM, HELPER, VIEWER}),
+            ('progress', {'token': policy.opaque(MARIA)}, 'get', {ADMIN, SAM, HELPER, VIEWER}),
             ('history', slug, 'get', {SAM, HELPER, VIEWER}),
             ('stop', slug, 'get', {SAM, HELPER, VIEWER}),
             ('first_companies', slug, 'get', {SAM, HELPER, VIEWER}),
@@ -147,6 +151,16 @@ class RoleByUrlTable(Households):
             self.assertEqual(self.clients[who].post(reverse('withdraw', kwargs={'slug': MARIA})).status_code, 404, who)
         self.assertEqual(self.viewer.post(reverse('withdraw', kwargs={'slug': MARIA})).status_code, 302)
 
+    def test_a_viewer_of_someone_else_cannot_withdraw_that_persons_permission(self):
+        self.add_relative(self.dana, 'Nia Cole', 'nia@example.com')
+        self.sign_off()
+        accounts.grant_view(accounts.find('maria@example.com'), 'nia-cole', accounts.find('dana@example.com'))
+        data, file = household.load()
+        household.find(data, 'Nia Cole')['signed_on'] = '2026-12-01'
+        household.save(data, file)
+        self.assertEqual(self.viewer.post('/people/nia-cole/withdraw/').status_code, 404)
+        self.assertEqual(household.find(household.load()[0], 'Nia Cole')['signed_on'], '2026-12-01')
+
     def test_nobody_signed_in_is_sent_to_sign_in_not_shown_a_page(self):
         reply = Client().get('/people/%s/' % MARIA)
         self.assertEqual(reply.status_code, 302)
@@ -179,10 +193,16 @@ class ProgressOnlyAdministrator(Households):
         self.assertNotIn('Sam Rivera', home)
         self.assertNotIn('Maria Rivera', home)
         self.assertIn('progress only', home)
-        page = self.admin.get('/people/%s/' % MARIA).content.decode()
+        # A person's slug is their name in lower case, so it must be out of every link too.
+        for leak in ('sam-rivera', 'maria-rivera', 'dana-cole'):
+            self.assertNotIn(leak, home)
+        link = re.search(r'href="(/households/[^"]+)"', home).group(1)
+        self.assertEqual(self.admin.get(link).status_code, 200)
+        page = self.admin.get(link).content.decode()
         self.assertNotIn('Maria', page)
         self.assertNotIn('Sampleville', page)
         self.assertIn('progress and counts only', page)
+        self.assertEqual(self.admin.get('/people/%s/' % MARIA).status_code, 404)
         for name in ('stop', 'history', 'searches', 'first_companies', 'forms', 'past_addresses'):
             self.assertEqual(self.admin.get(reverse(name, kwargs={'slug': MARIA})).status_code, 404, name)
 
@@ -192,7 +212,7 @@ class ProgressOnlyAdministrator(Households):
         self.assertIn('Maria Rivera', page)
         self.assertEqual(self.admin.get('/people/%s/stop/' % MARIA).status_code, 200)
         opened = Activity.objects.filter(kind='opened', actor__email=OPERATOR_MAILBOX)
-        self.assertEqual(opened.count(), 2)
+        self.assertEqual(opened.count(), 1, 'one line a day for a household, not one per page or picture')
         self.assertEqual(opened.first().household, 'sam-rivera')
 
     def test_even_a_shared_household_is_read_only_for_the_administrator(self):
@@ -220,6 +240,27 @@ class ProgressOnlyAdministrator(Households):
             self.assertEqual(self.dana.get(url).status_code, 404)
 
 
+    def printed_by_the_weekly_run(self):
+        status = {'state': 'on', 'next': timezone.now(), 'last': None, 'printed': 'Running for Maria Rivera.', 'problems': ''}
+        with mock.patch('family_site.portal.weekly.status', return_value=status):
+            return self.admin.get('/').content.decode()
+
+    def test_the_activity_record_and_the_weekly_tail_name_nobody_of_a_household_that_does_not_share(self):
+        self.sam.post('/team/accounts/%d/remove/' % accounts.find('maria@example.com').pk)
+        page = self.admin.get('/activity/').content.decode()
+        for leak in ('maria', 'Maria', 'Sam Rivera', 'sam@example.com'):
+            self.assertNotIn(leak, page)
+        self.assertIn('Removed access', page)
+        home = self.printed_by_the_weekly_run()
+        self.assertNotIn('Maria Rivera', home)
+        self.assertIn('hidden until every household shares', home)
+
+    def test_the_weekly_tail_shows_once_every_household_shares(self):
+        self.share()
+        Profile.objects.filter(user__email='dana@example.com').update(shares_with_admin=True)
+        self.assertIn('Running for Maria Rivera.', self.printed_by_the_weekly_run())
+
+
 class HelpersNeedTheAdministrator(Households):
     def test_a_helper_request_mails_nobody_and_makes_no_account_until_approved(self):
         before = len(mail.outbox)
@@ -227,6 +268,13 @@ class HelpersNeedTheAdministrator(Households):
         self.assertEqual(len(mail.outbox), before)
         self.assertIsNone(accounts.find('riley@example.com'))
         self.assertEqual(HelperRequest.objects.get(email='riley@example.com').state, 'pending')
+
+    def test_a_member_cannot_approve_their_own_helper_request(self):
+        self.sam.post('/team/helpers/invite/', {'email': 'riley@example.com'})
+        asked = HelperRequest.objects.get(email='riley@example.com')
+        self.assertEqual(self.sam.post('/team/helpers/%d/approve/' % asked.pk).status_code, 404)
+        self.assertIsNone(accounts.find('riley@example.com'))
+        self.assertEqual(self.helper.post('/team/helpers/%d/approve/' % asked.pk).status_code, 404)
 
     def test_the_administrator_declines_and_nothing_is_created(self):
         self.sam.post('/team/helpers/invite/', {'email': 'riley@example.com'})
@@ -279,6 +327,18 @@ class RemovalEndsSignIns(Households):
         self.assertSignedOut(self.helper)
         self.assertIsNone(accounts.find('casey@example.com'))
 
+    def test_a_member_takes_back_view_access_held_by_another_household_s_member(self):
+        dana = accounts.find('dana@example.com')
+        accounts.grant_view(dana, MARIA, accounts.find('sam@example.com'))
+        self.assertEqual(self.dana.get('/people/%s/' % MARIA).status_code, 200)
+        self.assertEqual(self.sam.post('/team/accounts/%d/remove/' % dana.pk).status_code, 302)
+        self.assertEqual(self.dana.get('/people/%s/' % MARIA).status_code, 404)
+        self.assertEqual(self.dana.get('/').status_code, 200, 'only the access goes; the account and its session stay')
+
+    def test_a_removal_is_filed_under_the_removed_accounts_household(self):
+        self.admin.post('/team/accounts/%d/remove/' % accounts.find('casey@example.com').pk)
+        self.assertEqual(Activity.objects.get(kind='removed').household, 'sam-rivera')
+
     def test_a_member_removes_the_viewer_of_their_household_and_the_viewer_is_out(self):
         viewer = accounts.find('maria@example.com')
         self.sam.post('/team/accounts/%d/remove/' % viewer.pk)
@@ -310,6 +370,47 @@ class RemovalEndsSignIns(Households):
         self.assertTrue(Activity.objects.filter(kind='removed', actor__email='sam@example.com').exists())
         left = [s for s in Session.objects.all() if s.get_decoded().get('_auth_user_id') == str(viewer.pk)]
         self.assertEqual(left, [])
+
+
+class RemovingAMemberPausesTheHousehold(Households):
+    """The captain's choice on the review: a removed member's household keeps its records and nothing runs for it."""
+
+    def test_removing_a_member_keeps_the_household_and_stops_every_run_for_it(self):
+        self.sign_off()
+        self.assertIn('Sam Rivera', [p['name'] for p in household.eligible(household.load()[0])])
+        self.admin.post('/team/accounts/%d/remove/' % accounts.find('sam@example.com').pk)
+        data = household.load()[0]
+        self.assertIsNotNone(household.find(data, 'Sam Rivera'))
+        self.assertIsNotNone(household.find(data, 'Maria Rivera'))
+        names = [p['name'] for p in household.eligible(data)]
+        self.assertNotIn('Sam Rivera', names)
+        self.assertNotIn('Maria Rivera', names)
+        self.assertIn('Dana Cole', names)
+
+    def test_the_recheck_clock_skips_a_paused_household(self):
+        self.admin.post('/team/accounts/%d/remove/' % accounts.find('sam@example.com').pk)
+        data = household.load()[0]
+        with mock.patch.object(removals, 'start_recheck', return_value=None) as start:
+            removals.run_due()
+        asked = {call.args[1]['name'] for call in start.call_args_list}
+        self.assertFalse(asked & {'Sam Rivera', 'Maria Rivera'}, asked)
+        self.assertIn('Dana Cole', asked)
+
+    def test_a_relative_signing_again_does_not_wake_a_paused_household(self):
+        self.admin.post('/team/accounts/%d/remove/' % accounts.find('sam@example.com').pk)
+        self.sign_off()
+        self.assertNotIn('Maria Rivera', [p['name'] for p in household.eligible(household.load()[0])])
+
+
+class WithdrawnPeopleStopEverySiteRun(Households):
+    def test_a_withdrawn_member_is_left_out_of_the_recheck_clock_and_cannot_start_searches(self):
+        self.sam.post('/people/sam-rivera/withdraw/')
+        with mock.patch.object(removals, 'start_recheck', return_value=None) as start:
+            removals.run_due()
+        self.assertNotIn('Sam Rivera', {call.args[1]['name'] for call in start.call_args_list})
+        data = household.load()[0]
+        self.assertFalse(household.may_act(household.find(data, 'Sam Rivera')))
+        self.assertEqual(self.sam.post('/people/sam-rivera/search/', {}).status_code, 404)
 
 
 class RelativeWithdraws(Households):
@@ -426,6 +527,24 @@ class HandOverTheAdministratorRole(Households):
         self.admin.post('/team/handover/', {'member': accounts.find('sam@example.com').pk})
         again = self.sign_in(OPERATOR_MAILBOX)
         self.assertEqual(again.post('/weekly/on/').status_code, 404)
+
+    def test_relatives_added_from_the_command_line_stay_with_the_old_administrator(self):
+        data, file = household.load()
+        data['people'].append({'slug': 'lee-example', 'name': 'Lee Example', 'role': 'relative', 'city': 'Sampleville',
+                               'state': 'California', 'emails': []})
+        household.save(data, file)
+        self.admin.post('/team/handover/', {'member': accounts.find('sam@example.com').pk})
+        data = household.load()[0]
+        self.assertEqual(policy.head_of(data, household.find(data, 'Lee Example')), 'avery-example')
+
+    def test_a_restart_after_a_handover_to_a_member_with_another_mailbox_makes_no_second_administrator(self):
+        sam = accounts.find('sam@example.com')
+        self.admin.post('/team/handover/', {'member': sam.pk})
+        data, file = household.load()
+        household.captain(data)['mailbox'] = 'sam.letters@example.com'
+        household.save(data, file)
+        accounts.ensure_operator()
+        self.assertEqual(self.administrators(), ['sam@example.com'])
 
     def test_only_a_member_with_details_can_take_the_role(self):
         for target in (accounts.find('casey@example.com'), accounts.find('maria@example.com')):

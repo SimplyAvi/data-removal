@@ -70,6 +70,14 @@ def find(data, name):
     return matches[0]
 
 
+def may_act(person):
+    """Whether anything may run for this person: they asked for themselves or signed, and have not withdrawn."""
+    # A paused person's household lost its only account holder. Unlike a withdrawal, signing again does not lift it.
+    if person.get('withdrawn') or person.get('paused'):
+        return False
+    return bool(person.get('role') == 'captain' or person.get('self') or person.get('signed_on'))
+
+
 def eligible(data):
     """The operator and a member who set themselves up on their own mailbox run for themselves.
     Everyone else needs a recorded signature. A person who withdrew their permission is skipped until they sign again.
@@ -79,12 +87,10 @@ def eligible(data):
     """
     chosen = []
     operator = captain(data)
-    if operator and not operator.get('withdrawn'):
+    if operator and may_act(operator):
         chosen.append(operator)
     for person in data['people']:
-        if person.get('role') == 'captain' or person.get('withdrawn'):
-            continue
-        if person.get('signed_on') or person.get('self'):
+        if person.get('role') != 'captain' and may_act(person):
             chosen.append(person)
     return chosen
 

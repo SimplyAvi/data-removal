@@ -52,7 +52,7 @@
 {% for group in groups %}{% if group.head %}<p class="group">{% if group.rows.0.detail %}{{ group.head.name }}'s household{% else %}A household that does not share details{% endif %}</p>{% endif %}
 {% for row in group.rows %}
 <div class="card member{% if row.needs %} wants{% endif %}"><div class="row"><div class="who"><span class="av {{ row.hue }}">{{ row.initials }}</span><div>{% if row.detail %}<a class="name" href="{% url 'person' row.person.slug %}">{{ row.person.name }}</a>
-<span class="muted">{{ row.person.city }}, {{ row.person.state }}</span>{% else %}<a class="name" href="{% url 'person' row.person.slug %}">{{ row.initials }} · progress only</a>
+<span class="muted">{{ row.person.city }}, {{ row.person.state }}</span>{% else %}<a class="name" href="{% url 'progress' row.token %}">{{ row.initials }} · progress only</a>
 <span class="muted">This household has not shared its details with you.</span>{% endif %}</div></div>
 {% if row.detail %}<span class="pill {% if row.needs %}warn{% elif row.person.signed_on or row.alone %}ok{% endif %}">{% if row.person.role == 'captain' %}you, who run this site{% elif row.alone %}asks for themselves{% elif row.again %}signed {{ row.person.signed_on|plain_date }}, brokers only{% elif row.person.signed_on %}signed {{ row.person.signed_on|plain_date }}{% else %}waiting for approval{% endif %}</span>{% endif %}</div>
 <ol class="track" aria-label="Where {% if row.detail %}{{ row.person.name }}{% else %}this household{% endif %} stands">{% for name, state in row.track %}<li class="{{ state }}">{% if state == 'done' %}✓ {% endif %}{{ name }}</li>{% endfor %}</ol>
@@ -70,6 +70,7 @@
 {% else %}<p style="margin-top:0">{% if weekly.state == 'saved' %}The weekly run is saved but not loaded, so it does not start.{% else %}The weekly run is off.{% endif %} No new letters or reminders are written or sent each week, and no replies are read.</p>
 <p class="muted">Once on, this Mac runs it every {{ weekly.next|date:'l' }} at {{ weekly.next|date:'g:i A' }}, for you, each member and each signed relative. If the Mac is asleep then, it runs when it wakes.</p>
 <form method="post" action="{% url 'weekly_on' %}">{% csrf_token %}<button>Turn on the weekly run</button>{% if weekly.state == 'saved' %} <button class="plain" formaction="{% url 'weekly_off' %}">Turn off the weekly run</button>{% endif %}</form>{% endif %}
+{% if weekly.hidden %}<p class="muted">What the run printed names people, so it is hidden until every household shares its details with you.</p>{% endif %}
 {% if weekly.printed or weekly.problems %}<details style="margin-top:0.6rem"><summary>What it printed</summary>{% if weekly.printed %}<pre class="log">{{ weekly.printed }}</pre>{% endif %}{% if weekly.problems %}<p class="bad">Problems it reported:</p><pre class="log">{{ weekly.problems }}</pre>{% endif %}</details>{% endif %}
 </div>
 {% endif %}

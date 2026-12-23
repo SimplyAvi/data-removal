@@ -8,6 +8,7 @@ urlpatterns = [
     path('me/', views.my_details, name='my_details'),
     path('relatives/add/', views.add_relative, name='add_relative'),
     path('people/<slug:slug>/', views.person_page, name='person'),
+    path('households/<str:token>/', views.progress_page, name='progress'),
     path('people/<slug:slug>/approval/', views.send_approval, name='send_approval'),
     path('people/<slug:slug>/scan/', views.upload_scan, name='upload_scan'),
     path('people/<slug:slug>/invite/', views.invite_viewer, name='invite_viewer'),

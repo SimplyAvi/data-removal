@@ -70,7 +70,7 @@ def job_page(request, job_id):
 def send_letters(request, slug):
     """Send the first letters from the mailbox of the member who added the person, using its saved password."""
     person = _managed(request, slug)
-    if not person.get('alone') and not person.get('signed_on'):
+    if not household.may_act(person):
         messages.error(request, 'Nothing runs for this person until they sign.')
         return redirect('person', slug=slug)
     if Job.objects.filter(person_slug=slug, kind='first_letters', state__in=['running', 'done']).exists():

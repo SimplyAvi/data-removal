@@ -7,7 +7,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 
 from family import household
 
-from . import brokers, forms, hh, jobs, listings, policy, scope, searches
+from . import brokers, forms, hh, jobs, listings, policy, searches
 from .models import Job, Profile
 from .views import _managed, _person_or_404
 
@@ -19,7 +19,7 @@ LABELS = {'listed': 'Listed', 'others': 'Same name, not them', 'not_listed': 'No
 
 
 def _may_search(person):
-    return person.get('alone') or person.get('signed_on')
+    return household.may_act(person)
 
 
 def _running(slug):
@@ -76,7 +76,7 @@ def _rows(record):
 @policy.guard('person_read')
 def history_page(request, slug):
     person, _agent = _person_or_404(request, slug)
-    manage = scope.can_manage(request.user, person)
+    manage = policy.can_manage(request.user, person)
     found = []
     for record in searches.all_for(slug):
         found.append({'record': record, 'state': _state(record), 'summary': searches.summary(record)})
@@ -91,7 +91,7 @@ def search_page(request, slug, search_id):
     record = searches.load(slug, search_id)
     if record is None:
         raise Http404()
-    manage = scope.can_manage(request.user, person)
+    manage = policy.can_manage(request.user, person)
     state = _state(record)
     offered = listings.suggestions(person, record['results']) if manage and state == 'done' else {'names': [], 'addresses': []}
     context = {'person': person, 'record': record, 'state': state, 'rows': _rows(record), 'summary': searches.summary(record),

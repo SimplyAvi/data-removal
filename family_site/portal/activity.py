@@ -30,11 +30,32 @@ def record(user, kind, *, person=None, data=None, household='', detail=''):
         household=household, person_slug=person['slug'] if person else '', detail=detail[:300])
 
 
+def _masked(user, row):
+    """The administrator reads that something happened in a household that does not share, never whose, or who did it."""
+    own = policy.own_household(user)
+    if row.household in ('', own) or policy.shares_with_admin(row.household):
+        return row
+    row.detail = KINDS.get(row.kind, row.kind)
+    if row.actor_id != user.pk:
+        row.actor_email = ''
+    return row
+
+
+def record_opening(user, person, data, detail):
+    """One line per household a day, so a page that loads a picture per broker does not bury the rest of the record."""
+    from datetime import timedelta
+    from django.utils import timezone
+    head = policy.head_of(data, person)
+    if Activity.objects.filter(kind='opened', actor=user, household=head, created__gte=timezone.now() - timedelta(days=1)).exists():
+        return None
+    return record(user, 'opened', household=head, person=person, detail=detail)
+
+
 def visible_to(user, limit=200):
     role = policy.role_of(user)
     rows = Activity.objects.all()
     if role == policy.ADMIN:
-        return list(rows[:limit])
+        return [_masked(user, row) for row in rows[:limit]]
     if role in (policy.MEMBER, policy.HELPER):
         return list(rows.filter(household=policy.own_household(user))[:limit])
     mine = list(ViewAccess.objects.filter(user=user).values_list('person_slug', flat=True))

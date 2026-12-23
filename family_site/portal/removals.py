@@ -447,7 +447,7 @@ def run_due():
         return started
     data = household.load()[0]
     for person in data['people']:
-        if not (person.get('role') == 'captain' or person.get('self') or person.get('signed_on')):
+        if not household.may_act(person):
             continue
         job = start_recheck(None, dict(person, alone=hh.runs_alone(person)), untried_only=True)
         if job:

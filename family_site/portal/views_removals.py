@@ -4,7 +4,7 @@ from django.contrib import messages
 from django.shortcuts import redirect
 from django.views.decorators.http import require_POST
 
-from . import hh, policy, removals
+from . import activity, hh, policy, removals
 from .models import Job
 from .plain import day_words
 from .views import _managed
@@ -50,6 +50,7 @@ def through_pass(request, slug):
     except hh.HouseholdError as problem:
         messages.error(request, str(problem))
         return redirect('person', slug=slug)
+    activity.record(request.user, 'sent', person=person, detail='Sent a removal through the pass for ' + hh.first_name(person['name']))
     return redirect('job', job_id=job.pk)
 
 
@@ -70,4 +71,5 @@ def recheck(request, slug):
     if job is None:
         messages.error(request, 'No listing is due to be searched again. Nothing was changed.')
         return redirect('person', slug=slug)
+    activity.record(request.user, 'sent', person=person, detail='Searched the listed sites again for ' + hh.first_name(person['name']))
     return redirect('job', job_id=job.pk)

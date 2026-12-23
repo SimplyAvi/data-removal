@@ -6,6 +6,7 @@ shared and its details once the member shares; the member removes the helper and
 at once; a relative withdraws their own permission and the member can read it in the activity record.
 """
 
+from family import household
 from family_site.simulate import MAILBOX
 
 from .journey import Journey
@@ -37,7 +38,9 @@ class RolesJourney(Journey):
         self.assertIn('Your household', helper.inner_text('body'))
 
         # Share: before it, the administrator reads progress only; after it, the household's details.
-        admin.goto(self.sim.base + '/people/maria-rivera/')
+        admin.goto(self.sim.base + '/')
+        self.assertNotIn('maria-rivera', admin.content())
+        admin.click('a:has-text("MR · progress only")')
         self.assertIn('progress and counts only', admin.inner_text('body'))
         self.assertNotIn('Maria Rivera', admin.inner_text('body'))
         sam.goto(self.sim.base + '/team/')
@@ -55,6 +58,10 @@ class RolesJourney(Journey):
         self.assertIn('/sign-in/', helper.url)
 
         # Withdraw: the relative takes their permission back and the household's activity says so.
+        # The relative signs in at an address of their own that the household record lists for them.
+        data, file = household.load()
+        household.find(data, 'Maria Rivera')['emails'].append(RELATIVE_VIEW)
+        household.save(data, file)
         relative = self.sign_in(RELATIVE_VIEW)
         relative.goto(self.sim.base + '/people/maria-rivera/')
         relative.click('button:has-text("Withdraw my permission")')

@@ -10,7 +10,7 @@ from django.utils.safestring import mark_safe
 
 from family import checklist, form as family_form, household, paths, report, stop
 
-from . import accounts, activity, approvals, brokers, company_forms, forms, hh, jobs, mail, new_letters, notify, overview, policy, removals, scope, weekly
+from . import accounts, activity, approvals, brokers, company_forms, forms, hh, jobs, mail, new_letters, notify, overview, policy, removals, weekly
 from .models import Profile, ViewAccess
 
 SCAN_TYPES = {
@@ -48,7 +48,7 @@ def _row(person, user, data):
     manage = reach >= policy.MANAGE
     alone = hh.runs_alone(person)
     again = not alone and bool(person.get('signed_on')) and not stop.permission_current(person)
-    return {'person': person, 'manage': manage, 'detail': reach >= policy.VIEW, 'alone': alone, 'again': again, 'forms': company_forms.count(person) if manage else 0,
+    return {'person': person, 'manage': manage, 'detail': reach >= policy.VIEW, 'token': policy.opaque(person['slug']), 'alone': alone, 'again': again, 'forms': company_forms.count(person) if manage else 0,
             'new_letters': len(new_letters.held(person)) if manage else 0}
 
 
@@ -91,6 +91,14 @@ def _explainer(rows, shown):
     }
 
 
+def _weekly_view(rows):
+    """The weekly run's state. What it printed names people, so it shows only when the administrator may read every household."""
+    status = weekly.status()
+    if status and (status.get('printed') or status.get('problems')) and not all(row['detail'] for row in rows):
+        status = dict(status, printed='', problems='', hidden=True)
+    return status
+
+
 @policy.guard('home')
 def index(request):
     with hh.session() as data:
@@ -123,7 +131,7 @@ def index(request):
         'relative_form': forms.RelativeForm() if role != Profile.VIEWER else None,
         'member_form': forms.InviteMemberForm() if role == Profile.ADMINISTRATOR else None,
         'members': Profile.objects.filter(role=Profile.MEMBER).select_related('user') if role == Profile.ADMINISTRATOR else [],
-        'weekly': weekly.status() if role == Profile.ADMINISTRATOR else None,
+        'weekly': _weekly_view(rows) if role == Profile.ADMINISTRATOR else None,
     }
     return render(request, 'portal/index.html', context)
 
@@ -214,8 +222,8 @@ def _person_or_404(request, slug, at=policy.VIEW):
 def person_page(request, slug):
     person, agent = _person_or_404(request, slug, at=policy.PROGRESS)
     if not policy.can_read_details(request.user, person):
-        return _progress_page(request, person)
-    manage = scope.can_manage(request.user, person)
+        raise Http404()  # the progress view has its own address, so a name never appears in a link
+    manage = policy.can_manage(request.user, person)
     known = overview.facts(person)
     waiting_forms = company_forms.count(person) if manage else 0
     held = new_letters.held(person) if manage else []
@@ -242,11 +250,19 @@ def _managed(request, slug):
     return person
 
 
+@policy.guard('person_progress', via=lambda kwargs: policy.slug_from_opaque(kwargs['token']))
+def progress_page(request, token):
+    person = hh.person_by_slug(household.load()[0], policy.slug_from_opaque(token))
+    if policy.can_read_details(request.user, person):
+        return redirect('person', slug=person['slug'])
+    return _progress_page(request, person)
+
+
 def _progress_page(request, person):
     """What the administrator sees of a household that does not share: first name and where each stage stands, nothing personal."""
     known = overview.facts(person)
     return render(request, 'portal/person_progress.html', {
-        'first': hh.first_name(person['name']), 'initials': overview.initials(person['name']), 'track': overview.stage_track(person, known),
+        'initials': overview.initials(person['name']), 'track': overview.stage_track(person, known),
         'sent': known['outcomes']['sent'], 'found': known['removals']['found'], 'gone': known['removals']['gone'],
         'steps': known['steps'], 'searched': known['searched']})
 

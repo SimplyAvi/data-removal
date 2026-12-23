@@ -274,6 +274,7 @@ class ScopeTests(SiteCase):
         self.assertEqual(page.count('progress only'), len(names))
         for name in names:
             self.assertNotIn(name, page)
+            self.assertNotIn(name.lower().replace(' ', '-'), page, 'a slug is the name in lower case')
 
     def test_a_viewer_sees_only_their_own_results_and_cannot_change_anything(self):
         self.sam.post('/people/maria-rivera/invite/', {'email': 'maria.view@example.com'})

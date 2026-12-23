@@ -127,12 +127,26 @@ def _how_to_remove(actor, target):
     mine = policy.own_household(actor)
     if kind == Profile.HELPER and role == Profile.MEMBER and target.profile.helps_id == actor.pk:
         return 'account'
-    if kind == Profile.VIEWER and mine:
+    if mine:
         slugs = policy.household_slugs(household.load()[0], mine)
         held = set(ViewAccess.objects.filter(user=target).values_list('person_slug', flat=True))
         if held & slugs:
-            return 'account' if held <= slugs else 'access'
+            # Any account may hold view access, but only a viewer's account is this household's to end.
+            return 'account' if kind == Profile.VIEWER and held <= slugs else 'access'
     return None
+
+
+def _household_of(actor, target):
+    """The household a removal belongs in: the removed account's own, so its members read it, not the administrator's."""
+    data = household.load()[0]
+    mine = policy.own_household(target)
+    if mine:
+        return mine
+    for slug in ViewAccess.objects.filter(user=target).values_list('person_slug', flat=True):
+        person = hh.person_by_slug(data, slug)
+        if person:
+            return policy.head_of(data, person)
+    return policy.own_household(actor)
 
 
 @policy.guard('remove_account')
@@ -142,13 +156,13 @@ def remove_account(request, user_id):
     how = _how_to_remove(request.user, target) if target else None
     if how is None:
         raise Http404()
-    address = target.email
+    address, where = target.email, _household_of(request.user, target)
     if how == 'access':
         slugs = policy.household_slugs(household.load()[0], policy.own_household(request.user))
         ViewAccess.objects.filter(user=target, person_slug__in=slugs).delete()
     else:
         accounts.remove(target)
-    activity.record(request.user, 'removed', household=policy.own_household(request.user),
+    activity.record(request.user, 'removed', household=where,
                     detail='Removed access for ' + address + (' (their account ended)' if how == 'account' else ''))
     messages.success(request, 'Removed ' + address + '. Their sign-ins ended at once.')
     return redirect('team')
@@ -173,8 +187,13 @@ def hand_over(request):
     if successor is None or not successor.profile.person_slug:
         messages.error(request, 'Choose a member who has entered their details.')
         return redirect('team')
-    activity.record(request.user, 'handover', household=request.user.profile.person_slug, detail='Handed the administrator role to ' + successor.email)
-    accounts.hand_over(request.user, successor)
+    previous = request.user.profile.person_slug
+    try:
+        accounts.hand_over(request.user, successor)
+    except ValueError as problem:
+        messages.error(request, str(problem))
+        return redirect('team')
+    activity.record(request.user, 'handover', household=previous, detail='Handed the administrator role to a member')
     messages.success(request, successor.email + ' is the administrator now. You are a member.')
     return redirect('index')
 

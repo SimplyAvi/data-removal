@@ -302,7 +302,7 @@ class Simulation:
         self.check('Sam cannot act for a Cole', sam.post('/people/ben-cole/approval/').status == 404)
         page = operator.get('/').text
         self.check('the operator sees every household as progress, with no names',
-                   page.count('progress only') == 10 and not any(n in page for n in ('Sam Rivera', 'Dana Cole', 'Priya Nair', 'Maria Rivera', 'Ben Cole', 'Meera Nair')))
+                   page.count('progress only') == 10 and not any(n in page for n in ('Sam Rivera', 'Dana Cole', 'Priya Nair', 'Maria Rivera', 'Ben Cole', 'Meera Nair', 'sam-rivera', 'dana-cole', 'priya-nair', 'maria-rivera', 'ben-cole', 'meera-nair')))
         self.check('the operator cannot open a household that has not shared', operator.get('/people/ben-cole/stop/').status == 404)
         for name, slug, other in (('maria.rivera.view@example.com', 'maria-rivera', 'tom-rivera'), ('ruth.cole.view@icloud.example', 'ruth-cole', 'ben-cole')):
             viewer = self.sign_in(name)

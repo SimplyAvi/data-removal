@@ -5,7 +5,9 @@ from django.db import transaction
 
 from allauth.account.models import EmailAddress
 
-from . import hh, security
+from family import household
+
+from . import hh, policy, security
 from .models import Profile, ViewAccess
 
 User = get_user_model()
@@ -35,7 +37,6 @@ def ensure_operator():
     """The operator signs in with the mailbox that sends for the household. Returns the addresses made."""
     try:
         with hh.session() as data:
-            from family import household
             captain = household.captain(data)
             if not captain:
                 return []
@@ -43,8 +44,8 @@ def ensure_operator():
     except hh.HouseholdError:
         return []
     made = []
-    user = find(address)
-    if user is None:
+    # After a handover the captain is a member whose sign-in address may differ from the mailbox, so look for any administrator.
+    if administrator() is None and find(address) is None:
         create_account(address, Profile.ADMINISTRATOR, person_slug=slug)
         made.append(normal(address))
     return made
@@ -61,8 +62,22 @@ def create_helper(email, member, invited_by):
     return user
 
 
+def _pause_household(slug):
+    """Mark a removed member's household paused and keep every record, so nothing runs for people nobody can manage."""
+    with hh.session() as data:
+        for person in data['people']:
+            if policy.head_of(data, person) == slug:
+                person['paused'] = household.today()
+
+
 def remove(user):
-    """Take an account away. Its sessions end at once, and a member's helpers go with them."""
+    """Take an account away. Its sessions end at once, and a member's helpers go with them.
+
+    A member's household keeps its records but is paused: with the member gone nobody can read, manage or withdraw it,
+    and the weekly run and the recheck clock would otherwise go on acting for it.
+    """
+    if user.profile.role == Profile.MEMBER and user.profile.person_slug:
+        _pause_household(user.profile.person_slug)
     for helper in User.objects.filter(profile__helps=user):
         security.end_sessions(helper)
         helper.delete()
@@ -88,6 +103,11 @@ def hand_over(current, successor):
             new = hh.person_by_slug(data, successor.profile.person_slug)
             if old is None or new is None:
                 raise ValueError('The household record is missing one of them.')
+            # A relative added from the command line has no added_by and belongs to whoever is captain. Pin them to the
+            # old administrator first, so they keep their manager and their letters keep going from that mailbox.
+            for other in data['people']:
+                if other is not old and other is not new and not other.get('added_by') and not hh.runs_alone(other):
+                    other['added_by'] = old['slug']
             old['role'] = 'member'
             old['self'] = True
             new['role'] = 'captain'

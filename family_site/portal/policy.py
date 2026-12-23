@@ -9,6 +9,8 @@ for every household, and personal details only for a household that shares with 
 We handle it plan.
 """
 
+import hashlib
+import hmac
 from dataclasses import dataclass
 from functools import wraps
 
@@ -27,8 +29,6 @@ MANAGERS = frozenset({ADMIN, MEMBER, HELPER})
 
 # How much of one person a role may see. Each level includes the ones below it.
 NONE, PROGRESS, VIEW, MANAGE = 0, 1, 2, 3
-
-ADMIN_SEES = 'progress-only'
 
 
 @dataclass(frozen=True)
@@ -66,9 +66,6 @@ RULES = {
     'handover': Rule(roles=frozenset({ADMIN}), fresh=True),
     'resign_all': Rule(roles=MANAGERS),
 }
-
-FRESH_MINUTES = 15
-
 
 def role_of(user):
     profile = getattr(user, 'profile', None)
@@ -127,12 +124,21 @@ def level(user, data, person):
 
 
 def owns_permission(user, person):
-    """Whether this account is the person themselves: their own record, the address the approval went to, or a relative's own page they view."""
+    """Whether this account is the person themselves: their own record, or an address the household record lists for them."""
     address = user.email.lower()
-    if role_of(user) == VIEWER and ViewAccess.objects.filter(user=user, person_slug=person['slug']).exists():
-        return True
     return person['slug'] == getattr(user.profile, 'person_slug', None) or address in {
         (person.get('approval_email') or '').lower(), *[item.lower() for item in person.get('emails') or []]}
+
+
+def opaque(slug):
+    """A link id for a household the administrator may not read: a person's slug is their name in lower case, so it is never put in a link."""
+    from django.conf import settings
+    return hmac.new(settings.SECRET_KEY.encode(), slug.encode(), hashlib.sha256).hexdigest()[:20]
+
+
+def slug_from_opaque(token):
+    data = household.load()[0]
+    return next((person['slug'] for person in data['people'] if hmac.compare_digest(opaque(person['slug']), token or '')), None)
 
 
 def household_slugs(data, head):
@@ -191,7 +197,7 @@ def guard(action, via=None):
                 if got < rule.level:
                     raise Http404()
                 if got >= VIEW and role_of(user) == ADMIN and head_of(data, person) != own_household(user) and request.method == 'GET':
-                    activity.record(user, 'opened', person=person, data=data, detail='Opened the details of ' + hh.first_name(person['name']) + "'s household")
+                    activity.record_opening(user, person, data, detail='Opened the details of ' + hh.first_name(person['name']) + "'s household")
             if rule.fresh and request.method not in ('GET', 'HEAD') and not security.is_fresh(request):
                 security.remember_page(request)
                 return redirect('confirm')

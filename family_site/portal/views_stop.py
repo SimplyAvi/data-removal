@@ -13,7 +13,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 
 from family import contacts, household, stop
 
-from . import activity, approvals, forms, hh, mail, notify, policy, scope, stopsend
+from . import activity, approvals, forms, hh, mail, notify, policy, stopsend
 from .approvals import _digest
 from .models import Contact, PhoneLink
 from .views import _managed, _person_or_404
@@ -34,7 +34,7 @@ def _profile_form(person):
 
 def _page(request, slug, contact_form=None):
     person, _agent = _person_or_404(request, slug)
-    manage = scope.can_manage(request.user, person)
+    manage = policy.can_manage(request.user, person)
     rows = stop.steps_for(person)
     done, total = stop.progress(person)
     logged = list(Contact.objects.filter(person_slug=slug))
@@ -169,8 +169,11 @@ def phone_send(request, slug):
 def resign_all(request):
     """Mail each signed relative a new approval link for the wider permission."""
     with hh.session() as data:
-        mine = [dict(person) for person in scope.visible(request.user, data) if scope.can_manage(request.user, person)]
+        mine = [dict(person) for person in policy.visible(request.user, data) if policy.can_manage(request.user, person)]
     mailed, problems = approvals.ask_again(mine, request.user)
+    for person in mine:
+        if person['name'] in mailed:
+            activity.record(request.user, 'sent', person=person, detail='Mailed a new approval link to ' + hh.first_name(person['name']))
     if mailed:
         messages.success(request, 'A new approval link was mailed to ' + ', '.join(mailed) + '.')
     if problems:

@@ -9,7 +9,7 @@ import re
 import threading
 from datetime import date, timedelta
 
-from family import contacts, report, sender, stop
+from family import contacts, household, report, sender, stop
 from family.errors import HouseholdError
 
 from . import hh, mail
@@ -69,7 +69,7 @@ def _handle(user, person, fields):
 
 
 def _act(contact, person, today):
-    if not (person.get('alone') or person.get('signed_on')):
+    if not household.may_act(person):
         raise HouseholdError(person['name'] + ' has not signed the permission yet, so nothing is written for them.')
     broker = contacts.broker_key(contact.company, _broker_names(person))
     if broker and _broker_route(contact, person, broker, today):
