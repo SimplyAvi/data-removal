@@ -342,6 +342,28 @@ class RemovalEndsSignIns(Households):
         self.assertEqual(Activity.objects.get(kind='removed').household, 'sam-rivera')
         self.assertIn('Removed access', self.sam.get('/activity/').content.decode())
 
+    def banner(self, client, user):
+        return client.post('/team/accounts/%d/remove/' % user.pk, follow=True).content.decode()
+
+    def test_the_removal_banner_pauses_only_for_an_ended_member_account_with_a_household(self):
+        dana = accounts.find('dana@example.com')
+        accounts.grant_view(dana, MARIA, accounts.find('sam@example.com'))
+        access = self.banner(self.sam, dana)
+        self.assertNotIn('paused', access)
+        self.assertIn('Their access to this household ended.', access)
+        accounts.create_account('newcomer@example.com', Profile.MEMBER, invited_by=accounts.find(OPERATOR_MAILBOX))
+        self.assertNotIn('paused', self.banner(self.admin, accounts.find('newcomer@example.com')))
+        self.assertIn('kept and paused', self.banner(self.admin, accounts.find('dana@example.com')))
+
+    def test_the_banner_does_not_name_a_viewer_the_administrator_may_not_name(self):
+        viewer = accounts.find('maria@example.com')
+        page = self.banner(self.admin, viewer)
+        self.assertNotIn('maria@example.com', page)
+        self.assertIn('Removed a viewer', page)
+
+    def test_the_banner_names_a_viewer_to_their_own_member(self):
+        self.assertIn('Removed maria@example.com', self.banner(self.sam, accounts.find('maria@example.com')))
+
     def test_a_removal_is_filed_under_the_removed_accounts_household(self):
         self.admin.post('/team/accounts/%d/remove/' % accounts.find('casey@example.com').pk)
         self.assertEqual(Activity.objects.get(kind='removed').household, 'sam-rivera')

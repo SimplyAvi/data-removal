@@ -33,14 +33,18 @@ def _household_viewers(user):
     return list(rows.values())
 
 
+def _may_name_viewer(admin, viewer_user, data):
+    """A viewer's address often carries a relative's name, so the administrator reads it only where a household they view shares."""
+    slugs = ViewAccess.objects.filter(user=viewer_user).values_list('person_slug', flat=True)
+    people = [hh.person_by_slug(data, slug) for slug in slugs]
+    return any(person and policy.level(admin, data, person) >= policy.VIEW for person in people)
+
+
 def _viewers_the_administrator_may_name(admin):
-    """A viewer's address often carries a relative's name, so it shows only where some household they view shares with the administrator."""
     data = household.load()[0]
     viewers = list(Profile.objects.filter(role=Profile.VIEWER).select_related('user'))
     for viewer in viewers:
-        slugs = ViewAccess.objects.filter(user=viewer.user).values_list('person_slug', flat=True)
-        people = [hh.person_by_slug(data, slug) for slug in slugs]
-        viewer.show_address = any(person and policy.level(admin, data, person) >= policy.VIEW for person in people)
+        viewer.show_address = _may_name_viewer(admin, viewer.user, data)
     return viewers
 
 
@@ -170,7 +174,10 @@ def remove_account(request, user_id):
     address = target.email
     # An account that ends is filed where its holder belongs; access taken back is filed in the household that took it.
     where = _household_of(request.user, target) if how != 'access' else policy.own_household(request.user)
-    was_member = target.profile.role == Profile.MEMBER
+    # Only an ended member account that had entered details has a household to pause.
+    paused = how == 'account' and target.profile.role == Profile.MEMBER and bool(target.profile.person_slug)
+    nameable = request.user.profile.role != Profile.ADMINISTRATOR or target.profile.role != Profile.VIEWER \
+        or _may_name_viewer(request.user, target, household.load()[0])
     if how == 'access':
         slugs = policy.household_slugs(household.load()[0], policy.own_household(request.user))
         ViewAccess.objects.filter(user=target, person_slug__in=slugs).delete()
@@ -178,8 +185,9 @@ def remove_account(request, user_id):
         accounts.remove(target)
     activity.record(request.user, 'removed', household=where,
                     detail='Removed access for ' + address + (' (their account ended)' if how == 'account' else ''))
-    messages.success(request, 'Removed ' + address + '. ' + (
-        'Their household is kept and paused: nothing runs for it.' if was_member else 'Their sign-ins ended at once.'))
+    who = 'Removed ' + address if nameable else 'Removed a viewer'
+    ended = 'Their sign-ins ended at once.' if how == 'account' else 'Their access to this household ended.'
+    messages.success(request, who + '. ' + ended + (' Their household is kept and paused: nothing runs for it.' if paused else ''))
     return redirect('team')
 
 

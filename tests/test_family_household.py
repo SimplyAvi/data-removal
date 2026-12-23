@@ -155,7 +155,7 @@ class HouseholdTests(unittest.TestCase):
         self.assertNotIn(unsigned['home'], [call['home'] for call in calls])
 
     def test_run_and_send_say_why_a_withdrawn_or_paused_person_is_skipped(self):
-        # Intent: the review of the roles change; a skipped line must give the real reason, not always a missing form.
+        # Intent: a skipped line must give the real reason, not always a missing form.
         script, _log = recorder(self.root)
         os.environ['FAMILY_UPSTREAM_SCRIPT'] = str(script)
         data, file = _person(you=True)
