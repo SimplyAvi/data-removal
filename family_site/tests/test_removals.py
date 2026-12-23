@@ -75,18 +75,19 @@ class RemovalCase(ContactCase):
         file.write_text(json.dumps(saved))
 
     def pass_state(self, days_ago):
-        """The people-search tool's own state file: it last filled in Spokeo's form for her that many days ago."""
-        folder = paths.private_dir(paths.data_root() / 'people-search' / 'home')
+        """The people-search tool's own state file in her own folder, where her pass runs with a config holding only her:
+        it last filled in Spokeo's form for her that many days ago."""
         stamp = (TODAY - timedelta(days=days_ago)).isoformat() + 'T10:06:00Z'
-        paths.private_file(folder / 'state.json', json.dumps({'optOuts': {'Spokeo|Maria Rivera': {'lastSuccess': stamp}}}))
+        folder = removals.ps_install.person_home(self.maria_slug)
+        paths.private_file(folder / 'state.json', json.dumps({'optOuts': {'Spokeo': {'lastSuccess': stamp}}}))
 
     def pass_installed(self, aidr):
-        """The pass's install, config and run, with the run replaced by `aidr`."""
+        """The pass's install and run, with the run replaced by `aidr`, and its config written with a stand-in
+        passphrase so no test reads this Mac's Keychain."""
         stack = contextlib.ExitStack()
         stack.enter_context(mock.patch.object(removals.ps_install, 'require', return_value={'node': 'node'}))
         stack.enter_context(mock.patch.object(removals.ps_install, 'is_installed', return_value=True))
-        stack.enter_context(mock.patch.object(removals.ps_config, 'prepare', return_value=('made-up-passphrase', [])))
-        stack.enter_context(mock.patch.object(removals.ps_config, 'run_env', return_value={}))
+        self.prepare = stack.enter_context(mock.patch.object(removals.ps_config, 'prepare', return_value=('made-up-passphrase', [])))
         stack.enter_context(mock.patch.object(removals.ps_run, 'aidr', side_effect=aidr))
         self.addCleanup(stack.close)
 
@@ -126,6 +127,8 @@ class RoutePerListing(RemovalCase):
         self.found(spokeo='listed')
         self.assertEqual(self.row('spokeo').state, 'found')
         stamp = (TODAY - timedelta(days=3)).isoformat() + 'T10:06:00Z'
+        # The state file everyone shared before each person had a folder (DAR-68): the page reads Maria's share of it
+        # until the next pass hands it out.
         folder = paths.private_dir(paths.data_root() / 'people-search' / 'home')
         paths.private_file(folder / 'state.json', json.dumps({'optOuts': {'Spokeo|Maria Rivera': {'lastSuccess': stamp}}}))
         removals.refresh(self.maria)
@@ -339,17 +342,19 @@ class SentAgainAtMostTwice(RemovalCase):
         self.assertEqual((row.state, row.sends, len(self.server.messages)), ('still_listed', 1, 0))
         self.assertIn('could not be sent again', row.detail)
 
-    def test_a_pass_listing_still_shown_runs_the_pass_for_that_site_only(self):
+    def test_a_pass_listing_still_shown_runs_the_pass_for_that_site_and_that_person_only(self):
         self.pass_state(40)
         ran = []
 
         def filled_in(node, env, argv):
-            ran.append(argv)
+            ran.append((env['AIDR_HOME'], argv))
             self.pass_state(0)
             return 0
         self.pass_installed(filled_in)
         self.found(spokeo='listed')
-        self.assertEqual(ran, [['run', '--only', 'Spokeo', '--no-capsolver']])
+        folder = str(removals.ps_install.person_home_path(self.maria_slug))
+        self.assertEqual(ran, [(folder, ['run', '--only', 'Spokeo', '--no-capsolver'])])
+        self.assertEqual(self.prepare.call_args.kwargs['only'], self.maria_slug)
         row = self.row('spokeo')
         self.assertEqual((row.state, row.sends), ('still_listed', 2))
 

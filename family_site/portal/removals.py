@@ -16,7 +16,7 @@ import os
 import threading
 from datetime import date, datetime, timedelta
 
-from family import contacts, household, paths, ps_config, ps_install, ps_run, report
+from family import contacts, household, ps_config, ps_install, ps_run, ps_state, report
 from family.errors import HouseholdError
 
 from . import brokers, hh, jobs
@@ -97,26 +97,15 @@ def pass_sent_on(person, site):
 def _pass_stamp(person, site):
     """The moment the people-search pass last filled in this site's form for this person, or None.
 
-    Read from the tool's own state file, where each entry is keyed by the site's name and, for all but the first
-    person, by the person's name too (ps_run.owner)."""
+    Read from the tool's state file in this person's own folder (family/ps_state.py)."""
     if not site.pass_name:
         return None
-    state = ps_run.read_json(paths.data_root() / 'people-search' / 'home' / 'state.json')
+    state = ps_state.state_of(person)
+    stamp = ps_state.by_site('optOuts', state.get('optOuts')).get(site.pass_name, {}).get('lastSuccess')
     try:
-        keys = [site.pass_name + '|' + ps_run.label(person)]
-    except HouseholdError:
+        return datetime.fromisoformat(stamp.replace('Z', '+00:00')) if stamp else None
+    except ValueError:
         return None
-    runners = household.eligible(household.load()[0])
-    if runners and runners[0]['slug'] == person['slug']:
-        keys.append(site.pass_name)
-    for key in keys:
-        stamp = ((state.get('optOuts') or {}).get(key) or {}).get('lastSuccess')
-        if stamp:
-            try:
-                return datetime.fromisoformat(stamp.replace('Z', '+00:00'))
-            except ValueError:
-                continue
-    return None
 
 
 def route_for(person, site):
@@ -291,15 +280,17 @@ def _resend_letter(person, site, row):
 
 
 def _resend_pass(person, site):
-    """Run the pass for this one site. The tool takes no person, so it runs the site for everyone in the household's config;
-    each person's earlier removals there are asked again, which a site takes as the same request.
+    """Run the pass for this one site and this one person, in their own folder.
 
     A removal counts as sent only when the tool's own record of this person's form moved forward: a clean exit alone
     does not say it filled this person's form in."""
     before = _pass_stamp(person, site)
     info = ps_install.require()
-    passphrase, _people = ps_config.prepare(household.load()[0])
-    done = ps_run.aidr(info['node'], ps_config.run_env(passphrase), ['run', '--only', site.pass_name, '--no-capsolver'])
+    data = household.load()[0]
+    ps_state.split(data)
+    passphrase, _people = ps_config.prepare(data, only=person['slug'])
+    env = ps_config.run_env(passphrase, ps_install.person_home(person['slug']))
+    done = ps_run.aidr(info['node'], env, ['run', '--only', site.pass_name, '--no-capsolver'])
     if done != 0:
         raise HouseholdError('The people-search pass stopped before it finished ' + site.name + '.')
     after = _pass_stamp(person, site)

@@ -2,7 +2,9 @@
 
 Intent: the approved people-search spec. A pinned release installs with its
 LICENSE and only if its checksum matches. The config holds the captain and
-each signed person, and is encrypted. The generic pass, noise mode and email
+each signed person, and is encrypted. Shared names (DAR-68): each person runs
+with a config of their own in a folder of their own, so two people whose first
+and last names match keep apart results. The generic pass, noise mode and email
 brokers stay off. A pass asks the tool's 35 form sites for each person with no
 scan step, because 2.2.0 can search only 6 of its 48 sites and a scan-first
 pass would never ask the rest. CAPTCHAs are answered by hand only. Setup asks
@@ -29,7 +31,7 @@ from pathlib import Path
 from unittest import mock
 
 import tests.test_family_support as support
-from family import household, ps_config, ps_install, ps_keys, ps_run, ps_schedule, report
+from family import household, paths, ps_config, ps_install, ps_keys, ps_run, ps_schedule, ps_state, report
 from family.cli import main
 from family.errors import HouseholdError
 
@@ -40,27 +42,32 @@ def PAREN(area, prefix, line):
     """Written in parts so the repository's leak check sees no literal phone number."""
     return '(' + area + ') ' + prefix + '-' + line
 
+# The stand-in tool records each call, with the AIDR_HOME it ran in, to one log. Its "encryption" renames the file.
 WATCHER = """
 const fs = require('fs'), path = require('path');
 const home = process.env.AIDR_HOME;
-fs.appendFileSync(path.join(home, 'calls.log'), JSON.stringify({file: 'watcher', argv: process.argv.slice(2),
+fs.appendFileSync(process.env.STAND_IN_LOG, JSON.stringify({file: 'watcher', argv: process.argv.slice(2), home,
   passphraseInEnv: Boolean(process.env.AIDR_PASSPHRASE), headless: process.env.HEADLESS}) + '\\n');
 if (process.argv.includes('--encrypt-config')) {
   fs.renameSync(path.join(home, 'config.json'), path.join(home, 'config.json.enc'));
 }
 """
 
+# A run leaves the state and journal the real tool would for the one person in its config: each fixture file is
+# named by that person's folder.
 AIDR = """
 const fs = require('fs'), path = require('path');
 const home = process.env.AIDR_HOME;
 const argv = process.argv.slice(2);
-fs.appendFileSync(path.join(home, 'calls.log'), JSON.stringify({file: 'aidr', argv,
+const person = JSON.parse(fs.readFileSync(path.join(home, 'config.json.enc'))).persons[0].fullName;
+fs.appendFileSync(process.env.STAND_IN_LOG, JSON.stringify({file: 'aidr', argv, home, person,
   passphraseInEnv: Boolean(process.env.AIDR_PASSPHRASE), headless: process.env.HEADLESS}) + '\\n');
 if (process.env.STAND_IN_FAIL === argv[0]) process.exit(3);
-if (argv[0] === 'run') {
-  fs.writeFileSync(path.join(home, 'state.json'), fs.readFileSync(path.join(home, 'state.fixture.json')));
+const fixture = path.join(process.env.STAND_IN_FIXTURES, path.basename(home));
+if (argv[0] === 'run' && fs.existsSync(fixture + '.state.json')) {
+  fs.writeFileSync(path.join(home, 'state.json'), fs.readFileSync(fixture + '.state.json'));
   fs.mkdirSync(path.join(home, 'logs'), {recursive: true});
-  fs.writeFileSync(path.join(home, 'logs', 'run-1.jsonl'), fs.readFileSync(path.join(home, 'journal.fixture.jsonl')));
+  fs.writeFileSync(path.join(home, 'logs', 'run-1.jsonl'), fs.readFileSync(fixture + '.journal.jsonl'));
 }
 """
 
@@ -68,25 +75,46 @@ BROKERS = ("module.exports = [{name: 'Spokeo (email)', method: 'email'}, {name: 
            "{name: 'Sync.ME', method: 'direct-form'}, {name: 'Pipl', method: 'email'}, {name: 'Truecaller', method: 'manual'}, "
            "{name: 'Hiya', method: 'email'}];")
 
-# Shaped like the tool's state.json: scan results and opt-out entries keyed by broker, or Broker|First Last.
-STATE = {
-    'scans': {
-        'Radaris': {'outcome': 'found', 'at': '2026-12-01T10:00:00Z'},
-        'Whitepages': {'outcome': 'found', 'at': '2026-12-01T10:00:00Z'},
-        'Radaris|Blair Example': {'outcome': 'found', 'at': '2026-12-01T10:00:00Z'},
-        'Spokeo|Blair Example': {'outcome': 'not_found', 'at': '2026-12-01T10:00:00Z'},
+# Shaped like the tool's state.json for a config holding one person: scan results and opt-out entries keyed by the
+# site's name alone.
+STATES = {
+    'avery-example': {
+        'scans': {
+            'Radaris': {'outcome': 'found', 'at': '2026-12-01T10:00:00Z'},
+            'Whitepages': {'outcome': 'found', 'at': '2026-12-01T10:00:00Z'},
+        },
+        'optOuts': {
+            'Radaris': {'lastSuccess': '2026-12-01T10:05:00Z', 'lastDetail': 'submitted'},
+            'Whitepages': {'lastSuccess': '2026-12-01T10:06:00Z', 'lastDetail': 'email-confirm:https://example.test/x'},
+        },
     },
-    'optOuts': {
-        'Radaris': {'lastSuccess': '2026-12-01T10:05:00Z', 'lastDetail': 'submitted'},
-        'Whitepages': {'lastSuccess': '2026-12-01T10:06:00Z', 'lastDetail': 'email-confirm:https://example.test/x'},
-        'Radaris|Blair Example': {'pendingConfirm': {'since': '2026-12-01T10:07:00Z', 'snippet': ''}},
+    'blair-example': {
+        'scans': {
+            'Radaris': {'outcome': 'found', 'at': '2026-12-01T10:00:00Z'},
+            'Spokeo': {'outcome': 'not_found', 'at': '2026-12-01T10:00:00Z'},
+        },
+        'optOuts': {
+            'Radaris': {'pendingConfirm': {'since': '2026-12-01T10:07:00Z', 'snippet': ''}},
+        },
     },
 }
-JOURNAL = [
-    {'type': 'run', 'mode': 'run'},
-    {'broker': 'BeenVerified', 'status': 'captcha_failed', 'person': 'Avery Example'},
-    {'broker': 'Radaris', 'status': 'success', 'person': 'Avery Example'},
-]
+JOURNALS = {
+    'avery-example': [
+        {'type': 'run', 'mode': 'run'},
+        {'broker': 'BeenVerified', 'status': 'captcha_failed', 'person': 'Avery Example'},
+        {'broker': 'Radaris', 'status': 'success', 'person': 'Avery Example'},
+    ],
+    'blair-example': [
+        {'type': 'run', 'mode': 'run'},
+        {'broker': 'Radaris', 'status': 'success', 'person': 'Blair Example'},
+    ],
+}
+
+
+def tool_fingerprint(first, last, zip_code, email):
+    """lib/identity.js personFingerprint in 2.2.0, worked out by hand: sha256 over the lower-cased first name, last
+    name, five-digit ZIP and email, newline separated, first 16 hex characters."""
+    return hashlib.sha256('\n'.join([first.lower(), last.lower(), zip_code[:5], email.lower()]).encode()).hexdigest()[:16]
 
 
 def tar_bytes(files, links=()):
@@ -174,12 +202,14 @@ class PassTests(unittest.TestCase):
         ps_install.marker().write_text(json.dumps({'version': ps_install.VERSION, 'node': NODE}))
         self.aidr = self.root / 'aidr.js'
         self.aidr.write_text(AIDR)
-        patch2 = mock.patch.dict(os.environ, {'FAMILY_AIDR_SCRIPT': str(self.aidr)})
+        self.fixtures = self.root / 'fixtures'
+        self.fixtures.mkdir()
+        patch2 = mock.patch.dict(os.environ, {'FAMILY_AIDR_SCRIPT': str(self.aidr), 'STAND_IN_LOG': str(self.root / 'calls.log'),
+                                              'STAND_IN_FIXTURES': str(self.fixtures)})
         patch2.start()
         self.addCleanup(patch2.stop)
-        self.home = ps_install.home_dir()
-        (self.home / 'state.fixture.json').write_text(json.dumps(STATE))
-        (self.home / 'journal.fixture.jsonl').write_text('\n'.join(json.dumps(line) for line in JOURNAL) + '\n')
+        for slug, state in STATES.items():
+            self.tool_leaves(slug, state, JOURNALS[slug])
         self.data, self.file = household.load()
         self.captain = self.add('Avery Example', you=True, zip_code='94105', phone='4155550100', aliases=['Avery Q Example'])
         self.signed = self.add('Blair Example', zip_code='94607', phone='5105550111')
@@ -193,35 +223,41 @@ class PassTests(unittest.TestCase):
             self.data, name=name, emails=[slug + '@example.com'], city='Oakland', state='California',
             mailbox=(slug + '.privacy' + support.GMAIL) if you else '', you=you, child=False, guardian='', **extra)
 
-    def calls(self):
-        text = (self.home / 'calls.log').read_text() if (self.home / 'calls.log').exists() else ''
-        return [json.loads(line) for line in text.splitlines()]
+    def tool_leaves(self, slug, state, journal):
+        """What the tool's run leaves in this person's folder."""
+        (self.fixtures / (slug + '.state.json')).write_text(json.dumps(state))
+        (self.fixtures / (slug + '.journal.jsonl')).write_text(''.join(json.dumps(line) + '\n' for line in journal))
 
-    def written_config(self):
-        return json.loads((self.home / 'config.json.enc').read_text())
+    def calls(self):
+        file = self.root / 'calls.log'
+        return [json.loads(line) for line in file.read_text().splitlines()] if file.exists() else []
+
+    def written_config(self, slug='avery-example'):
+        return json.loads((ps_install.person_home_path(slug) / 'config.json.enc').read_text())
 
     def notes(self):
         file = self.root / 'notes.log'
         return file.read_text().splitlines() if file.exists() else []
 
-    def test_config_holds_the_captain_and_each_signed_person_and_is_encrypted(self):
+    def test_the_captain_and_each_signed_person_get_a_config_of_their_own_and_it_is_encrypted(self):
         ps_config.prepare(self.data)
-        config = self.written_config()
-        self.assertEqual([p['fullName'] for p in config['persons']], ['Avery Example', 'Blair Example'])
-        first = config['persons'][0]
+        self.assertEqual([p['fullName'] for p in self.written_config('avery-example')['persons']], ['Avery Example'])
+        self.assertEqual([p['fullName'] for p in self.written_config('blair-example')['persons']], ['Blair Example'])
+        self.assertFalse(ps_install.person_home_path('casey-example').exists())
+        first = self.written_config()['persons'][0]
         self.assertEqual((first['firstName'], first['lastName'], first['aliases']), ('Avery', 'Example', ['Avery Q Example']))
         self.assertEqual((first['city'], first['state'], first['zip']), ('Oakland', 'CA', '94105'))
         self.assertEqual((first['phone'], first['phoneFormatted']), ('4155550100', PAREN('415', '555', '0100')))
         self.assertEqual(first['email'], 'avery.privacy' + support.GMAIL)
-        self.assertFalse((self.home / 'config.json').exists())
-        encrypt = [call for call in self.calls() if call['file'] == 'watcher'][0]
-        self.assertEqual(encrypt['argv'], ['--encrypt-config'])
-        self.assertTrue(encrypt['passphraseInEnv'])
+        self.assertEqual(list(ps_install.root().glob('**/config.json')), [])
+        encrypt = [call for call in self.calls() if call['file'] == 'watcher']
+        self.assertEqual([call['argv'] for call in encrypt], [['--encrypt-config']] * 2)
+        self.assertTrue(all(call['passphraseInEnv'] for call in encrypt))
 
     def test_a_relatives_entry_carries_the_members_mailbox(self):
         # A relative has no mailbox of their own, so their entry gives the member's.
         ps_config.prepare(self.data)
-        relative = self.written_config()['persons'][1]
+        relative = self.written_config('blair-example')['persons'][0]
         self.assertEqual((relative['fullName'], relative['email']), ('Blair Example', 'avery.privacy' + support.GMAIL))
 
     def test_the_passphrase_is_made_once_and_kept_in_the_keystore(self):
@@ -235,16 +271,19 @@ class PassTests(unittest.TestCase):
         del self.captain['zip']
         with self.assertRaisesRegex(HouseholdError, 'Avery Example has no ZIP'):
             ps_config.prepare(self.data)
-        self.assertEqual(list(self.home.glob('config.json*')), [])
+        self.assertEqual(list(ps_install.root().glob('**/config.json*')), [])
 
     def test_only_the_form_sites_are_asked_with_no_scan_noise_or_generic_pass(self):
         ps_run.run(first=True)
-        aidr = [call['argv'] for call in self.calls() if call['file'] == 'aidr']
-        self.assertEqual(len(aidr), 1)
-        self.assertEqual(aidr[0][0], 'run')
-        self.assertEqual(aidr[0][aidr[0].index('--only') + 1], 'Radaris,Sync.ME')
-        for flag in ('--found-only', '--pollute', '--skip'):
-            self.assertNotIn(flag, aidr[0])
+        aidr = [call for call in self.calls() if call['file'] == 'aidr']
+        self.assertEqual([(call['person'], call['home']) for call in aidr],
+                         [('Avery Example', str(ps_install.person_home_path('avery-example'))),
+                          ('Blair Example', str(ps_install.person_home_path('blair-example')))])
+        for argv in (call['argv'] for call in aidr):
+            self.assertEqual(argv[0], 'run')
+            self.assertEqual(argv[argv.index('--only') + 1], 'Radaris,Sync.ME')
+            for flag in ('--found-only', '--pollute', '--skip'):
+                self.assertNotIn(flag, argv)
         self.assertNotIn('scan', self.written_config())
 
     def test_by_hand_sets_manual_with_a_visible_browser_and_no_solver_key(self):
@@ -277,7 +316,7 @@ class PassTests(unittest.TestCase):
     def test_someone_with_no_phone_is_set_up_without_one(self):
         del self.signed['phone']
         ps_config.prepare(self.data)
-        entry = self.written_config()['persons'][1]
+        entry = self.written_config('blair-example')['persons'][0]
         self.assertNotIn('phone', entry)
         self.assertNotIn('phoneFormatted', entry)
         self.assertEqual(entry['zip'], '94607')
@@ -297,12 +336,82 @@ class PassTests(unittest.TestCase):
                                          'needs_sites': ['Radaris']})
         self.assertNotIn('casey-example', counts)
 
+    def namesakes(self):
+        """Three people the tool's key names "Site|Ana Cole": Ana Cole, a signed relative in the captain's household,
+        and Ana B Cole and another Ana Cole, signed relatives of Sam, a member who heads a household of their own."""
+        def person(name, zip_code, **extra):
+            return household.add_or_edit(self.data, name=name, emails=[name.lower().replace(' ', '.') + '@example.com'], city='Oakland',
+                                         state='California', you=False, child=False, guardian='', zip_code=zip_code, **extra)
+        sam = person('Sam Rivera', '94610', mailbox='sam.rivera' + support.GMAIL, own=True)
+        people = (person('Ana Cole', '94607', mailbox=''), person('Ana B Cole', '94610', mailbox='', sender=sam),
+                  person('Ana Cole', '94612', mailbox='', sender=sam))
+        for relative in people:
+            relative['signed_on'] = '2026-12-01'
+        household.save(self.data, self.file)
+        return people
+
+    def test_people_whose_first_and_last_names_match_keep_their_own_results(self):
+        # DAR-68: the tool keyed all three "Site|Ana Cole" in one shared record, so each read and forgot the others'.
+        ana, ana_b, sams_ana = self.namesakes()
+        self.tool_leaves(ana['slug'], {'optOuts': {'Spokeo': {'lastSuccess': '2026-12-01T10:05:00Z', 'lastDetail': 'submitted'}}}, [])
+        self.tool_leaves(ana_b['slug'], {'optOuts': {'Spokeo': {'pendingConfirm': {'since': '2026-12-01T10:07:00Z', 'snippet': ''}}}}, [])
+        self.tool_leaves(sams_ana['slug'], {'scans': {'Spokeo': {'outcome': 'found', 'at': '2026-12-01T10:00:00Z'}}}, [])
+        self.assertEqual(ps_run.run(first=True), 0)
+        counts = ps_run.load_results()['people']
+        self.assertEqual(counts[ana['slug']], {'found': 0, 'submitted': 1, 'confirmed': 0, 'needs_you': 0, 'needs_sites': []})
+        self.assertEqual(counts[ana_b['slug']], {'found': 0, 'submitted': 0, 'confirmed': 0, 'needs_you': 1, 'needs_sites': ['Spokeo']})
+        self.assertEqual(counts[sams_ana['slug']], {'found': 1, 'submitted': 0, 'confirmed': 0, 'needs_you': 0, 'needs_sites': []})
+        self.assertEqual([self.written_config(person['slug'])['persons'][0]['fullName'] for person in (ana, ana_b, sams_ana)],
+                         ['Ana Cole', 'Ana B Cole', 'Ana Cole'])
+
+    def shared_record(self):
+        """The one state file everyone ran from before each person had a folder, as 2.2.0 wrote it for a config listing
+        Avery first: bare keys are Avery's, the rest are keyed "Site|First Last", some stamped with a fingerprint."""
+        avery_print = tool_fingerprint('Avery', 'Example', '94105', 'avery.privacy' + support.GMAIL)
+        ana_b_print = tool_fingerprint('Ana', 'Cole', '94610', 'sam.rivera' + support.GMAIL)
+        shared = {
+            'optOuts': {
+                'Radaris': {'lastSuccess': '2026-11-02T10:00:00Z', 'fp': avery_print},
+                'Radaris|Blair Example': {'lastSuccess': '2026-11-02T10:01:00Z'},
+                'Spokeo|Ana Cole': {'lastSuccess': '2026-11-02T10:02:00Z', 'fp': ana_b_print},
+                'Whitepages|Ana Cole': {'lastSuccess': '2026-11-02T10:03:00Z'},
+            },
+            'scans': {'Spokeo|Blair Example': {'outcome': 'found', 'at': '2026-11-02T09:00:00Z'}},
+            'freezes': {},
+        }
+        paths.private_file(ps_install.home_dir() / 'state.json', json.dumps(shared))
+        return shared
+
+    def test_the_shared_record_is_handed_out_once_by_name_and_where_names_match_by_fingerprint(self):
+        # DAR-68: a record keyed "Site|Ana Cole" goes to the one Ana its fingerprint names, and one with no fingerprint
+        # to nobody, so the tool asks that site again for each Ana rather than lend one Ana another's record.
+        ana, ana_b, sams_ana = self.namesakes()
+        shared = self.shared_record()
+        self.assertEqual(ps_state.state_of(ana_b)['optOuts'], {'Spokeo': shared['optOuts']['Spokeo|Ana Cole']})
+        self.assertFalse(ps_install.person_home_path(ana_b['slug']).exists())
+        ps_state.split(household.load()[0])
+        own = lambda slug: json.loads((ps_install.person_home_path(slug) / 'state.json').read_text())
+        self.assertEqual(own('avery-example'), {'optOuts': {'Radaris': shared['optOuts']['Radaris']}, 'scans': {}})
+        self.assertEqual(own('blair-example'), {'optOuts': {'Radaris': shared['optOuts']['Radaris|Blair Example']},
+                                                'scans': {'Spokeo': shared['scans']['Spokeo|Blair Example']}})
+        self.assertEqual(own(ana_b['slug']), {'optOuts': {'Spokeo': shared['optOuts']['Spokeo|Ana Cole']}, 'scans': {}})
+        for slug in (ana['slug'], sams_ana['slug']):
+            self.assertFalse((ps_install.person_home_path(slug) / 'state.json').exists(), slug)
+        self.assertEqual(json.loads((ps_install.home_dir() / 'state.before-split.json').read_text()), shared)
+        self.assertFalse((ps_install.home_dir() / 'state.json').exists())
+
+    def test_the_first_pass_after_the_change_counts_each_persons_share_of_the_shared_record(self):
+        ana, ana_b, _sams_ana = self.namesakes()
+        self.shared_record()
+        ps_run.run(first=True)
+        counts = ps_run.load_results()['people']
+        self.assertEqual((counts[ana['slug']]['submitted'], counts[ana_b['slug']]['submitted']), (0, 1))
+
     def test_a_notification_only_when_something_needs_the_person(self):
         ps_run.run(first=True)
         self.assertEqual(self.notes(), ['Family data removal|' + ps_run.NOTE_NEEDS_YOU])
-        (self.home / 'journal.fixture.jsonl').write_text('')
-        state = {'scans': {}, 'optOuts': {}}
-        (self.home / 'state.fixture.json').write_text(json.dumps(state))
+        for slug in STATES:
+            self.tool_leaves(slug, {'scans': {}, 'optOuts': {}}, [])
         (self.root / 'notes.log').unlink()
         ps_run.run()
         self.assertEqual(self.notes(), [])
@@ -313,7 +422,7 @@ class PassTests(unittest.TestCase):
         ps_run.run(today=date(2027, 2, 28))
         self.assertNotIn(['verify'], [call['argv'] for call in self.calls()])
         ps_run.run(today=date(2027, 3, 1))
-        self.assertIn(['verify'], [call['argv'] for call in self.calls()])
+        self.assertEqual([call['person'] for call in self.calls() if call['argv'] == ['verify']], ['Avery Example', 'Blair Example'])
         self.assertEqual(ps_run.load_results()['last_verify_on'], '2027-03-01')
         self.assertFalse(ps_run.verify_due(ps_run.load_results(), date(2027, 5, 29)))
         self.assertTrue(ps_run.verify_due(ps_run.load_results(), date(2027, 5, 30)))

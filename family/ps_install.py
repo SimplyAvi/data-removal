@@ -35,8 +35,20 @@ def app_dir():
 
 
 def home_dir():
-    """AIDR_HOME for the tool: its state, logs and encrypted config."""
+    """The folder every person's pass shares: the browser profile, and the state file from before each person had a
+    folder of their own (ps_state.split)."""
     return paths.private_dir(root() / 'home')
+
+
+def person_home_path(slug):
+    """Where person_home is, without creating it, so reading someone's results adds nothing on disk."""
+    return paths.data_root() / 'people-search' / 'people' / slug
+
+
+def person_home(slug):
+    """AIDR_HOME for one person's pass: their own state, logs and encrypted config."""
+    paths.private_dir(root() / 'people')
+    return paths.private_dir(person_home_path(slug))
 
 
 def marker():

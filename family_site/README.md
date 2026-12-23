@@ -131,7 +131,7 @@ Thirty days after a removal goes out, the site searches that site again. The ser
 - A letter route with no email address for the company needs a person at once. A removal that could not go out (a wrong mailbox password, a pass that stopped) is not counted as sent, and is tried again at the next recheck.
 - A listing found again after it was gone starts over.
 
-The pass tool has no way to name one person, so a pass resend runs that site for everyone in the household's pass configuration. Set `FAMILY_RECHECK_EVERY=0` to turn the hourly look off.
+A pass resend runs that site for that one person, from their own people-search folder. Set `FAMILY_RECHECK_EVERY=0` to turn the hourly look off.
 
 ## Tests
 

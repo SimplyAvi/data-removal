@@ -8,6 +8,7 @@ from . import household, paths, ps_install, ps_keys
 from .errors import HouseholdError
 
 ZIP = re.compile(r'^\d{5}(-\d{4})?$')
+NO_ONE = 'No one can run yet. Set yourself up, and record a signed form for each relative.'
 
 
 def clean_zip(text):
@@ -58,9 +59,12 @@ def person_entry(person):
 
 
 def build(people):
-    """The config object. CAPTCHAs are answered by hand, in a visible browser, with no solver."""
+    """The config object. CAPTCHAs are answered by hand, in a visible browser, with no solver.
+
+    A pass gives it one person at a time (prepare): with more than one, the tool keys its records by first and last
+    name only, which two different people can share (ps_state)."""
     if not people:
-        raise HouseholdError('No one can run yet. Set yourself up, and record a signed form for each relative.')
+        raise HouseholdError(NO_ONE)
     return {
         'persons': [person_entry(person) for person in people],
         'allowlist': [],
@@ -69,9 +73,9 @@ def build(people):
     }
 
 
-def run_env(passphrase):
+def run_env(passphrase, home):
     env = ps_install.command_env(ps_install.require()['node'])
-    env['AIDR_HOME'] = str(ps_install.home_dir())
+    env['AIDR_HOME'] = str(home)
     env['AIDR_PASSPHRASE'] = passphrase
     env.pop('AIDR_PASSPHRASE_FILE', None)
     # A visible browser is how a person solves a CAPTCHA.
@@ -79,15 +83,14 @@ def run_env(passphrase):
     return env
 
 
-def write_encrypted(config, passphrase):
-    """Write the config, have the tool encrypt it, and make sure no plaintext copy stays."""
+def write_encrypted(config, passphrase, home):
+    """Write the config in this AIDR_HOME, have the tool encrypt it, and make sure no plaintext copy stays."""
     info = ps_install.require()
-    home = ps_install.home_dir()
     plain = home / 'config.json'
     paths.private_file(plain, json.dumps(config, indent=1) + '\n')
     try:
         done = subprocess.run([info['node'], 'watcher.js', '--encrypt-config'], cwd=str(ps_install.app_dir()),
-                              env=run_env(passphrase), capture_output=True, text=True, check=False)
+                              env=run_env(passphrase, home), capture_output=True, text=True, check=False)
     except OSError as problem:
         plain.unlink(missing_ok=True)
         raise HouseholdError('Could not start the tool to encrypt its config: ' + str(problem)[:200]) from problem
@@ -97,14 +100,24 @@ def write_encrypted(config, passphrase):
     return home / 'config.json.enc'
 
 
-def prepare(data, *, create_passphrase=True):
-    """Build and encrypt the config for the people who may run. Returns the passphrase and the people."""
+def prepare(data, *, only=None, create_passphrase=True):
+    """Build and encrypt a config of their own, in their own folder, for each person who may run, or for only the one
+    whose slug is given. Every config is built before any is written, so one person's missing ZIP leaves no new file.
+    Returns the passphrase and the people."""
     people = household.eligible(data)
-    config = build(people)
+    if only is not None:
+        people = [person for person in people if person['slug'] == only]
+        if not people:
+            raise HouseholdError('The people-search pass runs only for someone who may run: yourself, or a person whose '
+                                 'signed form is recorded.')
+    if not people:
+        raise HouseholdError(NO_ONE)
+    configs = [build([person]) for person in people]
     passphrase = ps_keys.passphrase(create=create_passphrase)
     if not passphrase:
         raise HouseholdError('No config passphrase in the Keychain.')
-    write_encrypted(config, passphrase)
+    for person, config in zip(people, configs):
+        write_encrypted(config, passphrase, ps_install.person_home(person['slug']))
     return passphrase, people
 
 
