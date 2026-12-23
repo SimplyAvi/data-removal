@@ -267,10 +267,13 @@ class ScopeTests(SiteCase):
         self.assertEqual(self.sam.get('/people/ben-cole/history/').status_code, 404)
         self.assertEqual(self.sam.post('/people/ben-cole/approval/').status_code, 404)
 
-    def test_the_operator_sees_everyone(self):
+    def test_the_operator_sees_every_household_as_progress_with_no_names(self):
+        # Intent: the admin_sees answer, progress-only; sharing is covered in test_roles_access.py.
         page = self.sign_in('avery.letters@example.com').get('/').content.decode()
-        for name in ('Sam Rivera', 'Dana Cole', 'Maria Rivera', 'Ben Cole'):
-            self.assertIn(name, page)
+        names = ('Sam Rivera', 'Dana Cole', 'Maria Rivera', 'Ben Cole')
+        self.assertEqual(page.count('progress only'), len(names))
+        for name in names:
+            self.assertNotIn(name, page)
 
     def test_a_viewer_sees_only_their_own_results_and_cannot_change_anything(self):
         self.sam.post('/people/maria-rivera/invite/', {'email': 'maria.view@example.com'})

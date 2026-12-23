@@ -42,7 +42,9 @@ class FirstCompaniesTests(SiteCase):
         operator = self.sign_in('avery.letters@example.com')
         operator.post('/people/maria-rivera/first/pace/', {'pace': 'first-50'})
         self.assertEqual(self.household()['pace'], 'first-50')
-        self.assertContains(operator.get(self.page), 'first-50: 50 new letters a week')
+        # A household that has not shared is closed to the administrator, so they read the pace on their own page.
+        self.assertEqual(operator.get(self.page).status_code, 404)
+        self.assertContains(operator.get('/people/avery-example/first/'), 'first-50: 50 new letters a week')
 
     def test_an_unknown_pace_changes_nothing(self):
         operator = self.sign_in('avery.letters@example.com')
