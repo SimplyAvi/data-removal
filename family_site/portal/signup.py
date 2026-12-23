@@ -77,9 +77,16 @@ def start(first_name, email, plan):
     return pending
 
 
+def remember(request, form, pending):
+    """What the code page needs, kept in the session whether or not a pending row exists, so the page reads the same for every address."""
+    request.session[SESSION_KEY] = {'pending': pending.pk if pending else 0, 'email': accounts.normal(form['email']),
+                                    'first_name': form['first_name'], 'plan': form['plan']}
+
+
 def pending_of(request):
     _expire()
-    return PendingSignup.objects.filter(pk=request.session.get(SESSION_KEY) or 0).first()
+    held = request.session.get(SESSION_KEY) or {}
+    return PendingSignup.objects.filter(pk=held.get('pending') or 0).first()
 
 
 def accept(request, pending, code):
@@ -97,7 +104,7 @@ def accept(request, pending, code):
     with transaction.atomic():
         if accounts.find(pending.email):
             pending.delete()
-            raise SignupError('That address already has an account. Sign in instead.')
+            raise SignupError('That code is not right.')
         user = accounts.create_account(pending.email, Profile.MEMBER)
         get_user_model().objects.filter(pk=user.pk).update(first_name=pending.first_name)
         Profile.objects.filter(user=user).update(plan=pending.plan, agreed_at=pending.agreed_at)

@@ -10,7 +10,7 @@ from django.utils.safestring import mark_safe
 
 from family import checklist, form as family_form, household, paths, report, stop
 
-from . import accounts, activity, approvals, brokers, company_forms, forms, hh, homes, jobs, mail, new_letters, notify, overview, policy, removals, weekly
+from . import accounts, activity, approvals, brokers, company_forms, forms, hh, homes, jobs, mail, new_letters, notify, overview, policy, refusals, removals, weekly
 from .models import Profile, ViewAccess
 
 SCAN_TYPES = {
@@ -157,7 +157,9 @@ def my_details(request):
     if profile.person_slug:
         return redirect('index')
     form = forms.SelfForm(request.POST or None, initial={'name': request.user.first_name})
-    if request.method == 'POST' and form.is_valid():
+    if request.method == 'POST' and form.is_valid() and refusals.exhausted(request.user):
+        form.add_error(None, refusals.TOO_MANY)
+    elif request.method == 'POST' and form.is_valid():
         emails, aliases = forms._split(form.cleaned_data['emails']), forms._split(form.cleaned_data['aliases'])
         try:
             with hh.session() as data:
@@ -172,6 +174,8 @@ def my_details(request):
                     zip_code=_zip(form), phone=_phone(form), aliases=aliases)
                 person = dict(person)
         except hh.HouseholdError as problem:
+            if isinstance(problem, hh.Taken):
+                refusals.note(request.user)
             form.add_error(None, str(problem))
         else:
             profile.person_slug = person['slug']
@@ -206,7 +210,9 @@ def _phone(form):
 @require_http_methods(['GET', 'POST'])
 def add_relative(request):
     form = forms.RelativeForm(request.POST or None)
-    if request.method == 'POST' and form.is_valid():
+    if request.method == 'POST' and form.is_valid() and refusals.exhausted(request.user):
+        form.add_error(None, refusals.TOO_MANY)
+    elif request.method == 'POST' and form.is_valid():
         emails, aliases = form.cleaned_lists()
         try:
             with hh.session() as data:
@@ -220,6 +226,8 @@ def add_relative(request):
                     child=form.cleaned_data['child'], guardian=form.cleaned_data['guardian'])
                 slug = person['slug']
         except hh.HouseholdError as problem:
+            if isinstance(problem, hh.Taken):
+                refusals.note(request.user)
             form.add_error(None, str(problem))
         else:
             messages.success(request, 'Added. Nothing runs for them until they approve.')

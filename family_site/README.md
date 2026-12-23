@@ -16,7 +16,7 @@ After `site install` and `site start`, nothing else needs Terminal: open the set
 
 ## How the pages read
 
-Every page is in the Harbor look: a navy side menu that changes with the role (administrator, member or helper, relative who views), a sea-blue welcome band, white cards with coloured icon bubbles and an orange next-step box. Anonymous visitors get a public What this is page at `/about/` and Plans and prices at `/plans/`, each with a top bar. The home page says what the project is for, explains four steps (Find, Ask, Check, Stop) with this family's live counts, lists what needs you, and groups the family by household with a five-stage track (Signed, Letters, Search, Removing, Watching) and the weekly run line. A person's page opens with the one next step over five steps, the current one open. Dates read like November 16. The site stays script-free: every press is a `details` fold-out, a radio-and-label tab or filter read with `:has()`, or a link, and the styles stay inline in `templates/base.html`. `family_site/tests/test_guided_journey.py` walks it in headless Chrome.
+Every page is in the Harbor look: a navy side menu that changes with the role (administrator, member or helper, relative who views), a sea-blue welcome band, white cards with coloured icon bubbles and an orange next-step box. Anonymous visitors get a public What this is page at `/about/`, Plans and prices at `/plans/`, Sign up at `/sign-up/` and Stop and delete at `/leave/`, each with a top bar. The home page says what the project is for, explains four steps (Find, Ask, Check, Stop) with this family's live counts, lists what needs you, and groups the family by household with a five-stage track (Signed, Letters, Search, Removing, Watching) and the weekly run line. A person's page opens with the one next step over five steps, the current one open. Dates read like November 16. The site stays script-free: every press is a `details` fold-out, a radio-and-label tab or filter read with `:has()`, or a link, and the styles stay inline in `templates/base.html`. `family_site/tests/test_guided_journey.py` walks it in headless Chrome.
 
 ## Who can do what
 
@@ -24,7 +24,7 @@ One access policy, `portal/policy.py`, decides every page. Each view is wrapped 
 
 | | Administrator | Member | Helper | Viewer (a relative) |
 | --- | --- | --- | --- | --- |
-| Who they are | the one who ran setup, or a member the role was handed to | invited by the administrator; manages one household | a second manager of one member's household, approved by the administrator | invited by a manager to read one person's page |
+| Who they are | the one who ran setup, or a member the role was handed to | signed up on the site, or invited by the administrator; manages one household | a second manager of one member's household, approved by the administrator | invited by a manager to read one person's page |
 | Progress and counts | every household | own household | own household | own page |
 | Addresses, signed forms, saved pages, call log | own household, and a household only while it shares with the administrator or is on We handle it (read only) | own household | own household | own page (read only) |
 | Add relatives, search, send letters and forms, record or mark forms, log unwanted contacts | own household only | yes | yes | no |

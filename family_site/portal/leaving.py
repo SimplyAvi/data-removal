@@ -1,28 +1,42 @@
 """Stop and delete: a member ends every request for their household and its records are removed.
 
 What goes: the household's people in household.json and their folders (signed forms, saved pages, mail settings),
-their search pictures, printed forms and stored results, every row the site keeps about them (listings, removals,
-contacts, runs, approvals, activity), the accounts that only belong to this household (helpers and viewers who see
-nobody else), and the member's own account. A request already mailed to a company cannot be called back.
+their search pictures and printed forms, their stored results, every row the site keeps about them (listings,
+removals, contacts, runs, approvals, activity), the accounts that only belong to this household (helpers and viewers
+who see nobody else), and the member's own account. The combined printed forms and the quarterly reports cover every
+household, so they are written again without the deleted people. A request already mailed to a company cannot be called back.
+
+The order is the safe one for a retry: database rows first, in one transaction, then the household record, then files
+(each failure is reported, never fatal), and the accounts last, so a person who hit a problem can still sign in and press
+the button again.
 """
 
 import shutil
+from datetime import date, timedelta
 from pathlib import Path
 
 from django.contrib.auth import get_user_model
+from django.db import transaction
+from django.utils import timezone
 
-from family import household, paths, ps_run
+from family import form as family_form, household, paths, ps_run, report, upstream
 from family.errors import HouseholdError
 
-from . import accounts, hh, mail, policy, security
+from . import accounts, hh, policy, security
 from .models import Activity, Approval, Contact, HelperRequest, Job, PhoneLink, Profile, Removal, ViewAccess
 
 User = get_user_model()
+# A run that still reads "running" after this long was cut short by a restart and no longer holds anything.
+STALE_RUN = timedelta(hours=1)
 
 
 def household_people(data, user):
     head = policy.own_household(user)
     return [person for person in data['people'] if head and policy.head_of(data, person) == head]
+
+
+def running(slugs):
+    return Job.objects.filter(person_slug__in=slugs, state='running', created__gte=timezone.now() - STALE_RUN).exists()
 
 
 def counts(user):
@@ -34,7 +48,7 @@ def counts(user):
         'people': len(people), 'removals': Removal.objects.filter(person_slug__in=slugs).count(),
         'contacts': Contact.objects.filter(person_slug__in=slugs).count(),
         'helpers': Profile.objects.filter(helps=user).count(), 'viewers': len(_only_here_viewers(slugs)),
-        'running': Job.objects.filter(person_slug__in=slugs, state='running').exists()}
+        'running': running(slugs)}
 
 
 def _only_here_viewers(slugs):
@@ -55,73 +69,93 @@ def _inside(folder, root):
 
 def _forget_mailbox(person):
     """Take the saved mail settings, and the Keychain password they point at, away. Returns a sentence when the password stays."""
-    import os
-
     from fuck_data_brokers import errors, mailsettings
-    with mail._ENV_LOCK:
-        previous = os.environ.get('FDB_HOME')
-        os.environ['FDB_HOME'] = person['home']
-        try:
+    try:
+        with upstream.in_folder(person['home']):
             mailsettings.save(None)
-        except errors.Oops as problem:
-            return str(problem)
-        finally:
-            if previous is None:
-                os.environ.pop('FDB_HOME', None)
-            else:
-                os.environ['FDB_HOME'] = previous
+    except errors.Oops as problem:
+        return str(problem)
     return ''
+
+
+def _delete_records(user, slugs, head):
+    """Every database row about the household, in one transaction. The accounts stay until the files are gone."""
+    with transaction.atomic():
+        Removal.objects.filter(person_slug__in=slugs).delete()
+        Contact.objects.filter(person_slug__in=slugs).delete()
+        Job.objects.filter(person_slug__in=slugs).delete()
+        Approval.objects.filter(person_slug__in=slugs).delete()
+        PhoneLink.objects.filter(person_slug__in=slugs).delete()
+        HelperRequest.objects.filter(member=user).delete()
+        ViewAccess.objects.filter(person_slug__in=slugs).delete()
+        Activity.objects.filter(person_slug__in=slugs).delete()
+        # A member with no details yet has no household, and an empty slug would match every site-wide line.
+        if head:
+            Activity.objects.filter(household=head).delete()
+        # The sign-up line sits outside any household and carries the address, so it goes with the account.
+        Activity.objects.filter(kind='joined', actor_email=user.email).delete()
+
+
+def _delete_files(people, root):
+    """Remove each person's folders and rewrite the files that cover every household. Returns what could not be removed."""
+    notes = []
+    names = [person['name'] for person in people]
+    for person in people:
+        if person.get('home') and (Path(person['home']) / 'mail.json').is_file():
+            notes.append(_forget_mailbox(person))
+    for person in people:
+        slug = person['slug']
+        targets = [Path(person['home'])] if person.get('home') and _inside(person['home'], root / 'people') else []
+        targets += [root / 'broker-search' / slug, root / 'forms' / (slug + '.html')]
+        for target in targets:
+            try:
+                if target.is_symlink():
+                    continue
+                if target.is_dir():
+                    shutil.rmtree(target)
+                elif target.is_file():
+                    target.unlink()
+            except OSError as problem:
+                notes.append('Could not remove ' + target.name + ' (' + str(problem)[:80] + ').')
+    try:
+        _rewrite_shared_files(root, names)
+        _forget_results(names)
+    except (OSError, HouseholdError) as problem:
+        notes.append('A file that covers every household could not be rewritten (' + str(problem)[:80] + ').')
+    return notes
+
+
+def _rewrite_shared_files(root, names):
+    data = household.load()[0]
+    combined = root / 'forms' / 'all.html'
+    if combined.is_file() and not combined.is_symlink():
+        if data['people']:
+            family_form.write_all(data)
+        else:
+            combined.unlink()
+    folder = root / 'reports'
+    for file in sorted(folder.glob('*.html')) if folder.is_dir() else []:
+        if file.is_symlink() or not any(name in file.read_text(encoding='utf-8', errors='ignore') for name in names):
+            continue
+        year, number = file.stem.split('-Q')
+        report.write(data, date(int(year), 3 * (int(number) - 1) + 1, 1))
 
 
 def stop_and_delete(user):
     """Delete the member's household and account. Returns the sentences about anything that could not be removed."""
     root = paths.data_root().resolve()
-    notes = []
-    slugs, names, homes = [], [], []
     with hh.session() as data:
-        people = household_people(data, user)
-        for person in people:
-            if person.get('home') and (Path(person['home']) / 'mail.json').is_file():
-                notes.append(_forget_mailbox(person))
-        slugs = [person['slug'] for person in people]
-        names = [person['name'] for person in people]
-        homes = [person['home'] for person in people if person.get('home')]
+        people = [dict(person) for person in household_people(data, user)]
+    slugs = [person['slug'] for person in people]
+    viewers = _only_here_viewers(slugs)
+    _delete_records(user, slugs, policy.own_household(user))
+    with hh.session() as data:
         data['people'] = [person for person in data['people'] if person['slug'] not in slugs]
-    for home in homes:
-        if _inside(home, root / 'people'):
-            shutil.rmtree(home)
-    for slug in slugs:
-        for folder in (root / 'broker-search' / slug, root / 'forms' / (slug + '.html')):
-            if folder.is_symlink():
-                continue
-            if folder.is_dir():
-                shutil.rmtree(folder)
-            elif folder.is_file():
-                folder.unlink()
-    for file in (root / 'forms' / 'all.html',):
-        if file.is_file() and not file.is_symlink():
-            file.unlink()
-    for report in (root / 'reports').glob('*.html') if (root / 'reports').is_dir() else []:
-        if any(name in report.read_text(encoding='utf-8', errors='ignore') for name in names):
-            report.unlink()
-    _forget_results(names)
-    head = policy.own_household(user)
-    Removal.objects.filter(person_slug__in=slugs).delete()
-    Contact.objects.filter(person_slug__in=slugs).delete()
-    Job.objects.filter(person_slug__in=slugs).delete()
-    Approval.objects.filter(person_slug__in=slugs).delete()
-    PhoneLink.objects.filter(person_slug__in=slugs).delete()
-    HelperRequest.objects.filter(member=user).delete()
-    Activity.objects.filter(household=head).delete()
-    Activity.objects.filter(person_slug__in=slugs).delete()
-    # The sign-up line sits outside any household and carries the address, so it goes with the account.
-    Activity.objects.filter(actor_email=user.email).delete()
-    for viewer in _only_here_viewers(slugs):
+    notes = _delete_files(people, root)
+    for viewer in viewers:
         security.end_sessions(viewer)
         viewer.delete()
-    ViewAccess.objects.filter(person_slug__in=slugs).delete()
-    # accounts.remove ends the member's and their helpers' sign-ins and deletes them, but pauses a household only when
-    # its record is still there; the people are gone by now, so it finds nothing to pause.
+    # The people are gone from the record, so accounts.remove has no household left to pause.
     accounts.remove(user)
     Activity.objects.create(kind='stopped', detail='A household stopped and deleted its records')
     return [note for note in notes if note]

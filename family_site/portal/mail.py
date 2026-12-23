@@ -4,17 +4,13 @@ The settings and the app password are the ones `family.py setup` saved for the o
 operator's folder and the Keychain entry beside it. The site never keeps a copy of either.
 """
 
-import os
 import smtplib
-import threading
 
 from django.core.mail.backends.base import BaseEmailBackend
 
-from family import household, paths
+from family import household, paths, upstream
 
 from . import hh
-
-_ENV_LOCK = threading.Lock()
 
 
 class MailError(Exception):
@@ -37,24 +33,16 @@ def connection_for(slug):
             raise MailError('That mailbox is not set up. Run: python3 family.py setup --you')
         profile, home = {'email': owner['mailbox']}, owner['home']
         fix = 'Run: python3 family.py setup --you' if owner.get('role') == 'captain' else 'Open Your mailbox on the site and save the app password again.'
-    # The letters tool finds its settings by FDB_HOME, which is process-wide, so one thread reads at a time.
-    with _ENV_LOCK:
-        previous = os.environ.get('FDB_HOME')
-        os.environ['FDB_HOME'] = home
-        try:
+    try:
+        with upstream.in_folder(home):
             saved = mailsettings.load(profile)
             if saved.get('transport') != 'smtp':
                 raise MailError('The site sends through a mailbox saved with an app password. ' + fix)
             options = mailsettings.endpoint(profile, 'SMTP', saved)
             password = mailsettings.password(profile, 'SMTP', options)
             context = mailsettings.context(options)
-        except errors.Oops as problem:
-            raise MailError(str(problem)) from None
-        finally:
-            if previous is None:
-                os.environ.pop('FDB_HOME', None)
-            else:
-                os.environ['FDB_HOME'] = previous
+    except errors.Oops as problem:
+        raise MailError(str(problem)) from None
     if not password:
         raise MailError('No saved mail password. ' + fix)
     return profile['email'], options, password, context

@@ -74,7 +74,7 @@ AUTHENTICATION_BACKENDS = ['allauth.account.auth_backends.AuthenticationBackend'
 EMAIL_BACKEND = 'family_site.portal.mail.OperatorMailBackend'
 LOGIN_URL = '/sign-in/'
 LOGIN_REDIRECT_URL = '/'
-ACCOUNT_ADAPTER = 'family_site.portal.adapter.InviteOnlyAdapter'
+ACCOUNT_ADAPTER = 'family_site.portal.adapter.CodeOnlyAdapter'
 
 # Sign-in is a code mailed to the address, never a password.
 ACCOUNT_LOGIN_METHODS = {'email'}
@@ -85,7 +85,7 @@ ACCOUNT_LOGIN_BY_CODE_TIMEOUT = 10 * 60
 ACCOUNT_LOGIN_BY_CODE_MAX_ATTEMPTS = 3
 ACCOUNT_LOGIN_BY_CODE_FORMAT = {'length': 6, 'numeric': True, 'dashed': False}
 ACCOUNT_EMAIL_VERIFICATION = 'none'
-# A stranger who asks for a code gets no mail: only invited addresses have an account.
+# A stranger who asks for a sign-in code gets no mail: only an address with an account gets one. Sign-up has its own page and code.
 ACCOUNT_EMAIL_UNKNOWN_ACCOUNTS = False
 ACCOUNT_PREVENT_ENUMERATION = True
 ACCOUNT_RATE_LIMITS = {

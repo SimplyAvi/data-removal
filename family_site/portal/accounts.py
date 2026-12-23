@@ -1,4 +1,4 @@
-"""Accounts exist only because someone invited them: the administrator, a member, or an approved helper."""
+"""Accounts: the administrator, a member (who signed up with a mailed code, or was invited), or a helper the administrator approved."""
 
 from django.contrib.auth import get_user_model
 from django.db import transaction

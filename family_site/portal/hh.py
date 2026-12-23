@@ -3,10 +3,20 @@
 from family import checklist, form as family_form, household, ps_config, stop, upstream
 from family.errors import HouseholdError
 
-__all__ = ['HouseholdError', 'session', 'add_relative', 'add_self', 'agent_for', 'runs_alone', 'sender_of', 'form_body', 'first_name', 'person_by_slug']
+__all__ = ['HouseholdError', 'Taken', 'TAKEN', 'session', 'add_relative', 'add_self', 'agent_for', 'runs_alone', 'sender_of', 'form_body', 'first_name', 'person_by_slug']
 
 
 session = household.edit
+
+# One wording for every refusal that would tell a stranger a name or address exists elsewhere (see refusals.py).
+TAKEN = 'That could not be used. Check the spelling, or add a middle initial or a different address, then try again.'
+
+
+class Taken(HouseholdError):
+    """A name or address that is already held by someone else. Its text never says which."""
+
+    def __init__(self):
+        super().__init__(TAKEN)
 
 
 def first_name(name):
@@ -47,9 +57,9 @@ def add_relative(data, added_by, *, name, emails, city, state, approval_email, z
         raise HouseholdError('The operator has not been set up yet. Run: python3 family.py setup --you')
     existing = next((p for p in data['people'] if p['name'].casefold() == ' '.join(name.split()).casefold()), None)
     if existing and existing.get('role') == 'captain':
-        raise HouseholdError('That person is the operator.')
+        raise Taken()
     if existing and added_by['role'] != 'captain' and existing.get('added_by') != added_by['slug']:
-        raise HouseholdError('That name is already in another household.')
+        raise Taken()
     person = household.add_or_edit(
         data, name=name, emails=emails, city=city, state=state, mailbox='', you=False, child=child, guardian=guardian,
         zip_code=zip_code, phone=phone, aliases=aliases, sender=added_by)
@@ -62,7 +72,7 @@ def add_self(data, invited_by, *, name, emails, city, state, mailbox, smtp_serve
     """A member's own details and mailbox. They are a new record: a name already in the household is never taken over."""
     wanted = ' '.join(name.split()).casefold()
     if any(person['name'].casefold() == wanted or person['slug'] == household.slug_for(name, set()) for person in data['people']):
-        raise HouseholdError('Someone with that name is already in the household. If that is you, ask whoever invited you for help.')
+        raise Taken()
     if upstream.provider(mailbox) == 'other' and not smtp_server.strip():
         raise HouseholdError('Enter the sending server for ' + mailbox + ', such as smtp.example.com.')
     if upstream.provider(mailbox) == 'graph':

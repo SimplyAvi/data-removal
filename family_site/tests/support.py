@@ -108,11 +108,11 @@ class SiteMixin:
         self.assertEqual(reply.status_code, 302, getattr(reply, 'context', None) and reply.context['form'].errors)
         return client
 
-    def add_relative(self, client, name, approval_email, **extra):
+    def add_relative(self, client, name, approval_email, follow=False, **extra):
         fields = {'name': name, 'city': 'Sampleville', 'state': 'California', 'emails': approval_email.replace('@', '.known@'),
                   'approval_email': approval_email}
         fields.update(extra)
-        return client.post('/relatives/add/', fields)
+        return client.post('/relatives/add/', fields, follow=follow)
 
 
 _SETTINGS = dict(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend', JOBS_INLINE=True)

@@ -10,7 +10,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 
 from family import household
 
-from . import accounts, activity, approvals, forms, hh, mail, notify, policy, security
+from . import accounts, activity, approvals, forms, hh, mail, notify, policy, refusals, security
 from .models import HelperRequest, Profile, Setting, ViewAccess
 from .views import _person_or_404
 
@@ -52,7 +52,7 @@ def _viewers_the_administrator_may_name(admin):
 def team_page(request):
     profile = request.user.profile
     admin = profile.role == Profile.ADMINISTRATOR
-    context = {'role': profile.role, 'price': price(), 'fresh': security.is_fresh(request)}
+    context = {'role': profile.role, 'fresh': security.is_fresh(request)}
     if admin:
         context.update({
             'members': Profile.objects.filter(role=Profile.MEMBER).select_related('user'),
@@ -83,12 +83,13 @@ def invite_helper(request):
         return redirect('team')
     address = accounts.normal(form.cleaned_data['email'])
     taken = HelperRequest.objects.filter(member=request.user, state=HelperRequest.PENDING).count() + Profile.objects.filter(helps=request.user).count()
-    if accounts.find(address):
-        messages.error(request, 'That address already has an account.')
+    if refusals.exhausted(request.user):
+        messages.error(request, refusals.TOO_MANY)
     elif taken >= HELPERS_PER_MEMBER:
         messages.error(request, 'A household can have up to ' + str(HELPERS_PER_MEMBER) + ' helpers.')
-    elif HelperRequest.objects.filter(email__iexact=address, state=HelperRequest.PENDING).exists():
-        messages.error(request, 'That address is already waiting for approval.')
+    elif accounts.find(address) or HelperRequest.objects.filter(email__iexact=address, state=HelperRequest.PENDING).exists():
+        refusals.note(request.user)
+        messages.error(request, hh.TAKEN)
     else:
         HelperRequest.objects.create(member=request.user, email=address)
         activity.record(request.user, 'helper_asked', household=request.user.profile.person_slug, detail='Asked to add a helper')

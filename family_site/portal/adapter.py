@@ -3,9 +3,9 @@ from django.core.mail import EmailMessage
 from allauth.account.adapter import DefaultAccountAdapter
 
 
-class InviteOnlyAdapter(DefaultAccountAdapter):
+class CodeOnlyAdapter(DefaultAccountAdapter):
     def is_open_for_signup(self, request):
-        """No one signs up on their own. Accounts are made when the operator or a member invites an address."""
+        """allauth's own sign-up is closed. People join through the site's own Sign up page, which confirms a mailed code first (portal/signup.py), or are invited."""
         return False
 
     def send_mail(self, template_prefix, email, context):

@@ -3,7 +3,7 @@
     python -m family_site.simulate --out <folder> [--hold]
 
 It starts the real site (waitress, on 127.0.0.1) in a scratch household folder and drives it only through
-HTTP, like a browser would: set-up, invitations, sign-in by mailed code, adding relatives, approval by link
+HTTP, like a browser would: set-up, invitations (sign-up has its own journey test), sign-in by mailed code, adding relatives, approval by link
 and code, a paper scan, a guardian for a child, viewer invitations, scope checks and first letters.
 Nothing leaves this computer: mail goes to the stand-in server and the letters tool is a stand-in that sends nothing.
 The site's Monday run is saved in the simulation's own folder with launchctl stood in, so this Mac's own Monday run
@@ -216,7 +216,7 @@ class Simulation:
         before = len(self.mail.messages)
         Browser(self.base).post('/sign-in/code/', {'email': 'stranger@example.com'})
         self.check('an uninvited address gets no mail', not self.mail.mail_to('stranger@example.com', before))
-        self.check('there is no sign-up page', Browser(self.base).get('/accounts/signup/').status == 404)
+        self.check('the library\'s own sign-up page is closed', Browser(self.base).get('/accounts/signup/').status == 404)
 
         members = {}
         for family in HOUSEHOLDS:

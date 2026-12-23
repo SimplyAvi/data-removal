@@ -17,9 +17,15 @@ from django.contrib.auth import get_user_model
 from django.core import mail
 from django.test import Client
 
-from family import household
-from family_site.portal import policy
-from family_site.portal.models import Activity, Contact, PendingSignup, Profile, Removal, ViewAccess
+import json
+from datetime import date, timedelta
+from unittest import mock
+
+from django.utils import timezone
+
+from family import form as family_form, household, paths, report
+from family_site.portal import accounts, hh, policy, refusals
+from family_site.portal.models import Activity, Contact, HelperRequest, Job, PendingSignup, Profile, Refusal, Removal, ViewAccess
 
 from .support import OPERATOR_MAILBOX, SiteCase, code_in
 
@@ -310,9 +316,169 @@ class StopAndDelete(Joining):
         self.assertEqual(lee.post('/leave/', {'confirm': 'on'}).status_code, 302)
         self.assertFalse(User.objects.filter(email='lee.park@example.com').exists())
 
+    def test_a_helper_account_ends_with_the_household_and_cannot_stop_it(self):
+        helper = accounts.create_helper('nia.helper@example.com', User.objects.get(email='nia.cole@example.com'), self.operator)
+        self.assertEqual(self.sign_in('nia.helper@example.com').get('/leave/').status_code, 404)
+        self.nia.post('/leave/', {'confirm': 'on'})
+        self.assertFalse(User.objects.filter(pk=helper.pk).exists())
+
+    def test_stopping_with_no_details_leaves_every_other_line_of_activity_alone(self):
+        Activity.objects.create(kind='opened', household='omar-diaz', person_slug='rosa-diaz', actor_email='former.admin@example.com')
+        Activity.objects.create(kind='opened', household='', detail='site wide')
+        before = sorted(Activity.objects.exclude(actor_email='lee.park@example.com').values_list('pk', flat=True))
+        lee = self.sign_up('lee.park@example.com', 'Lee', 'diy')
+        lee.post('/leave/', {'confirm': 'on'})
+        after = sorted(Activity.objects.filter(pk__in=before).values_list('pk', flat=True))
+        self.assertEqual(after, before)
+        self.assertEqual(Activity.objects.filter(actor_email='lee.park@example.com').count(), 0)
+
+    def test_a_former_administrators_lines_in_other_households_survive(self):
+        mine = Activity.objects.create(kind='opened', household='nia-cole', person_slug='nia-cole', actor_email='former.admin@example.com')
+        theirs = Activity.objects.create(kind='opened', household='omar-diaz', person_slug='rosa-diaz', actor_email='former.admin@example.com')
+        self.nia.post('/leave/', {'confirm': 'on'})
+        self.assertFalse(Activity.objects.filter(pk=mine.pk).exists())
+        self.assertTrue(Activity.objects.filter(pk=theirs.pk).exists())
+
+    def _printed_files(self):
+        data = household.load()[0]
+        data['people'] = [dict(person, home=person.get('home', '')) for person in data['people']]
+        family_form.write_all(data)
+        report.write(data, date(2026, 12, 1))
+        root = paths.data_root()
+        (root / 'broker-search' / 'ana-cole').mkdir(parents=True)
+        (root / 'broker-search' / 'ana-cole' / 'one.png').write_bytes(b'x')
+        return root
+
+    def test_the_combined_forms_and_the_quarterly_report_are_written_again_without_the_deleted_people(self):
+        root = self._printed_files()
+        combined, quarterly = root / 'forms' / 'all.html', root / 'reports' / '2026-Q4.html'
+        self.assertIn('Ana Cole', combined.read_text())
+        self.assertIn('Ana Cole', quarterly.read_text())
+        self.nia.post('/leave/', {'confirm': 'on'})
+        for file in (combined, quarterly):
+            text = file.read_text()
+            self.assertNotIn('Ana Cole', text, file.name)
+            self.assertNotIn('Nia Cole', text, file.name)
+            self.assertIn('Omar Diaz', text, file.name)
+        self.assertFalse((root / 'forms' / 'ana-cole.html').exists())
+        self.assertFalse((root / 'broker-search' / 'ana-cole').exists())
+
+    def test_a_run_that_is_going_blocks_the_button_on_the_server_not_only_on_the_page(self):
+        Job.objects.create(kind='search', person_slug='ana-cole', state='running')
+        self.assertIn('has not finished', self.nia.post('/leave/', {'confirm': 'on'}, follow=True).content.decode())
+        self.assertTrue(User.objects.filter(email='nia.cole@example.com').exists())
+        self.assertTrue(self.folder.exists())
+
+    def test_a_run_left_running_by_a_restart_does_not_hold_the_button_forever(self):
+        job = Job.objects.create(kind='search', person_slug='ana-cole', state='running')
+        Job.objects.filter(pk=job.pk).update(created=timezone.now() - timedelta(hours=2))
+        self.assertNotIn('has not finished', self.nia.get('/leave/').content.decode())
+        self.nia.post('/leave/', {'confirm': 'on'})
+        self.assertFalse(User.objects.filter(email='nia.cole@example.com').exists())
+        self.assertFalse(Job.objects.filter(person_slug='ana-cole').exists())
+
+    def test_a_failure_while_deleting_rows_changes_nothing_and_pressing_again_finishes(self):
+        with mock.patch('family_site.portal.leaving.Activity') as broken:
+            broken.objects.filter.side_effect = RuntimeError('disk full')
+            with self.assertRaises(RuntimeError):
+                self.nia.post('/leave/', {'confirm': 'on'})
+        self.assertEqual(Removal.objects.filter(person_slug='ana-cole').count(), 1)
+        self.assertTrue(self.folder.exists())
+        self.assertIn('Ana Cole', [person['name'] for person in household.load()[0]['people']])
+        self.nia.post('/leave/', {'confirm': 'on'})
+        self.assertEqual(Removal.objects.filter(person_slug='ana-cole').count(), 0)
+        self.assertFalse(self.folder.exists())
+        self.assertFalse(User.objects.filter(email='nia.cole@example.com').exists())
+
     def test_a_viewer_who_also_views_another_household_keeps_that_access(self):
         ana = User.objects.get(email='ana.view@example.com')
         ViewAccess.objects.create(user=ana, person_slug='rosa-diaz')
         self.nia.post('/leave/', {'confirm': 'on'})
         self.assertTrue(User.objects.filter(email='ana.view@example.com').exists())
         self.assertEqual(list(ViewAccess.objects.filter(user=ana).values_list('person_slug', flat=True)), ['rosa-diaz'])
+
+
+class TheCodePageDoesNotRevealWhoHasAnAccount(Joining):
+    def page_after(self, address, wrong='000000'):
+        client = Client()
+        self.ask(client, address)
+        shown = client.get('/sign-up/code/').content.decode()
+        wrong_reply = client.post('/sign-up/code/', {'code': wrong}, follow=True).content.decode()
+        return client, re.sub(r'name="csrfmiddlewaretoken" value="[^"]+"', '', shown), wrong_reply
+
+    def test_a_new_address_and_one_with_an_account_get_the_same_page_and_the_same_refusal(self):
+        _, new_page, new_wrong = self.page_after('nia.cole@example.com')
+        _, old_page, old_wrong = self.page_after(OPERATOR_MAILBOX)
+        self.assertEqual(new_page.replace('nia.cole@example.com', 'X'), old_page.replace(OPERATOR_MAILBOX, 'X'))
+        self.assertIn('That code is not right.', new_wrong)
+        self.assertIn('That code is not right.', old_wrong)
+
+    def test_an_address_with_an_account_is_sent_back_to_sign_up_after_three_wrong_tries_like_a_new_one(self):
+        for address in ('nia.cole@example.com', OPERATOR_MAILBOX):
+            client = Client()
+            self.ask(client, address)
+            replies = [client.post('/sign-up/code/', {'code': '000000'}) for _ in range(3)]
+            self.assertEqual(replies[-1].status_code, 302, address)
+            self.assertIn('/sign-up/', replies[-1]['Location'], address)
+
+    def test_mail_a_new_code_works_and_the_old_code_stops_working(self):
+        client = Client()
+        self.ask(client, 'nia.cole@example.com')
+        first = code_in(mail.outbox[-1])
+        reply = client.post('/sign-up/code/', {'step': 'again'}, follow=True)
+        self.assertIn('a new code is on its way', reply.content.decode())
+        self.assertEqual(len(mail.outbox), 2)
+        second = code_in(mail.outbox[-1])
+        if first != second:
+            client.post('/sign-up/code/', {'code': first})
+            self.assertFalse(User.objects.filter(email='nia.cole@example.com').exists())
+        client.post('/sign-up/code/', {'code': second})
+        self.assertTrue(User.objects.filter(email='nia.cole@example.com').exists())
+
+    def test_mail_a_new_code_reads_the_same_for_an_address_that_has_an_account(self):
+        client = Client()
+        self.ask(client, OPERATOR_MAILBOX)
+        reply = client.post('/sign-up/code/', {'step': 'again'}, follow=True)
+        self.assertIn('If that address can sign up, a new code is on its way.', reply.content.decode())
+        self.assertEqual(len(mail.outbox), 2)
+
+    def test_mail_a_new_code_does_not_crash_when_the_address_gained_an_account_meanwhile(self):
+        client = Client()
+        self.ask(client, 'nia.cole@example.com')
+        accounts.create_account('nia.cole@example.com', Profile.MEMBER, invited_by=self.operator)
+        reply = client.post('/sign-up/code/', {'step': 'again'}, follow=True)
+        self.assertEqual(reply.status_code, 200)
+        self.assertIn('on its way', reply.content.decode())
+        self.assertEqual(User.objects.filter(email='nia.cole@example.com').count(), 1)
+        self.assertNotRegex(mail.outbox[-1].body, r'\b\d{6}\b')
+
+
+class RefusalsReadTheSame(SiteCase):
+    def setUp(self):
+        super().setUp()
+        self.sam = self.make_member('sam@example.com', 'Sam Ortiz')
+        self.make_member('dana@example.com', 'Dana Nair')
+
+    def refusals_for(self):
+        accounts.create_account('lee@example.com', Profile.MEMBER, invited_by=self.operator)
+        details = self.sign_in('lee@example.com').post('/me/', dict(DETAILS, name='Dana Nair', emails='x@example.com', mailbox='lee@example.com'), follow=True)
+        relative = self.add_relative(self.sam, 'Avery Example', 'a@example.com', follow=True)
+        helper = self.sam.post('/team/helpers/invite/', {'email': 'dana@example.com'}, follow=True)
+        return [reply.content.decode() for reply in (details, relative, helper)]
+
+    def test_a_name_or_address_held_elsewhere_gets_one_neutral_sentence_on_every_form(self):
+        pages = self.refusals_for()
+        self.assertEqual(len(pages), 3)
+        for page, form in zip(pages, ('details', 'relative', 'helper')):
+            self.assertIn(hh.TAKEN, page, form)
+            self.assertNotIn('another household', page)
+            self.assertNotIn('already has an account', page)
+
+    def test_a_member_is_refused_only_five_times_a_day(self):
+        for _ in range(refusals.PER_DAY):
+            self.assertIn(hh.TAKEN, self.sam.post('/team/helpers/invite/', {'email': 'dana@example.com'}, follow=True).content.decode())
+        reply = self.sam.post('/team/helpers/invite/', {'email': 'dana@example.com'}, follow=True).content.decode()
+        self.assertIn(refusals.TOO_MANY, reply)
+        self.assertNotIn(hh.TAKEN, reply)
+        Refusal.objects.update(created=timezone.now() - timedelta(days=2))
+        self.assertIn(hh.TAKEN, self.sam.post('/team/helpers/invite/', {'email': 'dana@example.com'}, follow=True).content.decode())

@@ -4,6 +4,7 @@ import contextlib
 import os
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 from . import ROOT, lookup
@@ -268,22 +269,30 @@ def waiting(person):
             raise HouseholdError('Could not read what waits in ' + person['name'] + '’s folder: ' + _short(problem)) from problem
 
 
+# FDB_HOME is one value for the whole process, so only one thread at a time may point it at a person's folder.
+_FOLDER_LOCK = threading.RLock()
+
+
 @contextlib.contextmanager
-def _in_folder(home):
+def in_folder(home):
     """The letters tool's own modules in this process, reading this person's folder.
 
     The tool reads FDB_HOME each time it opens a file, so it is set only for the reading and put back after.
     """
-    _source_on_path()
-    previous = os.environ.get('FDB_HOME')
-    os.environ['FDB_HOME'] = str(home)
-    try:
-        yield
-    finally:
-        if previous is None:
-            os.environ.pop('FDB_HOME', None)
-        else:
-            os.environ['FDB_HOME'] = previous
+    with _FOLDER_LOCK:
+        _source_on_path()
+        previous = os.environ.get('FDB_HOME')
+        os.environ['FDB_HOME'] = str(home)
+        try:
+            yield
+        finally:
+            if previous is None:
+                os.environ.pop('FDB_HOME', None)
+            else:
+                os.environ['FDB_HOME'] = previous
+
+
+_in_folder = in_folder
 
 
 def _source_on_path():

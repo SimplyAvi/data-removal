@@ -111,17 +111,17 @@ class OwnDetailsCannotTakeOverTests(SiteCase):
 
     def test_the_operators_name_is_refused_and_their_record_is_untouched(self):
         before = self.person('Avery Example')
-        self.assertContains(self.details('Avery Example'), 'already in the household')
+        self.assertContains(self.details('Avery Example'), 'That could not be used')
         self.assertEqual(self.person('Avery Example'), before)
         self.assertEqual(Profile.objects.get(user__email='dana@example.com').person_slug, '')
 
     def test_a_relatives_name_is_refused_and_their_record_is_untouched(self):
         before = self.person('Maria Rivera')
-        self.assertContains(self.details('maria  RIVERA'), 'already in the household')
+        self.assertContains(self.details('maria  RIVERA'), 'That could not be used')
         self.assertEqual(self.person('Maria Rivera'), before)
 
     def test_a_name_that_makes_an_existing_persons_slug_is_refused(self):
-        self.assertContains(self.details('Avery-Example'), 'already in the household')
+        self.assertContains(self.details('Avery-Example'), 'That could not be used')
         self.assertEqual(len(self.household()['people']), 3)
 
 
