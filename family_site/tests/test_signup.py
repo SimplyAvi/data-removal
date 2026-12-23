@@ -513,6 +513,12 @@ class RefusalsReadTheSame(SiteCase):
             self.assertNotIn('another household', page)
             self.assertNotIn('already has an account', page)
 
+    def test_renaming_a_person_to_a_name_held_elsewhere_gets_the_same_sentence_and_counts(self):
+        page = self.sam.post('/people/sam-ortiz/edit/', {'name': 'Dana Nair', 'city': 'Sampleville', 'state': 'California',
+                                                          'emails': 'sam.old@example.com'}, follow=True).content.decode()
+        self.assertIn(hh.TAKEN, page)
+        self.assertEqual(Refusal.objects.count(), 1)
+
     def test_a_member_is_refused_only_five_times_a_day(self):
         for _ in range(refusals.PER_DAY):
             self.assertIn(hh.TAKEN, self.sam.post('/team/helpers/invite/', {'email': 'dana@example.com'}, follow=True).content.decode())

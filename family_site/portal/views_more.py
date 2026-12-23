@@ -10,7 +10,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 
 from family import household, schedule, upstream
 
-from . import accounts, activity, approvals, company_forms, forms, hh, history, jobs, mail, names, new_letters, policy, setup, weekly
+from . import accounts, activity, approvals, company_forms, forms, hh, history, jobs, mail, names, new_letters, policy, refusals, setup, weekly
 from .models import Contact, Job, Profile
 from .views import _person_or_404, _managed
 
@@ -185,7 +185,9 @@ def edit_details(request, slug):
         'aliases': ', '.join(person.get('aliases') or []), 'emails': ', '.join(person.get('emails') or []),
         'approval_email': person.get('approval_email', '')}
     form = forms.EditForm(request.POST or None, initial=initial)
-    if request.method == 'POST' and form.is_valid():
+    if request.method == 'POST' and form.is_valid() and refusals.exhausted(request.user):
+        form.add_error(None, refusals.TOO_MANY)
+    elif request.method == 'POST' and form.is_valid():
         data = form.cleaned_data
         try:
             with hh.session() as record:
@@ -195,6 +197,8 @@ def edit_details(request, slug):
                     approval_email=data['approval_email'] or None)
                 updated = dict(updated)
         except hh.HouseholdError as problem:
+            if isinstance(problem, hh.Taken):
+                refusals.note(request.user)
             form.add_error(None, str(problem))
         else:
             messages.success(request, 'Saved.')

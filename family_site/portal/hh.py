@@ -100,7 +100,7 @@ def _rename(data, person, new_name):
     if new_name == person['name']:
         return
     if any(other is not person and other['name'].casefold() == new_name.casefold() for other in data['people']):
-        raise HouseholdError('Someone with that name is already in the household.')
+        raise Taken()
     old_name = person['name']
     person['name'] = new_name
     # A relative's letters are sent from a member's mailbox, found by that member's name.
