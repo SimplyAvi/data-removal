@@ -62,3 +62,9 @@ def phone_page(to, agent_name, person_name, token, titles):
           + '\n'.join('- ' + title for title in titles) + '\n\n'
           'Open this page on your phone to see how, and press Done on each one as you finish it:\n' + _url('phone_shared', token) + '\n\n'
           'The link works for 30 days and shows only these steps.\n')
+
+
+def invite_helper(to, member_name):
+    _send(to, 'You are invited to help on the family removal site',
+          'Hi,\n\n' + hh.first_name(member_name) + ' asked you to help manage their household, and the administrator approved it.\n'
+          'Sign in with this email address at ' + _url('account_login') + ' and you get a 6-digit code by mail. There is no password.\n')

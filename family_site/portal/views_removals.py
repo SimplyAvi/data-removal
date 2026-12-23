@@ -4,10 +4,10 @@ from django.contrib import messages
 from django.shortcuts import redirect
 from django.views.decorators.http import require_POST
 
-from . import hh, removals
+from . import hh, policy, removals
 from .models import Job
 from .plain import day_words
-from .views import _managed, ready
+from .views import _managed
 from .views_search import _may_search, _running
 
 
@@ -18,7 +18,7 @@ def _row_id(request):
         return 0
 
 
-@ready
+@policy.guard('person_manage')
 @require_POST
 def submitted(request, slug):
     person = _managed(request, slug)
@@ -35,7 +35,7 @@ def submitted(request, slug):
     return redirect('person', slug=slug)
 
 
-@ready
+@policy.guard('person_manage')
 @require_POST
 def through_pass(request, slug):
     person = _managed(request, slug)
@@ -53,7 +53,7 @@ def through_pass(request, slug):
     return redirect('job', job_id=job.pk)
 
 
-@ready
+@policy.guard('person_manage')
 @require_POST
 def recheck(request, slug):
     person = _managed(request, slug)

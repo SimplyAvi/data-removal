@@ -13,10 +13,10 @@ from django.views.decorators.http import require_http_methods, require_POST
 
 from family import contacts, household, stop
 
-from . import approvals, forms, hh, mail, notify, scope, stopsend
+from . import activity, approvals, forms, hh, mail, notify, policy, scope, stopsend
 from .approvals import _digest
 from .models import Contact, PhoneLink
-from .views import _managed, _person_or_404, ready
+from .views import _managed, _person_or_404
 
 PHONE_LINK_DAYS = 30
 PHONE_LINKS_PER_DAY = 3
@@ -57,12 +57,12 @@ def _page(request, slug, contact_form=None):
     })
 
 
-@ready
+@policy.guard('person_read')
 def stop_page(request, slug):
     return _page(request, slug)
 
 
-@ready
+@policy.guard('person_manage')
 @require_POST
 def contact_add(request, slug):
     person = _managed(request, slug)
@@ -70,10 +70,12 @@ def contact_add(request, slug):
     if not form.is_valid():
         return _page(request, slug, form)
     saved = stopsend.handle(request.user, person, form.cleaned_data)
+    if saved.acted:
+        activity.record(request.user, 'sent', person=person, detail='Sent a stop request for ' + hh.first_name(person['name']))
     return redirect(reverse('stop', kwargs={'slug': slug}) + '?logged=' + str(saved.pk) + '#logged')
 
 
-@ready
+@policy.guard('person_manage')
 @require_POST
 def contact_answer(request, slug, contact_id):
     _managed(request, slug)
@@ -86,14 +88,14 @@ def contact_answer(request, slug, contact_id):
     return redirect(reverse('stop', kwargs={'slug': slug}) + '#follow-ups')
 
 
-@ready
+@policy.guard('person_manage')
 def contact_letter(request, slug, contact_id):
     person = _managed(request, slug)
     item = get_object_or_404(Contact, pk=contact_id, person_slug=slug, outcome='letter')
     return render(request, 'portal/contact_letter.html', {'person': person, 'item': item, 'stamp': contacts.STAMP})
 
 
-@ready
+@policy.guard('person_manage')
 @require_POST
 def stop_mark(request, slug):
     _managed(request, slug)
@@ -107,7 +109,7 @@ def stop_mark(request, slug):
     return redirect('stop', slug=slug)
 
 
-@ready
+@policy.guard('person_manage')
 @require_POST
 def stop_profile(request, slug):
     _managed(request, slug)
@@ -126,13 +128,13 @@ def stop_profile(request, slug):
     return redirect('stop', slug=slug)
 
 
-@ready
+@policy.guard('person_read')
 def phone_print(request, slug):
     person, _agent = _person_or_404(request, slug)
     return render(request, 'portal/phone_print.html', {'person': person, 'rows': stop.phone_steps(person)})
 
 
-@ready
+@policy.guard('person_manage')
 @require_POST
 def phone_send(request, slug):
     person = _managed(request, slug)
@@ -157,11 +159,12 @@ def phone_send(request, slug):
     except mail.MailError as problem:
         messages.error(request, 'The mail did not go out: ' + str(problem))
         return redirect('stop', slug=slug)
+    activity.record(request.user, 'sent', person=person, detail='Mailed the phone steps page to ' + hh.first_name(person['name']))
     messages.success(request, 'The phone page was mailed to ' + address + '.')
     return redirect('stop', slug=slug)
 
 
-@ready
+@policy.guard('resign_all')
 @require_POST
 def resign_all(request):
     """Mail each signed relative a new approval link for the wider permission."""
@@ -184,6 +187,7 @@ def _link(token):
     return link
 
 
+@policy.public
 @require_http_methods(['GET', 'POST'])
 def phone_shared(request, token):
     link = _link(token)

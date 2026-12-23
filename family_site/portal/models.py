@@ -4,14 +4,20 @@ from django.db import models
 
 class Profile(models.Model):
     """What an account may do. The household record (household.json) is the only record of people."""
-    OPERATOR, MEMBER, VIEWER = 'operator', 'member', 'viewer'
-    ROLES = [(OPERATOR, 'operator'), (MEMBER, 'member'), (VIEWER, 'viewer')]
+    ADMINISTRATOR, MEMBER, HELPER, VIEWER = 'administrator', 'member', 'helper', 'viewer'
+    ROLES = [(ADMINISTRATOR, 'administrator'), (MEMBER, 'member'), (HELPER, 'helper'), (VIEWER, 'viewer')]
+    DIY, WE_HANDLE = 'diy', 'we_handle'
 
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='profile')
-    role = models.CharField(max_length=10, choices=ROLES)
+    role = models.CharField(max_length=14, choices=ROLES)
     # The slug of this account's own person in household.json. Empty until a member has entered their details.
     person_slug = models.CharField(max_length=60, blank=True, default='')
     invited_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
+    # A helper manages the household of the member named here. Removing the member removes the helper.
+    helps = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.CASCADE, related_name='helpers')
+    # A member's household lets the administrator open its personal details only while this is on or the plan is We handle it.
+    shares_with_admin = models.BooleanField(default=False)
+    plan = models.CharField(max_length=10, default=DIY)
     created = models.DateTimeField(auto_now_add=True)
 
 
@@ -140,3 +146,43 @@ class Removal(models.Model):
     class Meta:
         unique_together = [('person_slug', 'site_key')]
         ordering = ['site_name']
+
+
+class HelperRequest(models.Model):
+    """A member's wish to add a second manager. Nothing is mailed and no account exists until the administrator approves."""
+    PENDING, APPROVED, DECLINED = 'pending', 'approved', 'declined'
+    member = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='helper_requests')
+    email = models.EmailField()
+    state = models.CharField(max_length=10, default=PENDING)
+    decided_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
+    created = models.DateTimeField(auto_now_add=True)
+    decided = models.DateTimeField(null=True, blank=True)
+
+
+class Activity(models.Model):
+    """One thing that happened, kept for the people allowed to read it. Wording names first names and never carries a code or a letter."""
+    kind = models.CharField(max_length=24, db_index=True)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
+    actor_email = models.CharField(max_length=254, blank=True, default='')
+    # The slug of the person at the head of the household it happened in, and of the person it concerns.
+    household = models.CharField(max_length=60, blank=True, default='', db_index=True)
+    person_slug = models.CharField(max_length=60, blank=True, default='', db_index=True)
+    detail = models.CharField(max_length=300, blank=True, default='')
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created', '-id']
+
+
+class Confirmation(models.Model):
+    """A fresh mailed code that proves the person at the keyboard still owns the mailbox. Only a digest is stored."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='confirmations')
+    code_digest = models.CharField(max_length=64)
+    created = models.DateTimeField(auto_now_add=True)
+    attempts = models.PositiveIntegerField(default=0)
+
+
+class Setting(models.Model):
+    """A value the administrator sets, such as the price of a plan."""
+    key = models.CharField(max_length=40, unique=True)
+    value = models.CharField(max_length=200, blank=True, default='')

@@ -72,17 +72,17 @@ def find(data, name):
 
 def eligible(data):
     """The operator and a member who set themselves up on their own mailbox run for themselves.
-    Everyone else needs a recorded signature.
+    Everyone else needs a recorded signature. A person who withdrew their permission is skipped until they sign again.
 
     policy.md section 8 allows use for yourself or a person who asked you to act
     for them. A missing signature means that ask is not on record, so run skips them.
     """
     chosen = []
     operator = captain(data)
-    if operator:
+    if operator and not operator.get('withdrawn'):
         chosen.append(operator)
     for person in data['people']:
-        if person.get('role') == 'captain':
+        if person.get('role') == 'captain' or person.get('withdrawn'):
             continue
         if person.get('signed_on') or person.get('self'):
             chosen.append(person)
@@ -229,6 +229,7 @@ def record_signature(person, source, when=None, wording=1):
         number += 1
     shutil.copyfile(source, target)
     target.chmod(0o600)
+    person.pop('withdrawn', None)
     person['signed_on'] = when
     person['signed_file'] = str(target)
     person['signed_scope'] = wording

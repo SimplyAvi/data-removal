@@ -7,9 +7,9 @@ from django.views.decorators.http import require_http_methods, require_POST
 
 from family import household
 
-from . import brokers, forms, hh, jobs, listings, scope, searches
+from . import brokers, forms, hh, jobs, listings, policy, scope, searches
 from .models import Job, Profile
-from .views import _managed, _person_or_404, ready
+from .views import _managed, _person_or_404
 
 # Results pages show the saved page pictures, which the site's default policy (no images) would hide.
 PAGE_POLICY = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
@@ -35,12 +35,12 @@ def _state(record):
 
 def _starter(request):
     with hh.session() as data:
-        mine = hh.person_by_slug(data, request.user.profile.person_slug) or (
-            household.captain(data) if request.user.profile.role == Profile.OPERATOR else None)
+        mine = hh.person_by_slug(data, policy.own_household(request.user)) or (
+            household.captain(data) if request.user.profile.role == Profile.ADMINISTRATOR else None)
         return mine['name'] if mine else request.user.email
 
 
-@ready
+@policy.guard('person_manage')
 @require_POST
 def start(request, slug):
     person = _managed(request, slug)
@@ -73,7 +73,7 @@ def _rows(record):
     return rows
 
 
-@ready
+@policy.guard('person_read')
 def history_page(request, slug):
     person, _agent = _person_or_404(request, slug)
     manage = scope.can_manage(request.user, person)
@@ -85,7 +85,7 @@ def history_page(request, slug):
     return render(request, 'portal/search_history.html', context)
 
 
-@ready
+@policy.guard('person_read')
 def search_page(request, slug, search_id):
     person, _agent = _person_or_404(request, slug)
     record = searches.load(slug, search_id)
@@ -101,7 +101,7 @@ def search_page(request, slug, search_id):
     return response
 
 
-@ready
+@policy.guard('person_read')
 def search_for_job(request, slug, job_id):
     person, _agent = _person_or_404(request, slug)
     record = next((item for item in searches.all_for(slug) if item.get('job') == job_id), None)
@@ -110,7 +110,7 @@ def search_for_job(request, slug, job_id):
     return redirect('search', slug=person['slug'], search_id=record['id'])
 
 
-@ready
+@policy.guard('person_read')
 def copy(request, slug, search_id, name):
     person, _agent = _person_or_404(request, slug)
     path = searches.copy_path(person['slug'], search_id, name)
@@ -123,7 +123,7 @@ def copy(request, slug, search_id, name):
     return response
 
 
-@ready
+@policy.guard('person_manage')
 @require_POST
 def keep(request, slug, search_id):
     """Save the ticked names and addresses. Only what the search offered is accepted."""
@@ -153,7 +153,7 @@ def keep(request, slug, search_id):
     return redirect('person', slug=slug)
 
 
-@ready
+@policy.guard('person_manage')
 @require_http_methods(['GET', 'POST'])
 def addresses(request, slug):
     person = _managed(request, slug)

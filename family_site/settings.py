@@ -48,6 +48,7 @@ MIDDLEWARE = [
     'django.contrib.messages.middleware.MessageMiddleware',
     'allauth.account.middleware.AccountMiddleware',
     'family_site.portal.middleware.Headers',
+    'family_site.portal.policy.RefuseUnguarded',
 ]
 ROOT_URLCONF = 'family_site.urls'
 WSGI_APPLICATION = 'family_site.wsgi.application'
@@ -93,6 +94,7 @@ ACCOUNT_RATE_LIMITS = {
     'signup': '5/m/ip',
 }
 
+# The longest a session lasts; a sign-in sets its own length (12 hours for the administrator) in portal/security.py.
 SESSION_COOKIE_AGE = 14 * 24 * 3600
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = 'Lax'

@@ -1,0 +1,433 @@
+"""Roles and access: one deny-by-default policy that every page calls on the server.
+
+Intent: the captain's brief for the roles-access piece of the family site plan. Four roles (administrator, member,
+helper who is added with the administrator's approval, and a relative who views); the administrator sees counts and
+progress for every household and personal details only where a household shares or is on We handle it; removing an
+account ends its sign-ins at once; a relative can withdraw their own permission; each role reads its own share of the
+activity record; a sensitive change needs a code mailed within the last 15 minutes of sign-in; administrator sign-ins
+last 12 hours and the others 14 days; the administrator role can be handed to a member so the site never has none;
+a page that no role is allowed to reach answers "not found".
+"""
+
+from datetime import timedelta
+
+from django.contrib.sessions.models import Session
+from django.core import mail
+from django.test import Client
+from django.urls import get_resolver, reverse
+from django.utils import timezone
+
+from family import household
+from family_site.portal import accounts, policy, security
+from family_site.portal.models import Activity, HelperRequest, Profile, ViewAccess
+
+from .support import OPERATOR_MAILBOX, SiteCase, code_in
+
+ADMIN, SAM, DANA, HELPER, VIEWER, NOBODY = 'admin', 'sam', 'dana', 'helper', 'viewer', 'nobody'
+MARIA = 'maria-rivera'
+
+
+class Households(SiteCase):
+    """Avery runs the site. Sam and Dana are members of two households. Maria is Sam's relative and views her own page.
+    Casey is Sam's helper, approved by Avery."""
+
+    def setUp(self):
+        super().setUp()
+        self.sam = self.make_member('sam@example.com', 'Sam Rivera')
+        self.dana = self.make_member('dana@example.com', 'Dana Cole')
+        self.add_relative(self.sam, 'Maria Rivera', 'maria@example.com')
+        self.admin = self.sign_in(OPERATOR_MAILBOX)
+        self.sam.post('/team/helpers/invite/', {'email': 'casey@example.com'})
+        self.request = HelperRequest.objects.get(email='casey@example.com')
+        self.admin.post('/team/helpers/%d/approve/' % self.request.pk)
+        self.helper = self.sign_in('casey@example.com')
+        self.sam.post('/people/%s/invite/' % MARIA, {'email': 'maria@example.com'})
+        self.viewer = self.sign_in('maria@example.com')
+        self.clients = {ADMIN: self.admin, SAM: self.sam, DANA: self.dana, HELPER: self.helper, VIEWER: self.viewer}
+
+    def sign_off(self, signed_on='2026-12-01'):
+        data, file = household.load()
+        household.find(data, 'Maria Rivera')['signed_on'] = signed_on
+        household.save(data, file)
+
+    def share(self, on=True):
+        profile = Profile.objects.get(user__email='sam@example.com')
+        profile.shares_with_admin = on
+        profile.save()
+
+
+class RoleByUrlTable(Households):
+    """Each URL, who may reach it, and a request that proves everyone else gets 404."""
+
+    # (url name, arguments, method, roles that reach it)
+    def table(self):
+        everyone = {ADMIN, SAM, DANA, HELPER, VIEWER}
+        managers = {ADMIN, SAM, DANA, HELPER}
+        household_only = {SAM, HELPER}
+        slug = {'slug': MARIA}
+        return [
+            ('index', {}, 'get', everyone),
+            ('activity', {}, 'get', everyone),
+            ('confirm', {}, 'get', everyone),
+            ('team', {}, 'get', managers),
+            ('add_relative', {}, 'get', managers),
+            ('my_details', {}, 'get', {SAM, DANA}),
+            ('my_mailbox', {}, 'get', {ADMIN, SAM, DANA}),
+            ('invite_member', {}, 'post', {ADMIN}),
+            ('invite_helper', {}, 'post', {SAM, DANA}),
+            ('decide_helper', {'request_id': self.request.pk, 'decision': 'decline'}, 'post', {ADMIN}),
+            ('share_household', {}, 'post', {SAM, DANA}),
+            ('hand_over', {}, 'post', {ADMIN}),
+            ('set_price', {}, 'post', {ADMIN}),
+            ('weekly_on', {}, 'post', {ADMIN}),
+            ('weekly_off', {}, 'post', {ADMIN}),
+            ('resign_all', {}, 'post', managers),
+            ('person', slug, 'get', {ADMIN, SAM, HELPER, VIEWER}),
+            ('history', slug, 'get', {SAM, HELPER, VIEWER}),
+            ('stop', slug, 'get', {SAM, HELPER, VIEWER}),
+            ('first_companies', slug, 'get', {SAM, HELPER, VIEWER}),
+            ('searches', slug, 'get', {SAM, HELPER, VIEWER}),
+            ('search', dict(slug, search_id='20261201-000000'), 'get', {SAM, HELPER, VIEWER}),
+            ('search_copy', dict(slug, search_id='20261201-000000', name='page.html'), 'get', {SAM, HELPER, VIEWER}),
+            ('search_for_job', dict(slug, job_id=1), 'get', {SAM, HELPER, VIEWER}),
+            ('phone_print', slug, 'get', {SAM, HELPER, VIEWER}),
+            ('edit_details', slug, 'get', household_only),
+            ('suggestions', slug, 'get', household_only),
+            ('forms', slug, 'get', household_only),
+            ('past_addresses', slug, 'get', household_only),
+            ('send_approval', slug, 'post', household_only),
+            ('upload_scan', slug, 'post', household_only),
+            ('invite_viewer', slug, 'post', household_only),
+            ('send_letters', slug, 'post', household_only),
+            ('answer_new_letters', slug, 'post', household_only),
+            ('add_variants', slug, 'post', household_only),
+            ('form_submitted', slug, 'post', household_only),
+            ('form_problem', slug, 'post', household_only),
+            ('set_pace', slug, 'post', {ADMIN}),
+            ('start_search', slug, 'post', household_only),
+            ('removal_submitted', slug, 'post', household_only),
+            ('removal_pass', slug, 'post', household_only),
+            ('removal_recheck', slug, 'post', household_only),
+            ('stop_mark', slug, 'post', household_only),
+            ('stop_profile', slug, 'post', household_only),
+            ('contact_add', slug, 'post', household_only),
+            ('phone_send', slug, 'post', household_only),
+            ('withdraw', slug, 'post', {VIEWER}),
+            ('remove_account', {'user_id': self.viewer_user().pk}, 'post', {ADMIN, SAM, HELPER}),
+        ]
+
+    def viewer_user(self):
+        return accounts.find('maria@example.com')
+
+    def test_every_role_outside_a_pages_reach_gets_not_found(self):
+        self.sign_off()
+        seen = 0
+        for name, kwargs, method, reach in self.table():
+            url = reverse(name, kwargs=kwargs)
+            for who, client in self.clients.items():
+                if who in reach or name == 'withdraw':
+                    continue
+                reply = getattr(client, method)(url, {})
+                seen += 1
+                self.assertEqual(reply.status_code, 404, '%s %s %s should be 404 for %s' % (method, name, url, who))
+        self.assertGreater(seen, 100)
+
+    def test_pages_inside_a_roles_reach_are_not_refused(self):
+        for name in ('index', 'activity', 'team', 'add_relative', 'my_mailbox', 'person', 'history', 'stop', 'forms', 'edit_details'):
+            for entry in self.table():
+                if entry[0] != name or entry[2] != 'get':
+                    continue
+                for who in entry[3]:
+                    reply = self.clients[who].get(reverse(name, kwargs=entry[1]))
+                    self.assertEqual(reply.status_code, 200, '%s should reach %s' % (who, name))
+
+    def test_withdraw_is_for_the_person_themselves_only(self):
+        self.sign_off()
+        for who in (ADMIN, SAM, DANA, HELPER):
+            self.assertEqual(self.clients[who].post(reverse('withdraw', kwargs={'slug': MARIA})).status_code, 404, who)
+        self.assertEqual(self.viewer.post(reverse('withdraw', kwargs={'slug': MARIA})).status_code, 302)
+
+    def test_nobody_signed_in_is_sent_to_sign_in_not_shown_a_page(self):
+        reply = Client().get('/people/%s/' % MARIA)
+        self.assertEqual(reply.status_code, 302)
+        self.assertIn('/sign-in/', reply['Location'])
+
+    def test_every_page_of_the_site_is_wrapped_by_a_policy_action_or_marked_public(self):
+        unguarded = []
+
+        def walk(patterns, prefix=''):
+            for pattern in patterns:
+                if hasattr(pattern, 'url_patterns'):
+                    walk(pattern.url_patterns, prefix + str(pattern.pattern))
+                else:
+                    view = pattern.callback
+                    if not getattr(view, 'policy_action', None) and not (view.__module__ or '').startswith('allauth'):
+                        unguarded.append(prefix + str(pattern.pattern))
+        walk(get_resolver().url_patterns)
+        self.assertEqual(unguarded, [])
+        self.assertIn(policy.RULES['weekly_run'].roles, [frozenset({policy.ADMIN})])
+
+    def test_a_page_no_policy_wraps_answers_not_found(self):
+        from django.http import Http404
+        with self.assertRaises(Http404):
+            policy.RefuseUnguarded(lambda request: None).process_view(None, lambda request: None, (), {})
+
+
+class ProgressOnlyAdministrator(Households):
+    def test_the_administrator_sees_progress_but_no_personal_details_of_a_household_that_does_not_share(self):
+        home = self.admin.get('/').content.decode()
+        self.assertNotIn('Sam Rivera', home)
+        self.assertNotIn('Maria Rivera', home)
+        self.assertIn('progress only', home)
+        page = self.admin.get('/people/%s/' % MARIA).content.decode()
+        self.assertNotIn('Maria', page)
+        self.assertNotIn('Sampleville', page)
+        self.assertIn('progress and counts only', page)
+        for name in ('stop', 'history', 'searches', 'first_companies', 'forms', 'past_addresses'):
+            self.assertEqual(self.admin.get(reverse(name, kwargs={'slug': MARIA})).status_code, 404, name)
+
+    def test_a_household_that_shares_opens_to_the_administrator_and_each_opening_is_recorded(self):
+        self.share()
+        page = self.admin.get('/people/%s/' % MARIA).content.decode()
+        self.assertIn('Maria Rivera', page)
+        self.assertEqual(self.admin.get('/people/%s/stop/' % MARIA).status_code, 200)
+        opened = Activity.objects.filter(kind='opened', actor__email=OPERATOR_MAILBOX)
+        self.assertEqual(opened.count(), 2)
+        self.assertEqual(opened.first().household, 'sam-rivera')
+
+    def test_even_a_shared_household_is_read_only_for_the_administrator(self):
+        self.share()
+        self.assertEqual(self.admin.post('/people/%s/edit/' % MARIA, {}).status_code, 404)
+        self.assertEqual(self.admin.post('/people/%s/letters/' % MARIA, {}).status_code, 404)
+
+    def test_choosing_we_handle_it_counts_as_sharing(self):
+        Profile.objects.filter(user__email='sam@example.com').update(plan=Profile.WE_HANDLE)
+        self.assertEqual(self.admin.get('/people/%s/stop/' % MARIA).status_code, 200)
+
+    def test_a_member_turns_sharing_on_and_off_and_it_is_recorded(self):
+        self.sam.post('/team/sharing/', {'share': 'on'})
+        self.assertEqual(self.admin.get('/people/%s/stop/' % MARIA).status_code, 200)
+        self.sam.post('/team/sharing/', {})
+        self.assertEqual(self.admin.get('/people/%s/stop/' % MARIA).status_code, 404)
+        self.assertEqual(Activity.objects.filter(kind='shared').count(), 2)
+
+    def test_the_administrators_own_household_is_fully_theirs(self):
+        self.assertEqual(self.admin.get('/people/avery-example/stop/').status_code, 200)
+        self.assertEqual(self.admin.get('/people/avery-example/edit/').status_code, 200)
+
+    def test_another_household_never_reaches_a_relative_it_does_not_share(self):
+        for url in ('/people/%s/' % MARIA, '/people/%s/stop/' % MARIA):
+            self.assertEqual(self.dana.get(url).status_code, 404)
+
+
+class HelpersNeedTheAdministrator(Households):
+    def test_a_helper_request_mails_nobody_and_makes_no_account_until_approved(self):
+        before = len(mail.outbox)
+        self.sam.post('/team/helpers/invite/', {'email': 'riley@example.com'})
+        self.assertEqual(len(mail.outbox), before)
+        self.assertIsNone(accounts.find('riley@example.com'))
+        self.assertEqual(HelperRequest.objects.get(email='riley@example.com').state, 'pending')
+
+    def test_the_administrator_declines_and_nothing_is_created(self):
+        self.sam.post('/team/helpers/invite/', {'email': 'riley@example.com'})
+        ask = HelperRequest.objects.get(email='riley@example.com')
+        before = len(mail.outbox)
+        self.admin.post('/team/helpers/%d/decline/' % ask.pk)
+        self.assertEqual(len(mail.outbox), before)
+        self.assertIsNone(accounts.find('riley@example.com'))
+        self.assertEqual(HelperRequest.objects.get(pk=ask.pk).state, 'declined')
+
+    def test_an_approved_helper_manages_the_household_and_nothing_beyond_it(self):
+        helper = Profile.objects.get(user__email='casey@example.com')
+        self.assertEqual((helper.role, helper.helps.email), ('helper', 'sam@example.com'))
+        self.assertEqual(self.helper.get('/people/%s/edit/' % MARIA).status_code, 200)
+        self.assertEqual(self.helper.get('/people/dana-cole/').status_code, 404)
+
+    def test_a_helper_cannot_invite_or_remove_other_helpers(self):
+        self.assertEqual(self.helper.post('/team/helpers/invite/', {'email': 'riley@example.com'}).status_code, 404)
+        other = self.make_helper('river@example.com')
+        self.assertEqual(self.helper.post('/team/accounts/%d/remove/' % other.pk).status_code, 404)
+
+    def make_helper(self, address):
+        self.sam.post('/team/helpers/invite/', {'email': address})
+        ask = HelperRequest.objects.get(email=address)
+        self.admin.post('/team/helpers/%d/approve/' % ask.pk)
+        return accounts.find(address)
+
+    def test_an_address_with_an_account_cannot_be_asked_as_a_helper(self):
+        self.sam.post('/team/helpers/invite/', {'email': 'dana@example.com'})
+        self.assertFalse(HelperRequest.objects.filter(email='dana@example.com').exists())
+
+
+class RemovalEndsSignIns(Households):
+    def assertSignedOut(self, client):
+        reply = client.get('/')
+        self.assertEqual(reply.status_code, 302)
+        self.assertIn('/sign-in/', reply['Location'])
+
+    def test_removing_a_helper_ends_their_session_at_once(self):
+        self.assertEqual(self.helper.get('/').status_code, 200)
+        helper = accounts.find('casey@example.com')
+        self.assertEqual(self.sam.post('/team/accounts/%d/remove/' % helper.pk).status_code, 302)
+        self.assertSignedOut(self.helper)
+        self.assertIsNone(accounts.find('casey@example.com'))
+
+    def test_the_administrator_removes_a_member_and_the_members_helper_goes_too(self):
+        member = accounts.find('sam@example.com')
+        self.admin.post('/team/accounts/%d/remove/' % member.pk)
+        self.assertSignedOut(self.sam)
+        self.assertSignedOut(self.helper)
+        self.assertIsNone(accounts.find('casey@example.com'))
+
+    def test_a_member_removes_the_viewer_of_their_household_and_the_viewer_is_out(self):
+        viewer = accounts.find('maria@example.com')
+        self.sam.post('/team/accounts/%d/remove/' % viewer.pk)
+        self.assertSignedOut(self.viewer)
+        self.assertFalse(ViewAccess.objects.filter(person_slug=MARIA).exists())
+
+    def test_a_viewer_shared_with_two_households_loses_only_this_ones(self):
+        viewer = accounts.find('maria@example.com')
+        self.add_relative(self.dana, 'Nia Cole', 'nia@example.com')
+        accounts.grant_view(viewer, 'nia-cole', accounts.find('dana@example.com'))
+        self.sam.post('/team/accounts/%d/remove/' % viewer.pk)
+        self.assertEqual(self.viewer.get('/people/nia-cole/').status_code, 200)
+        self.assertEqual(self.viewer.get('/people/%s/' % MARIA).status_code, 404)
+
+    def test_removal_is_each_roles_own_to_do(self):
+        casey = accounts.find('casey@example.com')
+        sam = accounts.find('sam@example.com')
+        avery = accounts.find(OPERATOR_MAILBOX)
+        self.assertEqual(self.dana.post('/team/accounts/%d/remove/' % casey.pk).status_code, 404)
+        self.assertEqual(self.viewer.post('/team/accounts/%d/remove/' % casey.pk).status_code, 404)
+        self.assertEqual(self.sam.post('/team/accounts/%d/remove/' % sam.pk).status_code, 404)
+        self.assertEqual(self.sam.post('/team/accounts/%d/remove/' % avery.pk).status_code, 404)
+        self.assertEqual(self.admin.post('/team/accounts/%d/remove/' % avery.pk).status_code, 404)
+        self.assertIsNotNone(accounts.find(OPERATOR_MAILBOX))
+
+    def test_a_removal_is_recorded_and_the_session_rows_are_gone(self):
+        viewer = accounts.find('maria@example.com')
+        self.sam.post('/team/accounts/%d/remove/' % viewer.pk)
+        self.assertTrue(Activity.objects.filter(kind='removed', actor__email='sam@example.com').exists())
+        left = [s for s in Session.objects.all() if s.get_decoded().get('_auth_user_id') == str(viewer.pk)]
+        self.assertEqual(left, [])
+
+
+class RelativeWithdraws(Households):
+    def test_a_relative_withdraws_and_nothing_runs_for_them_until_they_sign_again(self):
+        self.sign_off()
+        data = household.load()[0]
+        self.assertIn('Maria Rivera', [p['name'] for p in household.eligible(data)])
+        self.viewer.post('/people/%s/withdraw/' % MARIA)
+        data = household.load()[0]
+        self.assertNotIn('Maria Rivera', [p['name'] for p in household.eligible(data)])
+        self.assertIsNone(household.find(data, 'Maria Rivera')['signed_on'])
+        self.assertTrue(Activity.objects.filter(kind='permission', person_slug=MARIA).exists())
+
+    def test_a_member_withdraws_their_own_permission_and_can_start_again(self):
+        self.sam.post('/people/sam-rivera/withdraw/')
+        self.assertNotIn('Sam Rivera', [p['name'] for p in household.eligible(household.load()[0])])
+        self.sam.post('/people/sam-rivera/withdraw/', {'resume': '1'})
+        self.assertIn('Sam Rivera', [p['name'] for p in household.eligible(household.load()[0])])
+
+
+class ActivityRecordPerRole(Households):
+    def lines(self, client):
+        return client.get('/activity/').content.decode()
+
+    def test_each_role_reads_its_own_share_of_the_record(self):
+        self.dana.post('/team/sharing/', {'share': 'on'})
+        admin_page, sam_page, dana_page, viewer_page = (self.lines(c) for c in (self.admin, self.sam, self.dana, self.viewer))
+        self.assertIn('Approved a helper', admin_page)
+        self.assertIn('Now shares details', admin_page)
+        self.assertIn('Approved a helper', sam_page)
+        self.assertNotIn('Now shares details', sam_page)
+        self.assertIn('Now shares details', dana_page)
+        self.assertNotIn('Approved a helper', dana_page)
+        self.assertIn('Invited a viewer', viewer_page)
+        self.assertNotIn('Approved a helper', viewer_page)
+        self.assertNotIn('Now shares details', viewer_page)
+
+    def test_an_invite_a_send_and_a_permission_change_are_all_recorded(self):
+        self.sign_off()
+        self.admin.post('/members/invite/', {'first_name': 'Pat', 'email': 'pat@example.com'})
+        self.viewer.post('/people/%s/withdraw/' % MARIA)
+        kinds = set(Activity.objects.values_list('kind', flat=True))
+        self.assertTrue({'invited', 'helper_asked', 'helper_approved', 'permission'} <= kinds)
+
+
+class FreshCodeAndSessions(Households):
+    def go_stale(self, client):
+        session = client.session
+        session[security.SIGNED_IN_KEY] = (timezone.now() - timedelta(minutes=16)).timestamp()
+        session.save()
+
+    def test_a_stale_sign_in_must_confirm_with_a_mailed_code_before_a_sensitive_change(self):
+        self.go_stale(self.admin)
+        reply = self.admin.post('/members/invite/', {'first_name': 'Pat', 'email': 'pat@example.com'})
+        self.assertRedirects(reply, '/confirm/', fetch_redirect_response=False)
+        self.assertIsNone(accounts.find('pat@example.com'))
+        before = len(mail.outbox)
+        self.admin.post('/confirm/', {'step': 'send'})
+        self.assertEqual(len(mail.outbox), before + 1)
+        wrong = self.admin.post('/confirm/', {'code': '000000' if code_in(mail.outbox[-1]) != '000000' else '111111'})
+        self.assertEqual(wrong.status_code, 200)
+        self.admin.post('/confirm/', {'code': code_in(mail.outbox[-1])})
+        self.admin.post('/members/invite/', {'first_name': 'Pat', 'email': 'pat@example.com'})
+        self.assertIsNotNone(accounts.find('pat@example.com'))
+
+    def test_each_sensitive_action_asks_for_the_code_when_stale(self):
+        cases = [
+            (self.admin, '/members/invite/', {'first_name': 'Pat', 'email': 'pat@example.com'}),
+            (self.admin, '/weekly/on/', {}),
+            (self.admin, '/weekly/off/', {}),
+            (self.admin, '/team/handover/', {'member': accounts.find('sam@example.com').pk}),
+            (self.admin, '/team/price/', {'price': '2'}),
+            (self.admin, '/team/helpers/%d/decline/' % self.request.pk, {}),
+            (self.admin, '/team/accounts/%d/remove/' % accounts.find('dana@example.com').pk, {}),
+            (self.sam, '/team/helpers/invite/', {'email': 'riley@example.com'}),
+            (self.sam, '/team/sharing/', {'share': 'on'}),
+            (self.sam, '/people/%s/invite/' % MARIA, {'email': 'new@example.com'}),
+            (self.sam, '/me/mailbox/', {'app_password': 'stand-in-app-password-1'}),
+        ]
+        for client, url, data in cases:
+            self.go_stale(client)
+            reply = client.post(url, data)
+            self.assertEqual((url, reply.status_code, reply['Location']), (url, 302, '/confirm/'))
+        self.assertIsNone(accounts.find('pat@example.com'))
+        self.assertIsNotNone(accounts.find('dana@example.com'))
+        self.assertTrue(self.household()['people'])
+
+    def test_reading_a_page_never_asks_for_a_code(self):
+        self.go_stale(self.admin)
+        self.assertEqual(self.admin.get('/team/').status_code, 200)
+
+    def test_sessions_last_twelve_hours_for_the_administrator_and_fourteen_days_for_everyone_else(self):
+        self.assertAlmostEqual(self.admin.session.get_expiry_age(), 12 * 3600, delta=60)
+        for who in (SAM, HELPER, VIEWER):
+            self.assertAlmostEqual(self.clients[who].session.get_expiry_age(), 14 * 24 * 3600, delta=60, msg=who)
+
+
+class HandOverTheAdministratorRole(Households):
+    def administrators(self):
+        return list(Profile.objects.filter(role=Profile.ADMINISTRATOR).values_list('user__email', flat=True))
+
+    def test_the_role_moves_to_a_member_and_the_site_always_has_one_administrator(self):
+        sam = accounts.find('sam@example.com')
+        self.admin.post('/team/handover/', {'member': sam.pk})
+        self.assertEqual(self.administrators(), ['sam@example.com'])
+        self.assertEqual(Profile.objects.get(user__email=OPERATOR_MAILBOX).role, 'member')
+        self.assertEqual(household.captain(self.household())['name'], 'Sam Rivera')
+        self.assertEqual(self.sam.get('/').status_code, 302)
+        fresh = self.sign_in('sam@example.com')
+        self.assertEqual(fresh.get('/team/').status_code, 200)
+        self.assertAlmostEqual(fresh.session.get_expiry_age(), 12 * 3600, delta=60)
+
+    def test_the_old_administrators_sign_in_ends_and_they_can_no_longer_run_the_site(self):
+        self.admin.post('/team/handover/', {'member': accounts.find('sam@example.com').pk})
+        again = self.sign_in(OPERATOR_MAILBOX)
+        self.assertEqual(again.post('/weekly/on/').status_code, 404)
+
+    def test_only_a_member_with_details_can_take_the_role(self):
+        for target in (accounts.find('casey@example.com'), accounts.find('maria@example.com')):
+            self.admin.post('/team/handover/', {'member': target.pk})
+        self.assertEqual(self.administrators(), [OPERATOR_MAILBOX])

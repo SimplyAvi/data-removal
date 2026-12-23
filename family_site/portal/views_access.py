@@ -1,0 +1,252 @@
+"""People and access: helpers and their approval, removing an account, sharing with the administrator, handing over the
+administrator role, the price, the activity record, a viewer's withdrawal and the fresh mailed code."""
+
+from django.contrib import messages
+from django.db import transaction
+from django.http import Http404
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+from django.views.decorators.http import require_http_methods, require_POST
+
+from family import household
+
+from . import accounts, activity, forms, hh, mail, notify, policy, security
+from .models import HelperRequest, Profile, Setting, ViewAccess
+from .views import _person_or_404
+
+PRICE_KEY = 'we_handle_price'
+HELPERS_PER_MEMBER = 3
+
+
+def price():
+    row = Setting.objects.filter(key=PRICE_KEY).first()
+    return row.value if row else ''
+
+
+def _household_viewers(user):
+    """Viewer accounts that can see someone in the household this account manages, with the people they see."""
+    data = household.load()[0]
+    slugs = policy.household_slugs(data, policy.own_household(user))
+    rows = {}
+    for access in ViewAccess.objects.filter(person_slug__in=slugs).select_related('user'):
+        rows.setdefault(access.user_id, {'user': access.user, 'slugs': []})['slugs'].append(access.person_slug)
+    return list(rows.values())
+
+
+@policy.guard('team')
+def team_page(request):
+    profile = request.user.profile
+    admin = profile.role == Profile.ADMINISTRATOR
+    context = {'role': profile.role, 'price': price(), 'fresh': security.is_fresh(request)}
+    if admin:
+        context.update({
+            'members': Profile.objects.filter(role=Profile.MEMBER).select_related('user'),
+            'helpers': Profile.objects.filter(role=Profile.HELPER).select_related('user', 'helps'),
+            'viewers': Profile.objects.filter(role=Profile.VIEWER).select_related('user'),
+            'pending': HelperRequest.objects.filter(state=HelperRequest.PENDING).select_related('member'),
+        })
+    else:
+        mine = Profile.objects.filter(role=Profile.HELPER, helps=profile.user if profile.role == Profile.MEMBER else profile.helps).select_related('user')
+        context.update({
+            'helpers': mine, 'viewers': [row['user'].profile for row in _household_viewers(request.user)],
+            'pending': HelperRequest.objects.filter(member=request.user, state=HelperRequest.PENDING),
+            'helper_form': forms.InviteViewerForm() if profile.role == Profile.MEMBER else None,
+            'shared': profile.shares_with_admin or profile.plan == Profile.WE_HANDLE,
+            'on_we_handle': profile.plan == Profile.WE_HANDLE,
+            'sharing_profile': profile.helps.profile if profile.role == Profile.HELPER else profile,
+        })
+    return render(request, 'portal/team.html', context)
+
+
+@policy.guard('invite_helper')
+@require_POST
+def invite_helper(request):
+    """A member asks for a second manager. Nobody is mailed and no account exists until the administrator approves."""
+    form = forms.InviteViewerForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, 'Enter a valid email address.')
+        return redirect('team')
+    address = accounts.normal(form.cleaned_data['email'])
+    taken = HelperRequest.objects.filter(member=request.user, state=HelperRequest.PENDING).count() + Profile.objects.filter(helps=request.user).count()
+    if accounts.find(address):
+        messages.error(request, 'That address already has an account.')
+    elif taken >= HELPERS_PER_MEMBER:
+        messages.error(request, 'A household can have up to ' + str(HELPERS_PER_MEMBER) + ' helpers.')
+    elif HelperRequest.objects.filter(email__iexact=address, state=HelperRequest.PENDING).exists():
+        messages.error(request, 'That address is already waiting for approval.')
+    else:
+        HelperRequest.objects.create(member=request.user, email=address)
+        activity.record(request.user, 'helper_asked', household=request.user.profile.person_slug, detail='Asked to add a helper')
+        messages.success(request, 'Asked. The helper is invited once the administrator approves.')
+    return redirect('team')
+
+
+@policy.guard('decide_helper')
+@require_POST
+def decide_helper(request, request_id, decision):
+    asked = get_object_or_404(HelperRequest, pk=request_id, state=HelperRequest.PENDING)
+    if decision not in ('approve', 'decline'):
+        raise Http404()
+    member = asked.member
+    if decision == 'decline':
+        asked.state = HelperRequest.DECLINED
+        activity.record(request.user, 'helper_declined', household=member.profile.person_slug, detail='Declined a helper for a household')
+        messages.success(request, 'Declined. Nobody was mailed.')
+    elif accounts.find(asked.email):
+        messages.error(request, 'That address has an account already, so it cannot be a helper.')
+        return redirect('team')
+    else:
+        name = _member_name(member)
+        try:
+            with transaction.atomic():
+                accounts.create_helper(asked.email, member, request.user)
+                notify.invite_helper(asked.email, name)
+                asked.state = HelperRequest.APPROVED
+        except mail.MailError as problem:
+            messages.error(request, 'The mail did not go out: ' + str(problem))
+            return redirect('team')
+        activity.record(request.user, 'helper_approved', household=member.profile.person_slug, detail='Approved a helper for ' + hh.first_name(name) + "'s household")
+        messages.success(request, 'Approved. The helper was invited.')
+    asked.decided_by, asked.decided = request.user, timezone.now()
+    asked.save()
+    return redirect('team')
+
+
+def _member_name(member):
+    person = hh.person_by_slug(household.load()[0], member.profile.person_slug)
+    return person['name'] if person else 'A member'
+
+
+def _how_to_remove(actor, target):
+    """'account' to delete the account, 'access' to take only this household's viewing away, or None when it is not theirs to remove."""
+    if target.pk == actor.pk or not hasattr(target, 'profile'):
+        return None
+    role, kind = actor.profile.role, target.profile.role
+    if role == Profile.ADMINISTRATOR:
+        return None if kind == Profile.ADMINISTRATOR else 'account'
+    mine = policy.own_household(actor)
+    if kind == Profile.HELPER and role == Profile.MEMBER and target.profile.helps_id == actor.pk:
+        return 'account'
+    if kind == Profile.VIEWER and mine:
+        slugs = policy.household_slugs(household.load()[0], mine)
+        held = set(ViewAccess.objects.filter(user=target).values_list('person_slug', flat=True))
+        if held & slugs:
+            return 'account' if held <= slugs else 'access'
+    return None
+
+
+@policy.guard('remove_account')
+@require_POST
+def remove_account(request, user_id):
+    target = accounts.User.objects.filter(pk=user_id).first()
+    how = _how_to_remove(request.user, target) if target else None
+    if how is None:
+        raise Http404()
+    address = target.email
+    if how == 'access':
+        slugs = policy.household_slugs(household.load()[0], policy.own_household(request.user))
+        ViewAccess.objects.filter(user=target, person_slug__in=slugs).delete()
+    else:
+        accounts.remove(target)
+    activity.record(request.user, 'removed', household=policy.own_household(request.user),
+                    detail='Removed access for ' + address + (' (their account ended)' if how == 'account' else ''))
+    messages.success(request, 'Removed ' + address + '. Their sign-ins ended at once.')
+    return redirect('team')
+
+
+@policy.guard('share_household')
+@require_POST
+def share_household(request):
+    profile = request.user.profile
+    profile.shares_with_admin = request.POST.get('share') == 'on'
+    profile.save(update_fields=['shares_with_admin'])
+    activity.record(request.user, 'shared', household=profile.person_slug,
+                    detail='Now shares details with the administrator' if profile.shares_with_admin else 'No longer shares details with the administrator')
+    messages.success(request, 'Saved.')
+    return redirect('team')
+
+
+@policy.guard('handover')
+@require_POST
+def hand_over(request):
+    successor = accounts.User.objects.filter(pk=request.POST.get('member') or 0, profile__role=Profile.MEMBER).first()
+    if successor is None or not successor.profile.person_slug:
+        messages.error(request, 'Choose a member who has entered their details.')
+        return redirect('team')
+    activity.record(request.user, 'handover', household=request.user.profile.person_slug, detail='Handed the administrator role to ' + successor.email)
+    accounts.hand_over(request.user, successor)
+    messages.success(request, successor.email + ' is the administrator now. You are a member.')
+    return redirect('index')
+
+
+@policy.guard('prices')
+@require_POST
+def set_price(request):
+    value = request.POST.get('price', '').strip()
+    if not value.replace('.', '', 1).isdigit() or float(value) > 1000:
+        messages.error(request, 'Enter the monthly price as a number, such as 2.')
+        return redirect('team')
+    Setting.objects.update_or_create(key=PRICE_KEY, defaults={'value': value})
+    activity.record(request.user, 'price', detail='Set the We handle it price to ' + value + ' a month')
+    messages.success(request, 'Saved.')
+    return redirect('team')
+
+
+@policy.guard('activity')
+def activity_page(request):
+    rows = activity.visible_to(request.user)
+    for row in rows:
+        row.kind_words = activity.KINDS.get(row.kind, row.kind)
+    return render(request, 'portal/activity.html', {'rows': rows, 'role': request.user.profile.role})
+
+
+@policy.guard('withdraw')
+@require_POST
+def withdraw(request, slug):
+    """A person takes back their own permission: nothing runs for them, and nothing sends, until they sign again."""
+    person, _agent = _person_or_404(request, slug)
+    if not policy.owns_permission(request.user, person):
+        raise Http404()
+    resume = request.POST.get('resume') == '1'
+    with hh.session() as data:
+        saved = hh.person_by_slug(data, slug)
+        if resume:
+            if not hh.runs_alone(saved):
+                raise Http404()
+            saved.pop('withdrawn', None)
+        else:
+            saved['withdrawn'] = household.today()
+            if not hh.runs_alone(saved):
+                saved['signed_on'] = None
+    activity.record(request.user, 'permission', person=person, data=household.load()[0],
+                    detail=hh.first_name(person['name']) + (' started again.' if resume else ' withdrew their permission. Nothing runs for them.'))
+    messages.success(request, 'Resumed.' if resume else 'Your permission is withdrawn. Nothing runs for you now.')
+    return redirect('person', slug=slug)
+
+
+@policy.guard('confirm')
+@require_http_methods(['GET', 'POST'])
+def confirm(request):
+    """Mail a fresh code, and take it. Then go back to the page that asked."""
+    back = request.session.get('after_confirm') or '/'
+    sent = False
+    if request.method == 'POST':
+        if request.POST.get('step') == 'send':
+            try:
+                security.send_code(request.user)
+            except (security.ConfirmError, mail.MailError) as problem:
+                messages.error(request, str(problem))
+            else:
+                sent = True
+                messages.success(request, 'A 6-digit code was mailed to ' + request.user.email + '.')
+        else:
+            try:
+                security.check_code(request, request.POST.get('code', ''))
+            except security.ConfirmError as problem:
+                messages.error(request, str(problem))
+                sent = True
+            else:
+                request.session.pop('after_confirm', None)
+                messages.success(request, 'Confirmed. Press the button again.')
+                return redirect(back)
+    return render(request, 'portal/confirm.html', {'sent': sent, 'email': request.user.email})

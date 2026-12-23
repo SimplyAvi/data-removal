@@ -53,6 +53,12 @@
 <h2>Let them see their own results</h2>
 <p class="muted">Optional. They get an account for this address and see only their own page.</p>
 <form method="post" action="{% url 'invite_viewer' person.slug %}" class="card">{% csrf_token %}{{ invite_form.as_p }}<button>Send invitation</button></form>
-{% for view in viewers %}<p class="muted">{{ view.user.email }} can view.</p>{% endfor %}
+{% for view in viewers %}<form method="post" action="{% url 'remove_account' view.user.pk %}" class="row">{% csrf_token %}<span class="muted">{{ view.user.email }} can view.</span> <button class="plain">Remove their access</button></form>{% endfor %}
+{% endif %}
+{% if mine %}<h2>Your permission</h2>
+{% if person.withdrawn %}<p class="muted">You withdrew your permission on {{ person.withdrawn|plain_date }}. Nothing runs for you.</p>
+{% if person.alone %}<form method="post" action="{% url 'withdraw' person.slug %}">{% csrf_token %}<input type="hidden" name="resume" value="1"><button class="plain">Start again</button></form>{% endif %}
+{% else %}<p class="muted">You can take your permission back at any time. Nothing is sent or searched for you after that{% if not person.alone %} until you sign again{% endif %}.</p>
+<form method="post" action="{% url 'withdraw' person.slug %}">{% csrf_token %}<button class="plain">Withdraw my permission</button></form>{% endif %}
 {% endif %}
 {% endblock %}

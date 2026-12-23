@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>People and access</h1>
+<p class="lead">{% if role == 'administrator' %}Everyone with an account, who is waiting for your approval, and what only you can change.{% else %}Who can reach your household, and what you can change about it.{% endif %}</p>
+{% if not fresh %}<div class="callout"><span class="kicker">Confirm first</span><p style="margin:0">Your last sign-in was over 15 minutes ago. The first time you press a button here, the site mails you a code to confirm it is you.</p></div>{% endif %}
+
+{% if role == 'administrator' %}
+<h2>Waiting for your approval</h2>
+{% for ask in pending %}<div class="card"><div class="row"><span>{{ ask.member.email }} wants to add <strong>{{ ask.email }}</strong> as a helper who manages their household with them.</span>
+<form method="post" action="{% url 'decide_helper' ask.pk 'approve' %}">{% csrf_token %}<button>Approve</button></form>
+<form method="post" action="{% url 'decide_helper' ask.pk 'decline' %}">{% csrf_token %}<button class="plain">Decline</button></form></div></div>
+{% empty %}<p class="muted">No helper waits for you.</p>{% endfor %}
+<h2>Members</h2>
+{% for member in members %}<div class="card"><div class="row"><span>{{ member.user.email }} <span class="muted">{% if member.person_slug %}{% if member.shares_with_admin or member.plan == 'we_handle' %}shares details with you{% else %}progress only{% endif %}{% else %}has not signed in yet{% endif %}</span></span>
+<form method="post" action="{% url 'remove_account' member.user.pk %}">{% csrf_token %}<button class="plain">Remove</button></form></div></div>{% empty %}<p class="muted">No members yet.</p>{% endfor %}
+<h2>Helpers and viewers</h2>
+{% for helper in helpers %}<div class="card"><div class="row"><span>{{ helper.user.email }} <span class="muted">helper for {{ helper.helps.email }}</span></span><form method="post" action="{% url 'remove_account' helper.user.pk %}">{% csrf_token %}<button class="plain">Remove</button></form></div></div>{% endfor %}
+{% for viewer in viewers %}<div class="card"><div class="row"><span>{{ viewer.user.email }} <span class="muted">viewer</span></span><form method="post" action="{% url 'remove_account' viewer.user.pk %}">{% csrf_token %}<button class="plain">Remove</button></form></div></div>{% endfor %}
+<h2>Hand over the administrator role</h2>
+<p class="muted">The member you pick becomes the administrator and you become a member, so the site is never left with none. Both sign-ins end now.</p>
+<form method="post" action="{% url 'hand_over' %}" class="card">{% csrf_token %}<label>Member<select name="member">{% for member in members %}{% if member.person_slug %}<option value="{{ member.user.pk }}">{{ member.user.email }}</option>{% endif %}{% endfor %}</select></label><button>Hand over the role</button></form>
+<h2>Price of We handle it</h2>
+<form method="post" action="{% url 'set_price' %}" class="card">{% csrf_token %}<label>Dollars a month<input name="price" value="{{ price }}" inputmode="decimal"></label><button>Save the price</button></form>
+{% else %}
+<h2>Sharing with the administrator</h2>
+{% if role == 'member' %}
+<p class="muted">The administrator sees counts and progress for every household. Your names, places, addresses, signed forms, saved pages and call log stay private unless you share them{% if on_we_handle %}; on We handle it they are shared{% endif %}.</p>
+<form method="post" action="{% url 'share_household' %}" class="card">{% csrf_token %}<label><input type="checkbox" name="share" {% if sharing_profile.shares_with_admin %}checked{% endif %}> Let the administrator open my household's details</label><button>Save</button></form>
+{% else %}<p class="muted">{% if shared %}Your household shares its details with the administrator.{% else %}Your household shares only progress and counts with the administrator.{% endif %} The member decides.</p>{% endif %}
+<h2>Helpers</h2>
+{% for helper in helpers %}<div class="card"><div class="row"><span>{{ helper.user.email }}</span>{% if role == 'member' %}<form method="post" action="{% url 'remove_account' helper.user.pk %}">{% csrf_token %}<button class="plain">Remove</button></form>{% endif %}</div></div>{% endfor %}
+{% for ask in pending %}<div class="card muted">{{ ask.email }} is waiting for the administrator's approval.</div>{% endfor %}
+{% if helper_form %}<form method="post" action="{% url 'invite_helper' %}" class="card">{% csrf_token %}<p class="muted" style="margin-top:0">A helper manages your household with you. The administrator approves each one before anyone is mailed.</p><label>Their email address<input name="email" type="email" required></label><button>Ask to add a helper</button></form>{% endif %}
+<h2>Relatives who view</h2>
+{% for viewer in viewers %}<div class="card"><div class="row"><span>{{ viewer.user.email }}</span><form method="post" action="{% url 'remove_account' viewer.user.pk %}">{% csrf_token %}<button class="plain">Remove their access</button></form></div></div>{% empty %}<p class="muted">Nobody views yet. Invite a relative from their page.</p>{% endfor %}
+{% endif %}
+{% endblock %}

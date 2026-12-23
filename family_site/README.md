@@ -17,13 +17,26 @@ The home page says what the project is for, explains four steps (Find, Ask, Chec
 
 ## Who can do what
 
-| Person | Sees | Can |
-| --- | --- | --- |
-| Operator (the one who ran setup) | everyone | invite members, add relatives, send letters, record or mark forms, answer the new letters warning, log unwanted contacts and send stop requests, turn the weekly run on or off, search the brokers and keep what was found, record a site's form as submitted, send a removal through the pass, search listed sites again |
-| Member (invited by the operator) | their household | add relatives, mail approval links, upload scans, fix details, invite a relative to view, send first letters, record or mark forms, answer the new letters warning, log unwanted contacts and send stop requests, search the brokers and keep what was found, record a site's form as submitted, send a removal through the pass, search listed sites again |
-| Viewer (invited by a member, optional) | only their own results | read, including every broker search and its saved pages |
+One access policy, `portal/policy.py`, decides every page. Each view is wrapped by `policy.guard('action')`, and a page that no action wraps (and is not marked `policy.public`) answers 404, so a new page is closed until someone opens it. A role outside a page's reach gets 404, never 403, so a page's existence is not revealed.
 
-There is no sign-up page. An account exists only because someone invited that address. Sign-in codes last 10 minutes, allow 3 tries, and are rate-limited. The site's own mail goes from the operator's mailbox using the letters tool's saved settings (the Keychain entry beside them) and names first names only.
+| | Administrator | Member | Helper | Viewer (a relative) |
+| --- | --- | --- | --- | --- |
+| Who they are | the one who ran setup, or a member the role was handed to | invited by the administrator; manages one household | a second manager of one member's household, approved by the administrator | invited by a manager to read one person's page |
+| Progress and counts | every household | own household | own household | own page |
+| Addresses, signed forms, saved pages, call log | own household, and a household only while it shares with the administrator or is on We handle it (read only) | own household | own household | own page (read only) |
+| Add relatives, search, send letters and forms, record or mark forms, log unwanted contacts | own household only | yes | yes | no |
+| Invite | new members | helpers (the administrator approves each before anyone is mailed), relatives who view | relatives who view | no |
+| Take access away | any account but an administrator's | own helpers and viewers | own viewers | no |
+| Weekly run, Monday pace, price, handing over the role | yes | no | no | no |
+| Mailbox | own | own | no | no |
+| Activity record | whole site | own household | own household | what concerns their own page |
+| Withdraw permission | own | own | no | own |
+
+Administrator visibility follows the progress-only answer. For a household that has not shared, the administrator sees the household as a first-letters-and-stage track with counts (letters, searches, listings, steps), with no names, places, addresses, signed forms, saved pages or call log; those pages answer 404. A member turns sharing on or off on People and access, and choosing the We handle it plan counts as sharing. Each time the administrator opens a sharing household's page, the activity record says so.
+
+There is no sign-up page yet. An account exists only because someone invited that address. Sign-in codes last 10 minutes, allow 3 tries, and are rate-limited. Administrator sign-ins last 12 hours and everyone else's 14 days. A fresh mailed code (10 minutes, 3 tries, mailed to the account's own address) is asked again before an invite, a helper decision, removing an account, sharing, turning the weekly run on or off, saving a mailbox, setting the price or handing over the administrator role, when the sign-in is more than 15 minutes old; reading a page never asks.
+
+Removing an account deletes it and ends its sign-ins at once; removing a member removes their helpers. Handing over the administrator role makes a chosen member the administrator and the old administrator a member, in the household record too, so the site never has none. A person who withdraws their permission is skipped by every run until they sign again (`withdrawn` in the household record; a member or administrator can start again from their own page). The site's own mail goes from the administrator's mailbox using the letters tool's saved settings (the Keychain entry beside them) and names first names only.
 
 ## Approval
 

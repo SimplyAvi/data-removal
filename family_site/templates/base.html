@@ -103,7 +103,7 @@
 </head>
 <body>
 <header><div class="bar"><a class="brand" href="{% url 'index' %}"><svg viewBox="0 0 28 32" aria-hidden="true"><path d="M14 1.5 2 6v9c0 7.5 5 13 12 15.5C21 28 26 22.5 26 15V6z" fill="var(--accent-bg)" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/><path d="m9 16 3.6 3.6L19.5 12" fill="none" stroke="var(--ok)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Family removal<span class="tag">Taking your family off the sites that sell them</span></span></a>
-{% if user.is_authenticated %}<form method="post" action="{% url 'account_logout' %}" style="margin:0">{% csrf_token %}<a href="{% url 'index' %}" style="margin-right:.8rem">Everyone</a><span class="muted">{{ user.email }}</span> <button class="plain" style="margin:0 0 0 .5rem">Sign out</button></form>{% endif %}
+{% if user.is_authenticated %}<form method="post" action="{% url 'account_logout' %}" style="margin:0">{% csrf_token %}<a href="{% url 'index' %}" style="margin-right:.8rem">Everyone</a>{% if user.profile.role != 'viewer' %}<a href="{% url 'team' %}" style="margin-right:.8rem">People and access</a>{% endif %}<a href="{% url 'activity' %}" style="margin-right:.8rem">Activity</a><span class="muted">{{ user.email }}</span> <button class="plain" style="margin:0 0 0 .5rem">Sign out</button></form>{% endif %}
 </div></header>
 <main>
 {% if messages %}<ul class="messages">{% for message in messages %}<li class="{{ message.tags }}">{{ message }}</li>{% endfor %}</ul>{% endif %}

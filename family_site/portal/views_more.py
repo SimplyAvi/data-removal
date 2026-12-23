@@ -10,13 +10,14 @@ from django.views.decorators.http import require_http_methods, require_POST
 
 from family import household, schedule, upstream
 
-from . import accounts, company_forms, forms, hh, history, jobs, mail, names, new_letters, scope, setup, weekly
+from . import accounts, activity, company_forms, forms, hh, history, jobs, mail, names, new_letters, policy, setup, weekly
 from .models import Contact, Job, Profile
-from .views import _person_or_404, _managed, ready
+from .views import _person_or_404, _managed
 
 BACKEND = 'allauth.account.auth_backends.AuthenticationBackend'
 
 
+@policy.public
 @require_http_methods(['GET', 'POST'])
 def start_setup(request, token):
     """The operator's first visit, from the link `site start` prints. It works once, and only while no operator exists."""
@@ -43,6 +44,10 @@ def start_setup(request, token):
     return render(request, 'portal/setup.html', {'form': form})
 
 
+def _job_slug(kwargs):
+    return Job.objects.filter(pk=kwargs['job_id']).values_list('person_slug', flat=True).first()
+
+
 def _clean(value, kind):
     from family import ps_config
     if not value.strip():
@@ -50,19 +55,17 @@ def _clean(value, kind):
     return ps_config.clean_zip(value) if kind == 'zip' else ps_config.clean_phone(value)
 
 
-@ready
+@policy.guard('person_manage', via=_job_slug)
 def job_page(request, job_id):
     job = get_object_or_404(Job, pk=job_id)
-    person, _agent = _person_or_404(request, job.person_slug)
-    if not scope.can_manage(request.user, person):
-        raise Http404()
+    person, _agent = _person_or_404(request, job.person_slug, at=policy.MANAGE)
     forms_waiting = company_forms.count(person) if job.kind == 'first_letters' and job.state != 'running' else 0
     answered = job.kind == 'new_letters' and job.state == 'failed' and new_letters.answered(person)
     return render(request, 'portal/job.html', {'job': job, 'person': person, 'forms_waiting': forms_waiting,
                                                'first': hh.first_name(person['name']), 'answered': answered})
 
 
-@ready
+@policy.guard('person_manage')
 @require_POST
 def send_letters(request, slug):
     """Send the first letters from the mailbox of the member who added the person, using its saved password."""
@@ -86,10 +89,11 @@ def send_letters(request, slug):
         messages.error(request, str(problem))
         return redirect('person', slug=slug)
     job = jobs.start('first_letters', slug, steps, request.user)
+    activity.record(request.user, 'sent', person=person, detail='Started the first letters for ' + hh.first_name(person['name']))
     return redirect('job', job_id=job.pk)
 
 
-@ready
+@policy.guard('person_manage')
 @require_POST
 def answer_new_letters(request, slug):
     """Yes to the letters tool's warning about companies that may not hold this person yet, then send what waited."""
@@ -98,52 +102,51 @@ def answer_new_letters(request, slug):
         messages.error(request, 'No new letters wait for an answer for ' + hh.first_name(person['name']) + '. Nothing was changed.')
         return redirect('person', slug=slug)
     job = jobs.start('new_letters', slug, jobs.new_letters_steps(person), request.user)
+    activity.record(request.user, 'sent', person=person, detail='Answered yes to the new letters for ' + hh.first_name(person['name']))
     return redirect('job', job_id=job.pk)
 
 
-@ready
+@policy.guard('weekly_run')
 @require_POST
 def turn_on_weekly(request):
     """Write and load the Monday family.py run, as `family.py schedule install` does. The operator's choice alone:
     it mails for everyone in the household each week."""
-    if request.user.profile.role != Profile.OPERATOR:
-        raise Http404()
     try:
         schedule.install()
     except hh.HouseholdError as problem:
         messages.error(request, 'The weekly run did not turn on: ' + str(problem))
     else:
+        activity.record(request.user, 'weekly', household=request.user.profile.person_slug, detail='Turned the weekly run on')
         start = weekly.next_run(timezone.localtime())
         messages.success(request, 'The weekly run is on. It first runs on ' + dateformat.format(start, 'l, F j') + ' at '
                          + dateformat.format(start, 'g:i A') + '.')
     return redirect(reverse('index') + '#weekly-run')
 
 
-@ready
+@policy.guard('weekly_run')
 @require_POST
 def turn_off_weekly(request):
     """Unload and remove the Monday family.py run, as `family.py schedule uninstall` does. Only the operator turns it
     off, as only the operator turns it on. A job saved but not loaded goes too: launchd loads every saved job at the
     next login."""
-    if request.user.profile.role != Profile.OPERATOR:
-        raise Http404()
     try:
         schedule.uninstall()
     except (hh.HouseholdError, OSError) as problem:
         messages.error(request, 'The weekly run did not turn off: ' + str(problem))
     else:
+        activity.record(request.user, 'weekly', household=request.user.profile.person_slug, detail='Turned the weekly run off')
         messages.success(request, 'The weekly run is off. Nothing runs by itself each week until you turn it on again.')
     return redirect(reverse('index') + '#weekly-run')
 
 
-@ready
+@policy.guard('person_manage')
 def forms_page(request, slug):
     person = _managed(request, slug)
     return render(request, 'portal/forms_page.html', {'person': person, 'forms': company_forms.waiting(person), 'first': hh.first_name(person['name']),
                                                  'unsigned': company_forms.waits_for_signature(person)})
 
 
-@ready
+@policy.guard('person_manage')
 @require_POST
 def form_submitted(request, slug):
     person = _managed(request, slug)
@@ -157,7 +160,7 @@ def form_submitted(request, slug):
     return redirect('forms', slug=slug)
 
 
-@ready
+@policy.guard('person_manage')
 @require_POST
 def form_problem(request, slug):
     person = _managed(request, slug)
@@ -170,7 +173,7 @@ def form_problem(request, slug):
     return redirect('forms', slug=slug)
 
 
-@ready
+@policy.guard('person_manage')
 @require_http_methods(['GET', 'POST'])
 def edit_details(request, slug):
     person = _managed(request, slug)
@@ -199,14 +202,14 @@ def edit_details(request, slug):
     return render(request, 'portal/edit.html', {'form': form, 'person': person})
 
 
-@ready
+@policy.guard('person_manage')
 def suggestions(request, slug):
     person = _managed(request, slug)
     have = [person['name']] + list(person.get('aliases') or [])
     return render(request, 'portal/variants.html', {'person': person, 'options': names.suggestions(person['name'], have)})
 
 
-@ready
+@policy.guard('person_manage')
 @require_POST
 def add_variants(request, slug):
     person = _managed(request, slug)
@@ -222,20 +225,20 @@ def add_variants(request, slug):
     return redirect('person', slug=slug)
 
 
-@ready
+@policy.guard('person_read')
 def history_page(request, slug):
     person, _agent = _person_or_404(request, slug)
     stops = Contact.objects.filter(person_slug=slug, outcome__in=['email', 'letter']).order_by('-sent_on', '-id')
     return render(request, 'portal/history.html', {'person': person, 'rows': history.rows(person), 'stops': stops})
 
 
-@ready
+@policy.guard('mailbox')
 @require_http_methods(['GET', 'POST'])
 def my_mailbox(request):
     """The operator or a member saves their mailbox password again, after a wrong or revoked one. The address stays as it was."""
     with hh.session() as data:
         person = hh.person_by_slug(data, request.user.profile.person_slug) or (
-            household.captain(data) if request.user.profile.role == Profile.OPERATOR else None)
+            household.captain(data) if request.user.profile.role == Profile.ADMINISTRATOR else None)
         person = dict(person) if person else None
     if person is None:
         raise Http404()
@@ -256,5 +259,6 @@ def my_mailbox(request):
             password = form.cleaned_data['app_password']
             steps = jobs.mailbox_steps(person, password) + jobs.relatives_mailbox_steps(relatives, password)
             job = jobs.start('mailbox', person['slug'], steps, request.user)
+            activity.record(request.user, 'mailbox', person=person, detail='Saved the mailbox password again for ' + hh.first_name(person['name']))
             return redirect('job', job_id=job.pk)
     return render(request, 'portal/mailbox.html', {'form': form, 'person': person})

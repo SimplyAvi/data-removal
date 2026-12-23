@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views, views_first, views_more, views_removals, views_search, views_stop
+from . import views, views_access, views_first, views_more, views_removals, views_search, views_stop
 
 urlpatterns = [
     path('', views.index, name='index'),
@@ -48,5 +48,15 @@ urlpatterns = [
     path('people/<slug:slug>/listings/<str:search_id>/', views_search.search_page, name='search'),
     path('people/<slug:slug>/listings/<str:search_id>/keep/', views_search.keep, name='keep_found'),
     path('people/<slug:slug>/listings/<str:search_id>/copy/<str:name>', views_search.copy, name='search_copy'),
+    path('team/', views_access.team_page, name='team'),
+    path('team/helpers/invite/', views_access.invite_helper, name='invite_helper'),
+    path('team/helpers/<int:request_id>/<str:decision>/', views_access.decide_helper, name='decide_helper'),
+    path('team/accounts/<int:user_id>/remove/', views_access.remove_account, name='remove_account'),
+    path('team/sharing/', views_access.share_household, name='share_household'),
+    path('team/handover/', views_access.hand_over, name='hand_over'),
+    path('team/price/', views_access.set_price, name='set_price'),
+    path('activity/', views_access.activity_page, name='activity'),
+    path('confirm/', views_access.confirm, name='confirm'),
+    path('people/<slug:slug>/withdraw/', views_access.withdraw, name='withdraw'),
     path('approve/<str:token>/', views.approve, name='approve'),
 ]

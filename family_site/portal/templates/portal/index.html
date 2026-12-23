@@ -45,16 +45,17 @@
 {% if again_count %}<div class="card"><p style="margin-top:0">{{ again_count }} relative{{ again_count|pluralize }} signed the earlier permission, which covers data brokers only. To start the steps that stop calls, texts and mail, mail them a new link.</p>
 <form method="post" action="{% url 'resign_all' %}">{% csrf_token %}<button>Mail each of them a new approval link</button></form></div>{% endif %}
 
-<h2>{% if role == 'operator' %}Everyone{% elif role == 'member' %}Your household{% else %}Your results{% endif %}</h2>
+<h2>{% if role == 'administrator' %}Everyone{% elif role == 'member' or role == 'helper' %}Your household{% else %}Your results{% endif %}</h2>
 <div class="filter">
 <input type="radio" name="show" id="f-all" checked><input type="radio" name="show" id="f-needs">
 <div class="chips"><label class="chip" for="f-all">All {{ rows|length }}</label><label class="chip" for="f-needs">Needs you · {{ needs|length }}</label></div>
-{% for group in groups %}{% if group.head %}<p class="group">{{ group.head.name }}'s household</p>{% endif %}
+{% for group in groups %}{% if group.head %}<p class="group">{% if group.rows.0.detail %}{{ group.head.name }}'s household{% else %}A household that does not share details{% endif %}</p>{% endif %}
 {% for row in group.rows %}
-<div class="card member{% if row.needs %} wants{% endif %}"><div class="row"><div class="who"><span class="av {{ row.hue }}">{{ row.initials }}</span><div><a class="name" href="{% url 'person' row.person.slug %}">{{ row.person.name }}</a>
-<span class="muted">{{ row.person.city }}, {{ row.person.state }}</span></div></div>
-<span class="pill {% if row.needs %}warn{% elif row.person.signed_on or row.alone %}ok{% endif %}">{% if row.person.role == 'captain' %}you, who run this site{% elif row.alone %}asks for themselves{% elif row.again %}signed {{ row.person.signed_on|plain_date }}, brokers only{% elif row.person.signed_on %}signed {{ row.person.signed_on|plain_date }}{% else %}waiting for approval{% endif %}</span></div>
-<ol class="track" aria-label="Where {{ row.person.name }} stands">{% for name, state in row.track %}<li class="{{ state }}">{% if state == 'done' %}✓ {% endif %}{{ name }}</li>{% endfor %}</ol>
+<div class="card member{% if row.needs %} wants{% endif %}"><div class="row"><div class="who"><span class="av {{ row.hue }}">{{ row.initials }}</span><div>{% if row.detail %}<a class="name" href="{% url 'person' row.person.slug %}">{{ row.person.name }}</a>
+<span class="muted">{{ row.person.city }}, {{ row.person.state }}</span>{% else %}<a class="name" href="{% url 'person' row.person.slug %}">{{ row.initials }} · progress only</a>
+<span class="muted">This household has not shared its details with you.</span>{% endif %}</div></div>
+{% if row.detail %}<span class="pill {% if row.needs %}warn{% elif row.person.signed_on or row.alone %}ok{% endif %}">{% if row.person.role == 'captain' %}you, who run this site{% elif row.alone %}asks for themselves{% elif row.again %}signed {{ row.person.signed_on|plain_date }}, brokers only{% elif row.person.signed_on %}signed {{ row.person.signed_on|plain_date }}{% else %}waiting for approval{% endif %}</span>{% endif %}</div>
+<ol class="track" aria-label="Where {% if row.detail %}{{ row.person.name }}{% else %}this household{% endif %} stands">{% for name, state in row.track %}<li class="{{ state }}">{% if state == 'done' %}✓ {% endif %}{{ name }}</li>{% endfor %}</ol>
 {% if row.forms or row.new_letters %}<p class="muted" style="margin:0.5rem 0 0">{% if row.forms %}<a href="{% url 'forms' row.person.slug %}">{{ row.forms }} form{{ row.forms|pluralize }} to fill in</a>{% endif %}{% if row.forms and row.new_letters %} · {% endif %}{% if row.new_letters %}<a href="{% url 'person' row.person.slug %}#new-letters">{{ row.new_letters }} new letter{{ row.new_letters|pluralize }} wait{{ row.new_letters|pluralize:'s,' }} for your answer</a>{% endif %}</p>{% endif %}
 </div>
 {% endfor %}{% empty %}<p class="muted">No one is here yet.</p>{% endfor %}
