@@ -241,7 +241,7 @@ class WalkthroughJourney(Journey):
     def scene_search(self):
         self.login('sam.rivera@example.com')
         page = self.page
-        page.goto(self.sim.base + '/people/maria-rivera/')
+        page.goto(self.sim.base + self.path())
         self.open_step(page, 3)
         page.click('text=Search the brokers now')
         self.wait_for_words('TruePeopleSearch asks you to confirm you are a person.')
@@ -250,31 +250,31 @@ class WalkthroughJourney(Journey):
 
     def scene_proof(self):
         page = self.page
-        page.goto(self.sim.base + '/people/maria-rivera/')
+        page.goto(self.sim.base + self.path())
         self.open_step(page, 4)
         self.assertIn('found', page.locator('#removals').inner_text())
         page.locator('#removals').scroll_into_view_if_needed()
 
     def scene_recheck(self):
         page = self.page
-        page.goto(self.sim.base + '/people/maria-rivera/')
+        page.goto(self.sim.base + self.path())
         self.open_step(page, 4)
         page.click(FBC + ' summary')
         page.click(FBC + ' button:has-text("I submitted it")')
         self.assertIn('Recorded the FastBackgroundCheck form as submitted for Maria.', page.inner_text('body'))
         with closing(sqlite3.connect(str(self.sim.home / 'site' / 'db.sqlite3'))) as db, db:
             db.execute('update portal_removal set recheck_on = ? where site_key = ? and person_slug = ?',
-                       ((date.today() - timedelta(days=1)).isoformat(), 'fastbackgroundcheck', 'maria-rivera'))
-        page.goto(self.sim.base + '/people/maria-rivera/')
+                       ((date.today() - timedelta(days=1)).isoformat(), 'fastbackgroundcheck', self.maria_slug))
+        page.goto(self.sim.base + self.path())
         self.open_step(page, 4)
         page.click('button:has-text("due now")')
         self.wait_for_words('Finished.')
-        page.goto(self.sim.base + '/people/maria-rivera/')
+        page.goto(self.sim.base + self.path())
         self.open_step(page, 4)
 
     def scene_rename(self):
         page = self.page
-        page.goto(self.sim.base + '/people/maria-rivera/edit/')
+        page.goto(self.sim.base + self.path('edit/'))
         page.fill('input[name=name]', 'Maria Lucia Rivera')
         page.click('button:has-text("Save")')
         self.wait_for_words('was mailed a new approval link')
