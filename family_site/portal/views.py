@@ -156,7 +156,7 @@ def my_details(request):
     profile = request.user.profile
     if profile.person_slug:
         return redirect('index')
-    form = forms.SelfForm(request.POST or None)
+    form = forms.SelfForm(request.POST or None, initial={'name': request.user.first_name})
     if request.method == 'POST' and form.is_valid():
         emails, aliases = forms._split(form.cleaned_data['emails']), forms._split(form.cleaned_data['aliases'])
         try:
@@ -176,9 +176,18 @@ def my_details(request):
         else:
             profile.person_slug = person['slug']
             profile.save(update_fields=['person_slug'])
+            _record_plan(request.user, profile, person)
             job = jobs.start('mailbox', person['slug'], jobs.mailbox_steps(person, form.cleaned_data['app_password']), request.user)
             return redirect('job', job_id=job.pk)
     return render(request, 'portal/my_details.html', {'form': form})
+
+
+def _record_plan(user, profile, person):
+    """A household that chose We handle it shares with the administrator, and its own activity says so from the first day."""
+    if profile.plan == Profile.WE_HANDLE:
+        activity.record(user, 'plan', household=person['slug'], detail='Chose We handle it: the administrator can open ' + hh.first_name(person['name']) + "'s household details")
+    elif profile.agreed_at:
+        activity.record(user, 'plan', household=person['slug'], detail='Chose Do it yourself: only this household reads its details')
 
 
 def _zip(form):

@@ -47,6 +47,7 @@ def nav(request):
         items = [_item('Overview', reverse('index'), 'home', ('index',)), _item('Households', reverse('index') + '#households', 'users'),
                  _item('People and access', reverse('team'), 'key', ('team', 'decide_helper'), waiting),
                  _item('Weekly run', reverse('index') + '#weekly-run', 'clock'), _item('Mail setup', reverse('my_mailbox'), 'mail', ('my_mailbox',)),
+                 _item('Settings', reverse('settings'), 'gear', ('settings',)),
                  _item('Activity', reverse('activity'), 'activity', ('activity',))]
         if head:
             sections.append({'title': 'Your own household', 'links': [_item(head['name'], reverse('person', args=[slug]), 'home', ('person',))]})
@@ -59,6 +60,8 @@ def nav(request):
                       _item('Forms to fill in', reverse('forms', args=[slug]), 'form', ('forms',), waiting),
                       _item('Calls and mail', reverse('stop', args=[slug]), 'phone', ('stop',))]
         items += [_item('Helpers and viewers', reverse('team'), 'key', ('team',)), _item('Activity', reverse('activity'), 'activity', ('activity',))]
+        if role == Profile.MEMBER:
+            items.append(_item('Stop and delete', reverse('leave'), 'stop', ('leave',)))
         badge = ROLE_NAMES[role] + (' · ' + family + ' household' if family else '')
     return {'shell': {'links': items, 'sections': sections, 'role': role, 'badge': badge, 'who': first or user.email,
                       'initials': overview.initials(head['name']) if head else user.email[:2].upper()}}

@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% load icons %}
+{% block title %}Checkout · Family removal{% endblock %}
+{% block hero_kicker %}Checkout · stand-in{% endblock %}
+{% block hero_title %}Nothing is charged{% endblock %}
+{% block hero_text %}This is a stand-in for a payment page. It takes no card, charges nothing and no payment account exists. It is here so you can see where paying would happen.{% endblock %}
+{% block content %}
+<div class="callout clear"><span class="art">{% icon 'shield' %}</span><div class="t"><span class="kicker">What you chose</span><h2>We handle it · {% if price %}${{ price }} a month{% else %}price not set yet{% endif %}</h2><p>The administrator can open your household's details, and your activity page shows each time they look. Real payment would be asked for only after your permission is signed, and only once the site says it is ready.</p></div></div>
+<form method="post" class="card">{% csrf_token %}<h2>Pay today: $0.00</h2><p class="muted" style="margin-top:0">There is nothing to enter here.</p><button>Continue without paying</button></form>
+{% endblock %}

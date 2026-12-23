@@ -227,11 +227,11 @@ def set_price(request):
     value = request.POST.get('price', '').strip()
     if not value.replace('.', '', 1).isdigit() or float(value) > 1000:
         messages.error(request, 'Enter the monthly price as a number, such as 2.')
-        return redirect('team')
+        return redirect('settings')
     Setting.objects.update_or_create(key=PRICE_KEY, defaults={'value': value})
     activity.record(request.user, 'price', detail='Set the We handle it price to ' + value + ' a month')
     messages.success(request, 'Saved.')
-    return redirect('team')
+    return redirect('settings')
 
 
 @policy.guard('activity')

@@ -1,12 +1,17 @@
 from django.urls import path
 
-from . import views, views_access, views_first, views_more, views_removals, views_search, views_public, views_stop
+from . import views, views_access, views_first, views_more, views_removals, views_search, views_public, views_stop, views_join
 
 urlpatterns = [
     path('', views.index, name='index'),
     path('health/', views.health, name='health'),
     path('about/', views_public.welcome, name='welcome'),
     path('plans/', views_public.plans, name='plans'),
+    path('sign-up/', views_join.sign_up, name='sign_up'),
+    path('sign-up/code/', views_join.sign_up_code, name='sign_up_code'),
+    path('checkout/', views_join.checkout, name='checkout'),
+    path('settings/', views_join.settings_page, name='settings'),
+    path('leave/', views_join.leave, name='leave'),
     path('me/', views.my_details, name='my_details'),
     path('relatives/add/', views.add_relative, name='add_relative'),
     path('people/<slug:slug>/', views.person_page, name='person'),

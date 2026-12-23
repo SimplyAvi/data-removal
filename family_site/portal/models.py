@@ -18,6 +18,8 @@ class Profile(models.Model):
     # A member's household lets the administrator open its personal details only while this is on or the plan is We handle it.
     shares_with_admin = models.BooleanField(default=False)
     plan = models.CharField(max_length=10, default=DIY)
+    # When the person ticked the agreement on the Sign up page. Empty for an account someone invited.
+    agreed_at = models.DateTimeField(null=True, blank=True)
     created = models.DateTimeField(auto_now_add=True)
 
 
@@ -186,3 +188,17 @@ class Setting(models.Model):
     """A value the administrator sets, such as the price of a plan."""
     key = models.CharField(max_length=40, unique=True)
     value = models.CharField(max_length=200, blank=True, default='')
+
+
+class PendingSignup(models.Model):
+    """A Sign up form waiting for its 6-digit code. It is no account: the account and the household exist only after the code is typed.
+
+    Only a digest of the code is kept, and the row ends after the code is accepted, spent or expired.
+    """
+    first_name = models.CharField(max_length=40)
+    email = models.EmailField(db_index=True)
+    plan = models.CharField(max_length=10)
+    agreed_at = models.DateTimeField()
+    code_digest = models.CharField(max_length=64)
+    attempts = models.PositiveIntegerField(default=0)
+    created = models.DateTimeField(auto_now_add=True)

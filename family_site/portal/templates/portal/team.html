@@ -20,8 +20,6 @@
 <h2>Hand over the administrator role</h2>
 <p class="muted">The member you pick becomes the administrator and you become a member, so the site is never left with none. Both sign-ins end now.</p>
 <form method="post" action="{% url 'hand_over' %}" class="card">{% csrf_token %}<label>Member<select name="member">{% for member in members %}{% if member.person_slug %}<option value="{{ member.user.pk }}">{{ member.user.email }}</option>{% endif %}{% endfor %}</select></label><button>Hand over the role</button></form>
-<h2>Price of We handle it</h2>
-<form method="post" action="{% url 'set_price' %}" class="card">{% csrf_token %}<label>Dollars a month<input name="price" value="{{ price }}" inputmode="decimal"></label><button>Save the price</button></form>
 {% else %}
 <h2>Sharing with the administrator</h2>
 {% if role == 'member' %}

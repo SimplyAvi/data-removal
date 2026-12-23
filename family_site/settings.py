@@ -93,6 +93,8 @@ ACCOUNT_RATE_LIMITS = {
     'login': '30/m/ip',
     'login_failed': '10/m/ip,5/5m/key',
     'signup': '5/m/ip',
+    # Sign-up codes are limited like sign-in codes: the mail must not be a way to flood an address.
+    'signup_code': '20/m/ip,3/m/key,10/h/key',
 }
 
 # The longest a session lasts; a sign-in sets its own length (12 hours for the administrator) in portal/security.py.

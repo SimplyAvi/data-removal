@@ -64,6 +64,9 @@ RULES = {
     'set_pace': Rule(roles=frozenset({ADMIN})),
     'mailbox': Rule(roles=frozenset({ADMIN, MEMBER}), fresh=True),
     'prices': Rule(roles=frozenset({ADMIN}), fresh=True),
+    'settings': Rule(roles=frozenset({ADMIN})),
+    'checkout': Rule(roles=frozenset({MEMBER}), early=True),
+    'leave': Rule(roles=frozenset({MEMBER}), fresh=True, early=True),
     'handover': Rule(roles=frozenset({ADMIN}), fresh=True),
     'resign_all': Rule(roles=MANAGERS),
 }

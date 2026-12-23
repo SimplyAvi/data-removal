@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Settings · Family removal{% endblock %}
+{% block hero_title %}Settings{% endblock %}
+{% block hero_text %}What only the administrator sets for the whole site.{% endblock %}
+{% block content %}
+<form method="post" action="{% url 'set_price' %}" class="card">{% csrf_token %}<h2>Price of We handle it</h2>
+<p class="muted" style="margin-top:0">A monthly price per household. It shows on Sign up, Plans and prices and the checkout. Nothing is charged until the site is set up to take payment.</p>
+<label for="id_price">Dollars a month</label><input id="id_price" name="price" value="{{ price }}" inputmode="decimal"><button>Save the price</button></form>
+{% endblock %}

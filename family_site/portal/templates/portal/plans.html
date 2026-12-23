@@ -10,12 +10,12 @@
 <div class="card plan best"><span class="ribbon">Most help</span><h3>We handle it</h3><p class="muted" style="margin:.1rem 0">For people who would rather not.</p>
 <div class="price">{% if price %}${{ price }} <small>a month</small>{% else %}<small>Price set by the administrator</small>{% endif %}</div>
 <ul class="checks" style="margin-top:.8rem"><li>{% icon 'check' %}Everything in Do it yourself</li><li>{% icon 'check' %}The administrator fills in forms and answers replies</li><li>{% icon 'check' %}The administrator can see your details, and you see each time they look</li></ul></div>
-<div class="card"><h2>Before you pay</h2><p class="muted" style="margin-top:0">Nothing is charged by this site yet. Check these first:</p><ul class="checks"><li>{% icon 'shield' %}Each person signs before anything is sent</li><li>{% icon 'clock' %}You can leave at any time</li><li>{% icon 'lock' %}Choosing We handle it is the one choice that lets the administrator read your details</li></ul></div>
+<div class="card"><h2>Before you pay</h2><p class="muted" style="margin-top:0">Nothing is charged by this site yet: the checkout is a stand-in. Check these first:</p><ul class="checks"><li>{% icon 'shield' %}Each person signs before anything is sent</li><li>{% icon 'clock' %}You can leave at any time</li><li>{% icon 'lock' %}Choosing We handle it is the one choice that lets the administrator read your details</li></ul></div>
 </div>
 <section class="card"><h2>The two plans side by side</h2><table class="cmp"><tr><th></th><th>Do it yourself</th><th>We handle it</th></tr>
 <tr><td>Letters to data brokers</td><td>Yes</td><td>Yes</td></tr><tr><td>Search and check after 30 days</td><td>Yes</td><td>Yes</td></tr>
 <tr><td>Company forms</td><td>You fill them in</td><td>The administrator fills them in</td></tr><tr><td>Replies from companies</td><td>You answer the odd one</td><td>The administrator answers</td></tr>
 <tr><td>Who can read your details</td><td>Only your household</td><td>Your household and the administrator</td></tr>
 <tr><td>Price</td><td>Free</td><td>{% if price %}${{ price }} a month{% else %}Set by the administrator{% endif %}</td></tr></table></section>
-<p class="muted">Signing up is not open yet. Ask the person who runs this site for an invitation, then <a href="{% url 'account_login' %}">sign in</a> with your email.</p>
+<section class="card"><h2>Ready?</h2><p class="muted" style="margin-top:0">Pick a plan when you sign up. It takes about two minutes, and the checkout is a stand-in that charges nothing.</p><div class="ctas" style="display:flex;gap:.6rem;flex-wrap:wrap"><a class="button" href="{% url 'sign_up' %}?plan=diy">Sign up for Do it yourself</a><a class="button" href="{% url 'sign_up' %}?plan=we_handle">Sign up for We handle it</a><a class="button plain" href="{% url 'account_login' %}">Sign in</a></div></section>
 {% endblock %}

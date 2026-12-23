@@ -4,7 +4,7 @@
 {% block hero_class %} big{% endblock %}
 {% block hero_title %}Take your family off the sites that sell them{% endblock %}
 {% block hero_text %}Data brokers collect your family's names, home addresses and phone numbers, then sell them to anyone who pays. That is where scam calls, junk mail and strangers at the door start. This site asks every one of them to delete your family, checks 30 days later that they did, and keeps the proof.{% endblock %}
-{% block hero_ctas %}<div class="ctas"><a class="button" href="{% url 'plans' %}">See plans and prices</a><a class="button plain" href="#how">How it works</a></div>{% endblock %}
+{% block hero_ctas %}<div class="ctas"><a class="button" href="{% url 'sign_up' %}">Sign up</a><a class="button plain" href="{% url 'plans' %}">See plans and prices</a><a class="button plain" href="#how">How it works</a></div>{% endblock %}
 {% block hero_side %}<div class="proof"><div class="lbl">What proof looks like</div>
 <div class="pair"><div class="mini"><div class="shot"></div><div class="meta"><b>A people-search site</b><span class="chip bad">Listed · the day it was found</span></div></div><div class="arrow" aria-hidden="true">→</div><div class="mini"><div class="shot gone"></div><div class="meta"><b>Same search, 30 days on</b><span class="chip ok">Gone · saved page</span></div></div></div>
 <div class="small" style="margin:.8rem 0 0;display:flex;gap:.5rem;align-items:center;color:var(--muted)">{% icon 'eye' %}Both pages are saved, so you can see the listing and see it gone.</div></div>{% endblock %}
