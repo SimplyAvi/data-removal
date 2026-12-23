@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% load icons %}
+{% block title %}What this is · Family removal{% endblock %}
+{% block hero_class %} big{% endblock %}
+{% block hero_title %}Take your family off the sites that sell them{% endblock %}
+{% block hero_text %}Data brokers collect your family's names, home addresses and phone numbers, then sell them to anyone who pays. That is where scam calls, junk mail and strangers at the door start. This site asks every one of them to delete your family, checks 30 days later that they did, and keeps the proof.{% endblock %}
+{% block hero_ctas %}<div class="ctas"><a class="button" href="{% url 'plans' %}">See plans and prices</a><a class="button plain" href="#how">How it works</a></div>{% endblock %}
+{% block hero_side %}<div class="proof"><div class="lbl">What proof looks like</div>
+<div class="pair"><div class="mini"><div class="shot"></div><div class="meta"><b>A people-search site</b><span class="chip bad">Listed · the day it was found</span></div></div><div class="arrow" aria-hidden="true">→</div><div class="mini"><div class="shot gone"></div><div class="meta"><b>Same search, 30 days on</b><span class="chip ok">Gone · saved page</span></div></div></div>
+<div class="small" style="margin:.8rem 0 0;display:flex;gap:.5rem;align-items:center;color:var(--muted)">{% icon 'eye' %}Both pages are saved, so you can see the listing and see it gone.</div></div>{% endblock %}
+{% block content %}
+<section id="how"><h2>How it works</h2><p class="sub">Four steps for each person in your family. The site does the work; it tells you when it needs you, and how long that takes.</p>
+<div class="grid4">
+<div class="card"><span class="num">1</span><h3>Find</h3><p class="muted">We search {{ sites }} people-search sites the way a person would and save a picture of every page.</p><span class="chip acc">You: nothing</span></div>
+<div class="card"><span class="num">2</span><h3>Ask</h3><p class="muted">We send a legal deletion letter to every registered data broker, from your own mailbox.</p><span class="chip acc">You: sign once</span></div>
+<div class="card"><span class="num">3</span><h3>Check</h3><p class="muted">Thirty days later we search again. Gone means a saved page shows the listing is not there.</p><span class="chip acc">You: nothing</span></div>
+<div class="card"><span class="num">4</span><h3>Stop</h3><p class="muted">We list the steps that stop marketing calls, texts and mail, and do the ones a website can.</p><span class="chip acc">You: a few taps</span></div>
+</div></section>
+<section><h2>What you get</h2>
+<div class="grid4" style="margin-top:.8rem">
+<div class="card fact"><b>{{ companies }}</b><span>data brokers written to, quoting the law where you live</span></div>
+<div class="card fact"><b>{{ sites }}</b><span>people-search sites searched, with a picture of each page</span></div>
+<div class="card fact"><b>30 days</b><span>until each removal is checked again, and sent again if needed</span></div>
+<div class="card fact"><b>Every week</b><span>new letters and reminders, because brokers collect you again</span></div></div></section>
+<section><h2>Two ways to use it</h2><p class="sub">Do the few steps yourself for free, or let the site's administrator handle them for you.</p>
+<div class="grid2">
+<div class="card"><h2>Do it yourself <span class="chip">Free</span></h2><ul class="checks"><li>{% icon 'check' %}The site writes and sends every letter</li><li>{% icon 'check' %}You fill in the few company forms it prepares</li><li>{% icon 'check' %}You answer the odd reply it explains to you</li></ul></div>
+<div class="card"><h2>We handle it <span class="chip acc">{% if price %}${{ price }} a month{% else %}Price set by the administrator{% endif %}</span></h2><ul class="checks"><li>{% icon 'check' %}Everything in Do it yourself</li><li>{% icon 'check' %}The administrator fills in the forms and answers replies for you</li><li>{% icon 'check' %}You only sign once and read your results</li></ul></div></div></section>
+<section id="privacy" class="card" style="max-width:none"><div class="trust"><span class="bub green">{% icon 'lock' %}</span><div><h2 style="margin:0">Your details stay private</h2><ul>
+<li>Each person signs their own permission before anything is sent in their name.</li>
+<li>Your details go only to the companies being asked to delete them.</li>
+<li>Each household sees only its own people. The administrator sees counts and progress, and your details only on We handle it or when you share them; each time they look, you see it in your activity.</li>
+<li>You can withdraw your permission whenever you like: nothing more is sent or searched for you.</li></ul></div></div></section>
+{% endblock %}

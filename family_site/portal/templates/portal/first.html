@@ -1,6 +1,7 @@
 {% extends "base.html" %}
+{% block hero_title %}Phone-and-mail companies first for {{ person.name }}{% endblock %}
+{% block hero_text %}These companies feed calls, texts and mail, so each weekly run writes to them first. Choose below how many new letters go each week.{% endblock %}
 {% block content %}
-<h1>Phone-and-mail companies first for {{ person.name }}</h1>
 <p class="muted">Each weekly run writes this person’s new letters to these companies first, then to the rest of the letters tool’s list in its own order. {{ on_list }} of the {{ total }} names are on the tool’s list, and letters have been written to {{ written }} of them.</p>
 <div class="card"><div class="row"><strong>Pace</strong><span class="pill">{{ pace }}: {{ limit }} new letters a week</span></div>
 {% if can_set %}<form method="post" action="{% url 'set_pace' slug %}">{% csrf_token %}

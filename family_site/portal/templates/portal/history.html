@@ -1,6 +1,7 @@
 {% extends "base.html" %}
+{% block hero_title %}What was sent for {{ person.name }}{% endblock %}
+{% block hero_text %}Every letter sent in this person's name, and what each company answered. Nothing here needs you unless a letter says so.{% endblock %}
 {% block content %}
-<h1>What was sent for {{ person.name }}</h1>
 <p class="muted">Each row is a broker, what the letters tool did and when. Open a row to read the letter that was sent. "They say deleted" is the broker's word, not proof.</p>
 {% for row in rows %}
 <div class="card"><div class="row"><strong>{{ row.broker }}</strong><span class="pill">{{ row.status }}</span></div>

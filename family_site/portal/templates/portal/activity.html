@@ -1,7 +1,7 @@
 {% extends "base.html" %}
+{% block hero_title %}Activity{% endblock %}
+{% block hero_text %}{% if role == 'administrator' %}Every invite, approval, removal, share, opening of another household, send and permission change on this site. For a household that does not share, you see what happened but not who or whom. The weekly run's own sends are in its printed log on the home page, not here.{% elif role == 'viewer' %}What concerns your own page, and what you did.{% else %}What happened in your household: invites, approvals, removals, shares, sends and permission changes.{% endif %}{% endblock %}
 {% block content %}
-<h1>Activity</h1>
-<p class="lead">{% if role == 'administrator' %}Every invite, approval, removal, share, opening of another household, send and permission change on this site. For a household that does not share, you see what happened but not who or whom. The weekly run's own sends are in its printed log on the home page, not here.{% elif role == 'viewer' %}What concerns your own page, and what you did.{% else %}What happened in your household: invites, approvals, removals, shares, sends and permission changes.{% endif %}</p>
 {% for row in rows %}<div class="card"><div class="row"><strong>{{ row.kind_words }}</strong><span class="muted">{{ row.created|date:'F j, g:i A' }}</span></div>
 <p style="margin:0.2rem 0 0">{{ row.detail }}{% if row.actor_email %} <span class="muted">by {{ row.actor_email }}</span>{% endif %}</p></div>
 {% empty %}<p class="muted">Nothing has happened yet.</p>{% endfor %}

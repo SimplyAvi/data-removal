@@ -1,6 +1,7 @@
 {% extends "base.html" %}
+{% block hero_title %}Your mailbox{% endblock %}
+{% block hero_text %}Letters go from your own mailbox, so companies reply to you. Save the app password again here when it changes.{% endblock %}
 {% block content %}
-<h1>Your mailbox</h1>
 <p class="muted">The letters for you and your relatives go from {{ person.mailbox }}. Enter its app password again if it was wrong or was revoked.</p>
 <form method="post" class="card" autocomplete="off">{% csrf_token %}{{ form.as_p }}<button type="submit">Save the mailbox</button></form>
 {% endblock %}

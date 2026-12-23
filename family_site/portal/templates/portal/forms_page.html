@@ -1,6 +1,7 @@
 {% extends "base.html" %}
+{% block hero_title %}Forms to fill in for {{ person.name }}{% endblock %}
+{% block hero_text %}Some companies take requests only through their own form. Fill each one in on their site, then press I submitted it so the time they have to answer starts.{% endblock %}
 {% block content %}
-<h1>Forms to fill in for {{ person.name }}</h1>
 {% if not unsigned %}<p class="muted">Each company here takes {{ first }}'s request through its own form. For each one, open their form, give them only what is shown here, do their CAPTCHA and submit it yourself. Then press <strong>I submitted it</strong>: that starts the time they have to answer.</p>
 <p class="muted">First check that the page takes privacy requests, and avoid signup and trial forms. Choose "delete" and "do not sell or share" where offered. If a form demands a photo of ID, do not send one: press <strong>It demands ID</strong>. If the form or its confirmation link fails, press <strong>It does not work</strong>. Either one takes the form off this page and says what happens next.</p>{% endif %}
 {% for form in forms %}

@@ -1,6 +1,7 @@
 {% extends "base.html" %}
+{% block hero_title %}Fix details for {{ person.name }}{% endblock %}
+{% block hero_text %}Correct a wrong place or email. The next letters and searches use what you save here.{% endblock %}
 {% block content %}
-<h1>Fix details for {{ person.name }}</h1>
 <p class="muted">Correct a wrong place or an email brokers may know. Their name stays as written; to change it, add them again under the right name.</p>
 <form method="post" class="card">{% csrf_token %}{{ form.as_p }}<button type="submit">Save</button></form>
 {% endblock %}

@@ -60,6 +60,7 @@ TEMPLATES = [{
         'django.template.context_processors.request',
         'django.contrib.auth.context_processors.auth',
         'django.contrib.messages.context_processors.messages',
+        'family_site.portal.shell.nav',
     ]},
 }]
 DATABASES = {'default': {'ENGINE': 'django.db.backends.sqlite3', 'NAME': str(SITE_DIR / 'db.sqlite3')}}

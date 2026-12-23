@@ -28,11 +28,11 @@ class GuidedJourney(Journey):
         sam = self.sign_in('sam.rivera@example.com')
 
         # Home: what the project is for, four steps with live numbers, and the family by household.
-        self.assertIn('Take your family off the sites that sell them', sam.inner_text('h1'))
+        self.assertIn('asks every data broker to delete your family', sam.inner_text('.hero'))
         self.assertEqual(sam.locator('.how label.tab').count(), 4)
         self.assertIn('looks them up on 8 people-search sites', sam.inner_text('#panel-1'))
         self.assertIn('0 of 4 people searched so far', sam.inner_text('#panel-1'))
-        self.assertIn("Sam Rivera's household", sam.inner_text('.filter'))
+        self.assertIn("sam rivera's household", sam.inner_text('.filter').lower())
         self.assertEqual(sam.locator('.member').count(), 4)
         self.assertEqual(sam.locator('.member ol.track li').count(), 4 * 5)
 
@@ -58,7 +58,7 @@ class GuidedJourney(Journey):
 
         # A person: the one next step, five steps, the next one open.
         sam.click('a.name:has-text("Maria Rivera")')
-        self.assertIn('Next for Maria', sam.inner_text('.callout'))
+        self.assertIn('next for maria', sam.inner_text('.next').lower())
         self.assertEqual(sam.locator('details.step').count(), 5)
         self.assertEqual(sam.locator('details.step[open]').count(), 1)
         self.assertTrue(sam.locator('details.step.now[open]').count() == 1, 'the current step starts open')
@@ -100,6 +100,6 @@ class GuidedJourney(Journey):
         self.assertIn('you, who run this site', text)
         self.assertNotIn('operator', text.lower())
         self.assertIn('Weekly run', text)
-        self.assertIn('The weekly run is off.', avery.inner_text('#weekly-run + .card'))
+        self.assertIn('The weekly run is off.', avery.inner_text('#weekly-run'))
         self.assertIsNone(ISO_DATE.search(text))
         self.assertGreaterEqual(avery.locator('.member').count(), 10)

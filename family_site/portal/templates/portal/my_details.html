@@ -1,6 +1,7 @@
 {% extends "base.html" %}
+{% block hero_title %}Your details{% endblock %}
+{% block hero_text %}Tell the site who you are and which mailbox sends your letters. Your first letters go out as soon as you save.{% endblock %}
 {% block content %}
-<h1>Your details</h1>
 <p class="muted">So that your own names and places are searched and removed too.</p>
 <form method="post" class="card">{% csrf_token %}{{ form.as_p }}<button type="submit">Save</button></form>
 {% endblock %}

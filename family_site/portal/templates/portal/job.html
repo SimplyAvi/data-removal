@@ -1,7 +1,8 @@
 {% extends "base.html" %}
 {% block head %}{% if job.state == 'running' %}<meta http-equiv="refresh" content="3">{% endif %}{% endblock %}
+{% block hero_title %}{{ person.name }}: {% if job.kind == 'first_letters' %}first letters{% elif job.kind == 'new_letters' %}new letters{% elif job.kind == 'mailbox' %}saving the mailbox{% elif job.kind == 'broker_search' %}searching the brokers{% else %}saving changes{% endif %}{% endblock %}
+{% block hero_text %}The site is working on this now. This page refreshes by itself, and says what to do next when it finishes.{% endblock %}
 {% block content %}
-<h1>{{ person.name }}: {% if job.kind == 'first_letters' %}first letters{% elif job.kind == 'new_letters' %}new letters{% elif job.kind == 'mailbox' %}saving the mailbox{% elif job.kind == 'broker_search' %}searching the brokers{% else %}saving changes{% endif %}</h1>
 {% if job.kind == 'broker_search' %}<p>{% if job.state == 'running' %}<strong>Searching.</strong> A Chrome window on this Mac visits each site. This page refreshes by itself.{% elif job.state == 'done' %}<strong class="ok">Finished.</strong> <a href="{% url 'search_for_job' person.slug job.pk %}">See what each site lists</a>{% else %}<strong class="bad">Stopped.</strong> Fix what the last line says, then search again.{% endif %}</p>
 {% else %}<p>{% if job.state == 'running' %}<strong>Working.</strong> This page refreshes by itself.{% elif job.state == 'done' %}<strong class="ok">Finished.</strong>{% else %}<strong class="bad">Stopped.</strong> Nothing more was sent. Fix what the last line says, then try again.{% endif %}</p>{% endif %}
 <pre class="log">{{ job.log }}</pre>

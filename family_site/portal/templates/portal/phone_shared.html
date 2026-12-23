@@ -1,6 +1,7 @@
 {% extends "base.html" %}
+{% block hero_title %}Your phone steps{% endblock %}
+{% block hero_text %}These are the steps only you can do, on your own phone. Press Done as you finish each one.{% endblock %}
 {% block content %}
-<h1>Your phone steps</h1>
 <p class="muted">{{ person.name }}. These are the steps only you can do, on your own phone. Press Done when you finish one.</p>
 {% for row in rows %}
 <div class="card">

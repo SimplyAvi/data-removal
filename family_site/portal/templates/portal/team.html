@@ -1,8 +1,8 @@
 {% extends "base.html" %}
+{% block hero_title %}People and access{% endblock %}
+{% block hero_text %}{% if role == 'administrator' %}Everyone with an account, who is waiting for your approval, and what only you can change.{% else %}Who can reach your household, and what you can change about it.{% endif %}{% endblock %}
 {% block content %}
-<h1>People and access</h1>
-<p class="lead">{% if role == 'administrator' %}Everyone with an account, who is waiting for your approval, and what only you can change.{% else %}Who can reach your household, and what you can change about it.{% endif %}</p>
-{% if not fresh %}<div class="callout"><span class="kicker">Confirm first</span><p style="margin:0">Your last sign-in was over 15 minutes ago. The first time you press a button here, the site mails you a code to confirm it is you.</p></div>{% endif %}
+{% if not fresh %}<div class="callout plainbox"><span class="kicker">Confirm first</span><p style="margin:0">Your last sign-in was over 15 minutes ago. The first time you press a button here, the site mails you a code to confirm it is you.</p></div>{% endif %}
 
 {% if role == 'administrator' %}
 <h2>Waiting for your approval</h2>

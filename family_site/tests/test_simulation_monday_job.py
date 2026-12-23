@@ -130,13 +130,13 @@ class DemoLeavesTheMacsMondayRunTests(unittest.TestCase):
     def test_the_demo_turns_its_own_monday_run_on_and_off_and_leaves_the_macs_alone(self):
         operator = self.sign_in(self.simulate(), MAILBOX)
 
-        self.assertIn('The weekly run is off.', operator.locator('#weekly-run + .card').inner_text(),
+        self.assertIn('The weekly run is off.', operator.locator('#weekly-run').inner_text(),
                       "the demo's household list shows this Mac's own Monday run")
-        operator.click('text=Turn on the weekly run')
+        operator.click('#weekly-run button:has-text("Turn on the weekly run")')
         operator.wait_for_selector('text=The weekly run is on.')
         self.assertEqual(len(self.demos_jobs()), 1, "the demo's Monday run is not saved in the demo's own folder")
 
-        operator.click('text=Turn off the weekly run')
+        operator.click('#weekly-run button:has-text("Turn off the weekly run")')
         operator.wait_for_selector('text=The weekly run is off. Nothing runs by itself each week until you turn it on again.')
         self.assertEqual(self.demos_jobs(), [])
 

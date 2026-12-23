@@ -1,6 +1,7 @@
 {% extends "base.html" %}
+{% block hero_title %}Stop calls, texts and mail{% endblock %}
+{% block hero_text %}The steps that stop marketing calls, texts and mail. Each says what it stops, what it costs and who does it; press Done when one is finished.{% endblock %}
 {% block content %}
-<h1>Stop calls, texts and mail</h1>
 <p class="muted">{{ person.name }} · {{ done }} of {{ total }} steps done{% if waiting %} · {{ waiting }} waiting for a signature{% endif %} · <a href="{% url 'person' person.slug %}">Back to {{ person.name }}</a></p>
 {% if waiting %}<div class="card"><p>{{ waiting }} step{{ waiting|pluralize }} below ask companies to stop marketing for {{ person.name }}. They wait until {{ person.name }} signs the wider permission. <a href="{% url 'person' person.slug %}">Ask them to sign</a></p></div>{% endif %}
 {% if manage %}

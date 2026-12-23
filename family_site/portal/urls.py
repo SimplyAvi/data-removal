@@ -1,10 +1,12 @@
 from django.urls import path
 
-from . import views, views_access, views_first, views_more, views_removals, views_search, views_stop
+from . import views, views_access, views_first, views_more, views_removals, views_search, views_public, views_stop
 
 urlpatterns = [
     path('', views.index, name='index'),
     path('health/', views.health, name='health'),
+    path('about/', views_public.welcome, name='welcome'),
+    path('plans/', views_public.plans, name='plans'),
     path('me/', views.my_details, name='my_details'),
     path('relatives/add/', views.add_relative, name='add_relative'),
     path('people/<slug:slug>/', views.person_page, name='person'),

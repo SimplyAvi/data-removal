@@ -1,7 +1,8 @@
 {% extends "base.html" %}
 {% block head %}<style>textarea { width: 100%; padding: 0.5rem 0.6rem; font: inherit; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); }</style>{% endblock %}
+{% block hero_title %}Past addresses for {{ person.name }}{% endblock %}
+{% block hero_text %}Past addresses help tell their listings from other people's, and letters can name them so companies find the right record. Next: tick the ones that are theirs.{% endblock %}
 {% block content %}
-<h1>Past addresses for {{ person.name }}</h1>
 <p class="muted">Places they lived before, as the people-search sites list them. The search uses them to tell their listings from others with the same name. Ticking an address on a search's results page adds it here.</p>
 <form method="post" class="card">{% csrf_token %}{{ form.as_p }}<button>Save</button></form>
 <p><a href="{% url 'person' person.slug %}">Back to {{ person.name }}</a></p>

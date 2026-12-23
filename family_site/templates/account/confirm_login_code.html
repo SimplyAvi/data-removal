@@ -1,9 +1,14 @@
 {% extends "base.html" %}
 {% block title %}Enter your code{% endblock %}
+{% block hero_kicker %}Sign in{% endblock %}
+{% block hero_title %}Enter your code{% endblock %}
+{% block hero_text %}This is the last step to see where your family stands in taking their details off data-broker sites.{% endblock %}
 {% block content %}
-<h1>Enter your code</h1>
-<p class="lead">This is the last step to see where your family stands in taking their details off data-broker sites.</p>
-<p class="muted">If {{ email }} has an account, a 6-digit code is on its way. It works for 10 minutes and you have 3 tries.</p>
+<div class="grid2"><div class="card"><h2>Step 2 of 2: the code</h2>
+<p class="muted" style="margin-top:0">If {{ email }} has an account, a 6-digit code is on its way. It works for 10 minutes and you have 3 tries.</p>
 <form method="post" action="{% url 'account_confirm_login_code' %}">{% csrf_token %}{{ form.as_p }}{{ redirect_field }}<button type="submit">Sign in</button></form>
-<p><a href="{% url 'account_request_login_code' %}">Use another address</a></p>
+<p class="small" style="margin-bottom:0"><a href="{% url 'account_request_login_code' %}">Use another address</a></p></div>
+<div class="card"><h2>Keeping your account safe</h2><div class="kv" style="display:block"><b>No password to steal</b><br><span class="muted">Each code works once, for 10 minutes, with 3 tries.</span></div>
+<div class="kv" style="display:block"><b>Signed out on its own</b><br><span class="muted">After 14 days for family members, and after 12 hours for the administrator.</span></div>
+<div class="kv" style="display:block"><b>A fresh code for big changes</b><br><span class="muted">Removing someone or changing who can see what asks for a new code if you signed in more than 15 minutes ago.</span></div></div></div>
 {% endblock %}

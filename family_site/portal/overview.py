@@ -1,6 +1,6 @@
 """What the home and person pages say about where each person stands, from data the site already reads.
 
-Five stages, in order: Permission, Letters, Search, Removing, Watching. The first one not done is the person's
+Five stages, in order: Signed, Letters, Search, Removing, Watching. The first one not done is the person's
 current stage, and the one next step on their page.
 """
 
@@ -9,7 +9,7 @@ from family import report, stop
 
 from . import brokers, hh, removals, searches
 
-STAGES = ['Permission', 'Letters', 'Search', 'Removing', 'Watching']
+STAGES = ['Signed', 'Letters', 'Search', 'Removing', 'Watching']
 INITIALS_SKIP = {'jr', 'sr', 'ii', 'iii'}
 
 

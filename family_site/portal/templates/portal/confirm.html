@@ -1,7 +1,7 @@
 {% extends "base.html" %}
+{% block hero_title %}Confirm it is you{% endblock %}
+{% block hero_text %}This step changes who can reach the family's details, so the site asks for a fresh code when your last sign-in was more than 15 minutes ago. A 6-digit code goes to {{ email }}; there is no password.{% endblock %}
 {% block content %}
-<h1>Confirm it is you</h1>
-<p class="lead">This step changes who can reach the family's details, so the site asks for a fresh code when your last sign-in was more than 15 minutes ago. A 6-digit code goes to {{ email }}; there is no password.</p>
 <form method="post" class="card">{% csrf_token %}<input type="hidden" name="step" value="send"><button>Mail me a code</button></form>
 {% if sent %}<form method="post" class="card">{% csrf_token %}<label>The 6-digit code<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></label><button>Confirm</button></form>{% endif %}
 {% endblock %}

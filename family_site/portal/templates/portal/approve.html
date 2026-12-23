@@ -1,7 +1,7 @@
 {% extends "base.html" %}
+{% block hero_title %}Approve a removal request{% endblock %}
+{% block hero_text %}Someone in your family asks to act for you: to ask data brokers to delete your details and to keep checking that they did. Nothing runs for you until you sign.{% endblock %}
 {% block content %}
-<h1>Approve a removal request</h1>
-<p class="lead">Someone in your family asks to act for you: to ask data brokers to delete your details and to keep checking that they did. Nothing runs for you until you sign.</p>
 <p>Read the permission below. To sign, ask for a code, which is mailed to <strong>{{ email }}</strong>, then type it with your full name.</p>
 <div class="permission">{{ body }}</div>
 {% if not code_live %}

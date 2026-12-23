@@ -10,7 +10,7 @@ from django.utils.safestring import mark_safe
 
 from family import checklist, form as family_form, household, paths, report, stop
 
-from . import accounts, activity, approvals, brokers, company_forms, forms, hh, jobs, mail, new_letters, notify, overview, policy, removals, weekly
+from . import accounts, activity, approvals, brokers, company_forms, forms, hh, homes, jobs, mail, new_letters, notify, overview, policy, removals, weekly
 from .models import Profile, ViewAccess
 
 SCAN_TYPES = {
@@ -134,6 +134,19 @@ def index(request):
         'members': Profile.objects.filter(role=Profile.MEMBER).select_related('user') if role == Profile.ADMINISTRATOR else [],
         'weekly': _weekly_view(rows) if role == Profile.ADMINISTRATOR else None,
     }
+    weekly_state = context['weekly']
+    pending = homes.pending_helpers() if role == Profile.ADMINISTRATOR else 0
+    context.update({
+        'greeting': homes.greeting(), 'first': homes.first_of(request.user, household.load()[0]), 'totals': homes.totals(rows),
+        'upnext': homes.next_box(role, needs, weekly_state, pending), 'houses': homes.households(groups) if role == Profile.ADMINISTRATOR else [],
+        'pending': pending, 'member_count': len(context['members']), 'viewer_count': Profile.objects.filter(role=Profile.VIEWER).count() if role == Profile.ADMINISTRATOR else 0})
+    if role == Profile.VIEWER and rows:
+        own = rows[0]
+        data = household.load()[0]
+        agent = hh.agent_for(data, own['person'])
+        context['own'] = {'row': own, 'person': own['person'], 'first': hh.first_name(own['person']['name']), 'agent': hh.first_name(agent['name']) if agent else 'Your family member',
+                          'listings': homes.own_listings(own['person']), 'counts': own['known']['removals'], 'outcomes': own['known']['outcomes'],
+                          'operator': hh.first_name(operator['name']) if operator else '', 'signed': own['person'].get('signed_on'), 'withdrawn': own['person'].get('withdrawn')}
     return render(request, 'portal/index.html', context)
 
 
@@ -241,7 +254,7 @@ def person_page(request, slug):
         'scan_form': forms.ScanForm(), 'invite_form': forms.InviteViewerForm(),
         'viewers': ViewAccess.objects.filter(person_slug=slug).select_related('user') if manage else [],
         'next': next_one, 'steps': [{'n': n, 'name': name, 'state': state} for n, (name, state) in enumerate(zip(overview.STEP_NAMES, states), 1)],
-        'segments': segments, 'answered': answered, 'sent': known['outcomes']['sent'],
+        'track': overview.stage_track(person, known), 'segments': segments, 'answered': answered, 'sent': known['outcomes']['sent'],
     }
     return render(request, 'portal/person.html', context)
 
