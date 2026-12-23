@@ -421,10 +421,21 @@ class StopAndDelete(Joining):
     def test_a_report_written_before_a_rename_is_rewritten_too(self):
         root = self._printed_files()
         old = root / 'reports' / '2026-Q3.html'
-        old.write_text('<p>Ana Cole before her name changed, and Ana Cole-O&#x27;Neil</p>')
+        old.write_text('<p>Ana Before-Rename and Ana O&#x27;Neil</p>')
         self.nia.post('/leave/', {'confirm': 'on'})
-        self.assertNotIn('Ana Cole', old.read_text())
+        self.assertNotIn('Ana Before-Rename', old.read_text())
         self.assertIn('Omar Diaz', old.read_text())
+
+    def test_when_nobody_is_left_the_combined_forms_and_every_report_are_deleted_not_rewritten(self):
+        from family_site.portal import leaving
+        root = self._printed_files()
+        with mock.patch.object(leaving.household, 'load', return_value=({'people': []}, None)), \
+                mock.patch.object(leaving.report, 'write') as rewritten:
+            notes = leaving._rewrite_shared_files(root)
+        self.assertEqual(notes, [])
+        rewritten.assert_not_called()
+        self.assertFalse((root / 'forms' / 'all.html').exists())
+        self.assertEqual(list((root / 'reports').glob('*.html')), [])
 
     def test_a_run_that_is_going_blocks_the_button_on_the_server_not_only_on_the_page(self):
         Job.objects.create(kind='search', person_slug='ana-cole', state='running')

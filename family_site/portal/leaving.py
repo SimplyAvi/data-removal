@@ -145,6 +145,9 @@ def _rewrite_shared_files(root):
         try:
             if file.is_symlink():
                 continue
+            if not data['people']:
+                file.unlink()
+                continue
             year, number = file.stem.split('-Q')
             report.write(data, date(int(year), 3 * (int(number) - 1) + 1, 1))
         except Exception as problem:
@@ -177,11 +180,12 @@ def stop_and_delete(user):
 
 
 def _forget_results(people, root):
-    """Drop what the people-search tool and the site kept for the deleted people.
+    """Remove the deleted people from two files: results.json and the tool's state.json.
 
-    results.json keeps per-person counts under 'people' by slug. The tool's own state.json keys its scans and opt-outs
-    'Broker|First Last'. A key matches on the name or on the slug, so it holds whichever the keys are made from.
-    A bare broker key belongs to the first person of a run, so it goes only when nobody is left in the household record.
+    In results.json, the entry for each deleted slug under 'people' and any 'Broker|First Last' or 'Broker|slug' key.
+    In state.json, the same name or slug keys in 'scans' and 'optOuts'; its other sections are kept. A bare broker key
+    belongs to the first person of a run, so it goes only when nobody is left in the household record. The tool's journals
+    and encrypted config are not touched here.
     """
     slugs = {person['slug'] for person in people}
     labels = set()
