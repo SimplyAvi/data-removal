@@ -27,9 +27,11 @@ def wrap_prepare(original):
 
     A call that names a company, forms, keys, a batch or a number is the person's own choice and is left alone.
     """
-    def prepare(state, limit=20, match='', forms=False, everything=False, confirm=None, keys=None, my_number=None, batch=False):
+    def prepare(state, limit=20, match='', forms=False, everything=False, confirm=None, keys=None, my_number=None, batch=False, registered=False):
+        # Only passed on when set, so a tool that takes no `registered` keeps working as before.
+        extra = {'registered': True} if registered else {}
         if forms or match or everything or keys is not None or my_number is not None or batch:
-            return original(state, limit, match, forms, everything, confirm, keys, my_number, batch)
+            return original(state, limit, match, forms, everything, confirm, keys, my_number, batch, **extra)
         priority.ensure_caller_id_apps(state)
         answer = []
 
@@ -45,9 +47,9 @@ def wrap_prepare(original):
         for key in priority.keys_in_order(state['brokers']):
             if len(made) >= limit or (answer and not answer[0]):
                 break
-            made += original(state, limit - len(made), keys={key}, confirm=ask)
+            made += original(state, limit - len(made), keys={key}, confirm=ask, **extra)
         if len(made) < limit and not (answer and not answer[0]):
-            made += original(state, limit - len(made), confirm=ask)
+            made += original(state, limit - len(made), confirm=ask, **extra)
         return made
 
     return prepare
