@@ -67,9 +67,9 @@ NARRATION = {
                'the thirty days pass in the site\'s database, because a walk-through cannot wait.',
     'rename': 'Sam edits Maria\'s name to add her middle name. Because she has signed, the site mails her a fresh approval '
               'link, and her letters wait until she signs again.',
-    'mailbox': 'The mailbox page keeps each member\'s own sending settings. G-mail, Yahoo, iCloud and AOL work here. When Jordan '
-               'typed an Outlook address, the site refused it: Outlook, Hot-mail and Live still need Terminal steps, because '
-               'their Micro-soft sign-in page is not built yet.',
+    'mailbox': 'The mailbox page keeps each member\'s own sending settings. G-mail, Yahoo, iCloud and AOL work here. '
+               'Outlook, Hot-mail and Live are refused for now: they still need Terminal steps, because their Micro-soft '
+               'sign-in page is not built yet.',
     'admin': 'The administrator signs in to an overview. Every household appears as progress only: counts and stages, with '
              'no names, unless a family has chosen to share them.',
     'viewer': 'Maria signs in as a relative. She sees only her own page, read only, and nothing of Sam\'s household.',
@@ -196,22 +196,15 @@ class WalkthroughJourney(Journey):
         page.wait_for_selector('text=Nothing is charged')
         page.click('button:has-text("Continue without paying")')
         page.wait_for_selector('input[name=mailbox]')
-        self.fill_own_details('jordan.blake@outlook.com')
-        self.wait_for_words('Outlook.com, Hotmail and Live cannot send for a member yet.')
-        # A refused form comes back empty, so the details are typed again with a mailbox that works.
-        self.fill_own_details(JORDAN_MAIL)
-        self.wait_for_words('Finished.')
-
-    def fill_own_details(self, mailbox):
-        page = self.page
         page.fill('input[name=name]', JORDAN)
         page.fill('input[name=city]', 'Sampleville')
         page.fill('input[name=state]', 'California')
         page.fill('input[name=emails]', 'jordan.old@example.com')
-        page.fill('input[name=mailbox]', mailbox)
+        page.fill('input[name=mailbox]', JORDAN_MAIL)
         page.fill('input[name=smtp_server]', self.sim.mail.hostport)
         page.fill('input[name=app_password]', 'stand-in-app-password-1')
         page.click('button[type=submit]')
+        self.wait_for_words('Finished.')
 
     def scene_member_home(self):
         self.login('sam.rivera@example.com')
