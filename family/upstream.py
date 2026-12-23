@@ -107,7 +107,7 @@ def optout_lines(home, send=True):
     letters = 'S' if send else 'D'
     if os.environ.get('FAMILY_UPSTREAM_SCRIPT'):
         return [letters]
-    with _in_folder(home):
+    with in_folder(home):
         try:
             from fuck_data_brokers import batch, storage
             review = batch.plan(storage.load())
@@ -259,7 +259,7 @@ def waiting(person):
     home = Path(person['home'])
     if not (home / 'state.json').exists():
         return {'letters': 0, 'forms': [], 'warning': True, 'held_new': False}
-    with _in_folder(home):
+    with in_folder(home):
         try:
             from fuck_data_brokers import records, storage, tracker
             state = storage.load()
@@ -292,7 +292,6 @@ def in_folder(home):
                 os.environ['FDB_HOME'] = previous
 
 
-_in_folder = in_folder
 
 
 def _source_on_path():

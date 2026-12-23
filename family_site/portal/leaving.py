@@ -117,28 +117,38 @@ def _delete_files(people, root):
                     target.unlink()
             except OSError as problem:
                 notes.append('Could not remove ' + target.name + ' (' + str(problem)[:80] + ').')
+    # The stored results go first: they are the one thing a retry cannot find again once the people are gone.
     try:
-        _rewrite_shared_files(root, names)
         _forget_results(names)
-    except (OSError, HouseholdError) as problem:
-        notes.append('A file that covers every household could not be rewritten (' + str(problem)[:80] + ').')
+    except Exception as problem:
+        notes.append('The saved people-search results could not be cleaned (' + str(problem)[:80] + ').')
+    notes += _rewrite_shared_files(root, names)
     return notes
 
 
 def _rewrite_shared_files(root, names):
+    """Write the files that cover every household again without the deleted people. Each failure becomes a note."""
+    notes = []
     data = household.load()[0]
     combined = root / 'forms' / 'all.html'
-    if combined.is_file() and not combined.is_symlink():
-        if data['people']:
-            family_form.write_all(data)
-        else:
-            combined.unlink()
+    try:
+        if combined.is_file() and not combined.is_symlink():
+            if data['people']:
+                family_form.write_all(data)
+            else:
+                combined.unlink()
+    except Exception as problem:
+        notes.append('The combined forms could not be rewritten (' + str(problem)[:80] + ').')
     folder = root / 'reports'
     for file in sorted(folder.glob('*.html')) if folder.is_dir() else []:
-        if file.is_symlink() or not any(name in file.read_text(encoding='utf-8', errors='ignore') for name in names):
-            continue
-        year, number = file.stem.split('-Q')
-        report.write(data, date(int(year), 3 * (int(number) - 1) + 1, 1))
+        try:
+            if file.is_symlink() or not any(name in file.read_text(encoding='utf-8', errors='ignore') for name in names):
+                continue
+            year, number = file.stem.split('-Q')
+            report.write(data, date(int(year), 3 * (int(number) - 1) + 1, 1))
+        except Exception as problem:
+            notes.append('The report ' + file.name + ' could not be rewritten (' + str(problem)[:80] + ').')
+    return notes
 
 
 def stop_and_delete(user):
@@ -150,7 +160,11 @@ def stop_and_delete(user):
     viewers = _only_here_viewers(slugs)
     _delete_records(user, slugs, policy.own_household(user))
     with hh.session() as data:
-        data['people'] = [person for person in data['people'] if person['slug'] not in slugs]
+        # A relative added between the two sessions is still this member's household and goes too.
+        late = [dict(person) for person in household_people(data, user) if person['slug'] not in slugs]
+        gone = set(slugs) | {person['slug'] for person in late}
+        data['people'] = [person for person in data['people'] if person['slug'] not in gone]
+    people += late
     notes = _delete_files(people, root)
     for viewer in viewers:
         security.end_sessions(viewer)

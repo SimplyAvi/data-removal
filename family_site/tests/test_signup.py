@@ -363,6 +363,26 @@ class StopAndDelete(Joining):
         self.assertFalse((root / 'forms' / 'ana-cole.html').exists())
         self.assertFalse((root / 'broker-search' / 'ana-cole').exists())
 
+    def test_an_unreadable_report_is_a_note_and_the_rest_of_the_stop_still_finishes(self):
+        root = self._printed_files()
+        (root / 'reports' / 'notes-Q.html').write_text('Ana Cole')
+        reply = self.nia.post('/leave/', {'confirm': 'on'}, follow=True)
+        self.assertEqual(reply.status_code, 200)
+        self.assertIn('notes-Q.html', reply.content.decode())
+        self.assertFalse(User.objects.filter(email='nia.cole@example.com').exists())
+        self.assertNotIn('Ana Cole', (root / 'reports' / '2026-Q4.html').read_text())
+
+    def test_a_relative_added_while_the_stop_runs_is_deleted_with_the_household(self):
+        from family_site.portal import leaving
+        real = leaving._delete_records
+
+        def with_a_late_relative(*args):
+            real(*args)
+            self.add_relative(self.nia, 'Late Cole', 'late@example.com')
+        with mock.patch.object(leaving, '_delete_records', with_a_late_relative):
+            self.nia.post('/leave/', {'confirm': 'on'})
+        self.assertNotIn('Late Cole', [person['name'] for person in household.load()[0]['people']])
+
     def test_a_run_that_is_going_blocks_the_button_on_the_server_not_only_on_the_page(self):
         Job.objects.create(kind='search', person_slug='ana-cole', state='running')
         self.assertIn('has not finished', self.nia.post('/leave/', {'confirm': 'on'}, follow=True).content.decode())
