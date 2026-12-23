@@ -2,11 +2,14 @@
 
 A small website for the family layer. People sign in with a 6-digit code mailed to any address, add relatives, approve once by e-signature, and read what was sent. It runs on this Mac at `127.0.0.1` only. Nothing is published to the internet.
 
+Double-click **Family Removal** (`Family Removal.app`, in the folder with `family.py`). It installs the site software the first time (a few minutes; a notification says so), starts the site and opens the setup page in the browser, with no Terminal. Keep the app inside that folder. It does what `python3 family.py site open` does, and its log is `~/FamilyDataRemoval/logs/app.log`. The same steps by hand, which stay as the fallback:
+
 ```
 python3 family.py site install     # once: Python 3.10+, installs the pinned packages into ~/FamilyDataRemoval/site-venv
 python3 family.py site start       # launchd job; prints a one-time setup link
 python3 family.py site status
 python3 family.py site stop
+python3 family.py site open        # install if needed, start, and open the page: what the app does
 ```
 
 After `site install` and `site start`, nothing else needs Terminal: open the setup link, enter your details and mailbox app password, and the first letters go out with their progress shown. Then turn on the weekly run on the household list. Outlook.com, Hotmail and Live sign in through Microsoft and still use `python3 family.py setup --you`.
@@ -37,6 +40,12 @@ The code and the household record call the administrator the operator or captain
 There is no sign-up page yet; Get started and the plan buttons lead to Plans and prices and to sign-in. An account exists only because someone invited that address. Sign-in codes last 10 minutes, allow 3 tries, and are rate-limited. Administrator sign-ins last 12 hours and everyone else's 14 days. A fresh mailed code (10 minutes, 3 tries, mailed to the account's own address) is asked again before an invite, a helper decision, removing an account, sharing, turning the weekly run on or off, saving a mailbox, setting the price or handing over the administrator role, when the sign-in is more than 15 minutes old; reading a page never asks.
 
 Removing an account deletes it and ends its sign-ins at once; removing a member removes their helpers too, but the member's household is kept and paused: its records stay, the weekly run, the recheck clock, searches and letters all skip it, signing again does not lift the pause, and the site has no way to resume it yet. The administrator's progress row and the household's own pages say it is paused. Handing over the administrator role makes a chosen member the administrator and the old administrator a member, in the household record too, so the site never has none. A person who withdraws their permission is skipped by every run until they sign again (`withdrawn` in the household record; a member or administrator can start again from their own page, and a relative presses Sign again on their own page to be mailed a fresh approval link, which they sign as before). The site's own mail goes from the administrator's mailbox using the letters tool's saved settings (the Keychain entry beside them) and names first names only.
+
+## Names and past addresses
+
+A person's Fix details page changes their full legal name, their other names, place and emails. A name change keeps the person's page address and folder. For someone who signed (a relative; a member or the administrator ask for themselves, so nobody signs for them), the change also records `renamed` in the household record, because a permission names the person it covers. The site mails them a new approval link worded for a name change, and nothing runs for them (the weekly run, searches, sending) until they sign again under the new name. Signing, or recording a signed paper form, lifts the hold. A name another person already has is refused, and renaming a member keeps their relatives sent from that member's mailbox.
+
+Each person's saved past addresses (the Past addresses page) go into the lookup details of every letter: one `Past address:` line each, after the location. The letters tool is not edited: `family/launch.py` wraps its `templates.details` in its own process, from the `FAMILY_PAST_ADDRESSES` list `family/upstream.py` sets for each run. Letters to regional services that take no street address are not changed.
 
 ## Approval
 
