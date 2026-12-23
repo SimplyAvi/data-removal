@@ -323,6 +323,17 @@ class StopAndDelete(Joining):
         self.assertEqual(lee.post('/leave/', {'confirm': 'on'}).status_code, 302)
         self.assertFalse(User.objects.filter(email='lee.park@example.com').exists())
 
+    def test_a_stop_with_no_details_leaves_older_reports_and_combined_forms_byte_for_byte_alone(self):
+        root = self._printed_files()
+        old = root / 'reports' / '2026-Q3.html'
+        old.write_text('<p>Omar Diaz, counts as they stood in that quarter</p>')
+        combined = root / 'forms' / 'all.html'
+        combined.write_text('<p>Omar Diaz combined</p>')
+        lee = self.sign_up('lee.park@example.com', 'Lee', 'diy')
+        lee.post('/leave/', {'confirm': 'on'})
+        self.assertEqual(old.read_text(), '<p>Omar Diaz, counts as they stood in that quarter</p>')
+        self.assertEqual(combined.read_text(), '<p>Omar Diaz combined</p>')
+
     def test_a_helper_account_ends_with_the_household_and_cannot_stop_it(self):
         helper = accounts.create_helper('nia.helper@example.com', User.objects.get(email='nia.cole@example.com'), self.operator)
         self.assertEqual(self.sign_in('nia.helper@example.com').get('/leave/').status_code, 404)

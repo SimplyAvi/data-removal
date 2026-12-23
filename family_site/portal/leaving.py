@@ -122,12 +122,16 @@ def _delete_files(people, root):
         _forget_results(people, root)
     except Exception as problem:
         notes.append('The saved people-search results could not be cleaned (' + str(problem)[:80] + ').')
-    notes += _rewrite_shared_files(root)
+    notes += _rewrite_shared_files(root) if people else []
     return notes
 
 
 def _rewrite_shared_files(root):
-    """Write the files that cover every household again without the deleted people. Each failure becomes a note."""
+    """Write the files that cover every household again without the deleted people. Each failure becomes a note.
+
+    The caller skips this for a household with nobody in it: no file names it, and rewriting would replace every
+    household's past quarters with today's numbers.
+    """
     notes = []
     data = household.load()[0]
     combined = root / 'forms' / 'all.html'
