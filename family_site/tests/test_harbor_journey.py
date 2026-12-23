@@ -26,7 +26,7 @@ class HarborJourney(Journey):
         admin, sam, maria = self.sign_in(MAILBOX), self.sign_in('sam.rivera@example.com'), self.sign_in('maria.rivera.view@example.com')
 
         # Administrator: the site's controls, households as progress only, and the weekly run to turn on.
-        self.assertEqual(self.menu(admin)[:6], ['Overview', 'Households', 'People and access', 'Weekly run', 'Mail setup', 'Activity'])
+        self.assertEqual(self.menu(admin)[:6], ['Overview', 'Households', 'People and access', 'Weekly run', 'Mail setup', 'Settings'])
         self.assertIn('ADMINISTRATOR', admin.inner_text('.hero .badge').upper())
         self.assertIn('next for you', admin.inner_text('.next').lower())
         self.assertIn('Households', admin.inner_text('#households'))

@@ -61,12 +61,12 @@ class SideMenuPerRole(SiteCase):
 
     def test_the_administrator_menu_runs_the_site(self):
         labels = menu(self.admin.get('/').content.decode())
-        self.assertEqual(labels[:6], ['Overview', 'Households', 'People and access', 'Weekly run', 'Mail setup', 'Activity'])
+        self.assertEqual(labels[:6], ['Overview', 'Households', 'People and access', 'Weekly run', 'Mail setup', 'Settings'])
         self.assertIn('Avery Example', labels)
 
     def test_the_member_menu_is_their_household_and_offers_no_site_controls(self):
         labels = menu(self.sam.get('/').content.decode())
-        self.assertEqual(labels, ['Home', 'Rivera household', 'Forms to fill in', 'Calls and mail', 'Helpers and viewers', 'Activity'])
+        self.assertEqual(labels, ['Home', 'Rivera household', 'Forms to fill in', 'Calls and mail', 'Helpers and viewers', 'Activity', 'Stop and delete'])
         self.assertNotIn('Weekly run', labels)
 
     def test_the_relative_menu_is_their_own_results_and_no_people_or_site_pages(self):
