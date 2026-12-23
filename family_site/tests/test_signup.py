@@ -384,15 +384,31 @@ class StopAndDelete(Joining):
         self.assertNotIn('Late Cole', [person['name'] for person in household.load()[0]['people']])
 
     def _save_results(self):
-        from family import ps_run
-        ps_run.save_results({'Spokeo|Ana Cole': {'state': 'found'}, 'Spokeo|Nia Cole': {'state': 'found'},
-                             'Spokeo|Rosa Diaz': {'state': 'found'}, 'last_verify_on': '2026-12-01'})
+        """The two real formats: results.json counts by slug, and the tool's state.json keyed 'Broker|First Last' (or the slug)."""
+        from family import ps_install, ps_run
+        counts = {'found': 2, 'submitted': 1, 'confirmed': 0, 'needs_you': 0, 'needs_sites': []}
+        ps_run.save_results({'first_run_on': '2026-12-01', 'last_verify_on': '2026-12-01', 'failed_steps': [],
+                             'people': {'ana-cole': counts, 'nia-cole': counts, 'rosa-diaz': counts}})
+        self.state_file = ps_install.home_dir() / 'state.json'
+        entry = {'outcome': 'found', 'lastSuccess': '2026-12-01'}
+        self.state_file.write_text(json.dumps({
+            'scans': {'Spokeo|Ana Cole': entry, 'Spokeo|Nia Cole': entry, 'Spokeo|Rosa Diaz': entry, 'Spokeo|ana-cole': entry},
+            'optOuts': {'Spokeo|Ana Cole': entry, 'Spokeo|Rosa Diaz': entry, 'Whitepages|nia-cole': entry},
+            'other': {'kept': True}}))
         return ps_run
+
+    def _assert_only_rosa_is_left(self, ps_run):
+        self.assertEqual(sorted(ps_run.load_results()['people']), ['rosa-diaz'])
+        self.assertEqual(ps_run.load_results()['first_run_on'], '2026-12-01')
+        state = json.loads(self.state_file.read_text())
+        self.assertEqual(sorted(state['scans']), ['Spokeo|Rosa Diaz'])
+        self.assertEqual(sorted(state['optOuts']), ['Spokeo|Rosa Diaz'])
+        self.assertEqual(state['other'], {'kept': True})
 
     def test_the_saved_people_search_results_of_the_deleted_people_go_and_the_others_stay(self):
         ps_run = self._save_results()
         self.nia.post('/leave/', {'confirm': 'on'})
-        self.assertEqual(sorted(ps_run.load_results()), ['Spokeo|Rosa Diaz', 'last_verify_on'])
+        self._assert_only_rosa_is_left(ps_run)
 
     def test_the_results_are_forgotten_even_when_a_report_cannot_be_rewritten(self):
         ps_run = self._save_results()
@@ -400,7 +416,15 @@ class StopAndDelete(Joining):
         with mock.patch('family_site.portal.leaving.report.write', side_effect=ValueError('bad state')):
             reply = self.nia.post('/leave/', {'confirm': 'on'}, follow=True)
         self.assertIn('could not be rewritten', reply.content.decode())
-        self.assertEqual(sorted(ps_run.load_results()), ['Spokeo|Rosa Diaz', 'last_verify_on'])
+        self._assert_only_rosa_is_left(ps_run)
+
+    def test_a_report_written_before_a_rename_is_rewritten_too(self):
+        root = self._printed_files()
+        old = root / 'reports' / '2026-Q3.html'
+        old.write_text('<p>Ana Cole before her name changed, and Ana Cole-O&#x27;Neil</p>')
+        self.nia.post('/leave/', {'confirm': 'on'})
+        self.assertNotIn('Ana Cole', old.read_text())
+        self.assertIn('Omar Diaz', old.read_text())
 
     def test_a_run_that_is_going_blocks_the_button_on_the_server_not_only_on_the_page(self):
         Job.objects.create(kind='search', person_slug='ana-cole', state='running')
@@ -518,6 +542,15 @@ class RefusalsReadTheSame(SiteCase):
                                                           'emails': 'sam.old@example.com'}, follow=True).content.decode()
         self.assertIn(hh.TAKEN, page)
         self.assertEqual(Refusal.objects.count(), 1)
+
+    def test_after_five_refusals_a_save_that_keeps_the_name_still_works_and_a_new_name_is_refused(self):
+        for _ in range(refusals.PER_DAY):
+            Refusal.objects.create(user=accounts.find('sam@example.com'))
+        fields = {'name': 'Sam Ortiz', 'city': 'Elsewhere', 'state': 'California', 'emails': 'sam.old@example.com'}
+        self.sam.post('/people/sam-ortiz/edit/', fields)
+        self.assertEqual(self.person('Sam Ortiz')['city'], 'Elsewhere')
+        page = self.sam.post('/people/sam-ortiz/edit/', dict(fields, name='Sam Q Ortiz'), follow=True).content.decode()
+        self.assertIn(refusals.TOO_MANY, page)
 
     def test_a_member_is_refused_only_five_times_a_day(self):
         for _ in range(refusals.PER_DAY):

@@ -185,7 +185,9 @@ def edit_details(request, slug):
         'aliases': ', '.join(person.get('aliases') or []), 'emails': ', '.join(person.get('emails') or []),
         'approval_email': person.get('approval_email', '')}
     form = forms.EditForm(request.POST or None, initial=initial)
-    if request.method == 'POST' and form.is_valid() and refusals.exhausted(request.user):
+    # Only a changed name can probe for names held elsewhere, so only a changed name meets the daily limit.
+    renaming = request.method == 'POST' and form.is_valid() and ' '.join(form.cleaned_data['name'].split()) != person['name']
+    if renaming and refusals.exhausted(request.user):
         form.add_error(None, refusals.TOO_MANY)
     elif request.method == 'POST' and form.is_valid():
         data = form.cleaned_data

@@ -11,6 +11,7 @@ The order is the safe one for a retry: database rows first, in one transaction, 
 the button again.
 """
 
+import json
 import shutil
 from datetime import date, timedelta
 from pathlib import Path
@@ -99,7 +100,6 @@ def _delete_records(user, slugs, head):
 def _delete_files(people, root):
     """Remove each person's folders and rewrite the files that cover every household. Returns what could not be removed."""
     notes = []
-    names = [person['name'] for person in people]
     for person in people:
         if person.get('home') and (Path(person['home']) / 'mail.json').is_file():
             notes.append(_forget_mailbox(person))
@@ -119,14 +119,14 @@ def _delete_files(people, root):
                 notes.append('Could not remove ' + target.name + ' (' + str(problem)[:80] + ').')
     # Results go before the shared files so that a failure while rewriting those cannot leave them naming deleted people.
     try:
-        _forget_results(names)
+        _forget_results(people, root)
     except Exception as problem:
         notes.append('The saved people-search results could not be cleaned (' + str(problem)[:80] + ').')
-    notes += _rewrite_shared_files(root, names)
+    notes += _rewrite_shared_files(root)
     return notes
 
 
-def _rewrite_shared_files(root, names):
+def _rewrite_shared_files(root):
     """Write the files that cover every household again without the deleted people. Each failure becomes a note."""
     notes = []
     data = household.load()[0]
@@ -141,8 +141,9 @@ def _rewrite_shared_files(root, names):
         notes.append('The combined forms could not be rewritten (' + str(problem)[:80] + ').')
     folder = root / 'reports'
     for file in sorted(folder.glob('*.html')) if folder.is_dir() else []:
+        # A report written before a rename names the old name, and escaping changes some names, so none is matched by text.
         try:
-            if file.is_symlink() or not any(name in file.read_text(encoding='utf-8', errors='ignore') for name in names):
+            if file.is_symlink():
                 continue
             year, number = file.stem.split('-Q')
             report.write(data, date(int(year), 3 * (int(number) - 1) + 1, 1))
@@ -175,15 +176,41 @@ def stop_and_delete(user):
     return [note for note in notes if note]
 
 
-def _forget_results(names):
-    """Drop the people-search results kept for the deleted people. Keys read Broker|First Last."""
-    results = ps_run.load_results()
+def _forget_results(people, root):
+    """Drop what the people-search tool and the site kept for the deleted people.
+
+    results.json keeps per-person counts under 'people' by slug. The tool's own state.json keys its scans and opt-outs
+    'Broker|First Last'. A key matches on the name or on the slug, so it holds whichever the keys are made from.
+    A bare broker key belongs to the first person of a run, so it goes only when nobody is left in the household record.
+    """
+    slugs = {person['slug'] for person in people}
     labels = set()
-    for name in names:
+    for person in people:
         try:
-            labels.add(ps_run.label({'name': name}))
+            labels.add(ps_run.label(person))
         except HouseholdError:
             continue
-    kept = {key: value for key, value in results.items() if '|' not in key or key.split('|', 1)[1] not in labels}
-    if len(kept) != len(results):
+    nobody_left = not household.load()[0]['people']
+
+    def theirs(key):
+        if '|' not in key:
+            return nobody_left
+        who = key.split('|', 1)[1]
+        return who in labels or who in slugs
+
+    results = ps_run.load_results()
+    kept = {key: value for key, value in results.items() if not theirs(key) and key != 'people'}
+    if isinstance(results.get('people'), dict):
+        kept['people'] = {slug: value for slug, value in results['people'].items() if slug not in slugs}
+    if kept != results:
         ps_run.save_results(kept)
+    state_file = root / 'people-search' / 'home' / 'state.json'
+    state = ps_run.read_json(state_file)
+    changed = False
+    for section in ('scans', 'optOuts'):
+        if isinstance(state.get(section), dict):
+            left = {key: value for key, value in state[section].items() if not theirs(key)}
+            changed = changed or len(left) != len(state[section])
+            state[section] = left
+    if changed:
+        paths.private_file(state_file, json.dumps(state, indent=2) + '\n')
