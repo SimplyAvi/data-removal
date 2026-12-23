@@ -11,7 +11,6 @@ The order is the safe one for a retry: database rows first, in one transaction, 
 the button again.
 """
 
-import json
 import shutil
 from datetime import date, timedelta
 from pathlib import Path
@@ -20,8 +19,7 @@ from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.utils import timezone
 
-from family import form as family_form, household, paths, ps_run, report, upstream
-from family.errors import HouseholdError
+from family import form as family_form, household, paths, ps_install, ps_run, ps_state, report, upstream
 
 from . import accounts, hh, policy, security
 from .models import Activity, Approval, Contact, HelperRequest, Job, PhoneLink, Profile, Removal, ViewAccess
@@ -159,6 +157,14 @@ def _rewrite_shared_files(root):
     return notes
 
 
+def _hand_out_results(data):
+    try:
+        ps_state.split(data)
+    except OSError as problem:
+        return ['The saved people-search results could not be sorted by person (' + str(problem)[:80] + ').']
+    return []
+
+
 def stop_and_delete(user):
     """Delete the member's household and account. Returns the sentences about anything that could not be removed."""
     root = paths.data_root().resolve()
@@ -171,9 +177,12 @@ def stop_and_delete(user):
         # A relative added between the two sessions is still this member's household and goes too.
         late = [dict(person) for person in household_people(data, user) if person['slug'] not in slugs]
         gone = set(slugs) | {person['slug'] for person in late}
+        # The record everyone shared before each person had a people-search folder is handed out while the deleted
+        # people are still in the household record, so their share lands in their own folders, which go below.
+        handed_out = _hand_out_results(data)
         data['people'] = [person for person in data['people'] if person['slug'] not in gone]
     people += late
-    notes = _delete_files(people, root)
+    notes = handed_out + _delete_files(people, root)
     for viewer in viewers:
         security.end_sessions(viewer)
         viewer.delete()
@@ -184,41 +193,16 @@ def stop_and_delete(user):
 
 
 def _forget_results(people, root):
-    """Remove the deleted people from two files: results.json and the tool's state.json.
-
-    In results.json, the entry for each deleted slug under 'people' and any 'Broker|First Last' or 'Broker|slug' key.
-    In state.json, the same name or slug keys in 'scans' and 'optOuts'; its other sections are kept. A bare broker key
-    belongs to the first person of a run, so it goes only when nobody is left in the household record. The tool's journals
-    and encrypted config are not touched here.
-    """
+    """Remove the deleted people's people-search results: their counts in results.json, their own people-search folder
+    (the tool's state, journals and encrypted config, for them alone) and any record set aside at the split that may be
+    theirs. Each person's results sit under their own folder name, so a namesake's are never touched."""
     slugs = {person['slug'] for person in people}
-    labels = set()
-    for person in people:
-        try:
-            labels.add(ps_run.label(person))
-        except HouseholdError:
-            continue
-    nobody_left = not household.load()[0]['people']
-
-    def theirs(key):
-        if '|' not in key:
-            return nobody_left
-        who = key.split('|', 1)[1]
-        return who in labels or who in slugs
-
     results = ps_run.load_results()
-    kept = {key: value for key, value in results.items() if not theirs(key) and key != 'people'}
-    if isinstance(results.get('people'), dict):
-        kept['people'] = {slug: value for slug, value in results['people'].items() if slug not in slugs}
-    if kept != results:
-        ps_run.save_results(kept)
-    state_file = root / 'people-search' / 'home' / 'state.json'
-    state = ps_run.read_json(state_file)
-    changed = False
-    for section in ('scans', 'optOuts'):
-        if isinstance(state.get(section), dict):
-            left = {key: value for key, value in state[section].items() if not theirs(key)}
-            changed = changed or len(left) != len(state[section])
-            state[section] = left
-    if changed:
-        paths.private_file(state_file, json.dumps(state, indent=2) + '\n')
+    if isinstance(results.get('people'), dict) and slugs & set(results['people']):
+        results['people'] = {slug: value for slug, value in results['people'].items() if slug not in slugs}
+        ps_run.save_results(results)
+    for slug in sorted(slugs):
+        folder = ps_install.person_home_path(slug)
+        if _inside(folder, root / 'people-search' / 'people'):
+            shutil.rmtree(folder)
+    ps_state.forget(people, nobody_left=not household.load()[0]['people'])

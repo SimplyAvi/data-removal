@@ -176,19 +176,19 @@ class PlansAndCheckout(Joining):
     def test_we_handle_it_shares_the_household_and_the_familys_activity_says_so(self):
         client = self.sign_up(plan='we_handle')
         self.details(client, 'Nia Cole', 'nia.cole@example.com')
-        lines = [row.detail for row in Activity.objects.filter(household='nia-cole', kind='plan')]
+        lines = [row.detail for row in Activity.objects.filter(household=self.slug('Nia Cole'), kind='plan')]
         self.assertEqual(lines, ["Chose We handle it: the administrator can open Nia's household details"])
         self.assertIn('administrator can open', client.get('/activity/').content.decode())
-        self.assertTrue(policy.shares_with_admin('nia-cole'))
+        self.assertTrue(policy.shares_with_admin(self.slug('Nia Cole')))
         admin = self.sign_in(OPERATOR_MAILBOX)
-        self.assertEqual(admin.get('/people/nia-cole/').status_code, 200)
+        self.assertEqual(admin.get('/people/%s/' % self.slug('Nia Cole')).status_code, 200)
 
     def test_do_it_yourself_does_not_share_and_the_administrator_sees_progress_only(self):
         client = self.sign_up(plan='diy')
         self.details(client, 'Nia Cole', 'nia.cole@example.com')
-        self.assertFalse(policy.shares_with_admin('nia-cole'))
+        self.assertFalse(policy.shares_with_admin(self.slug('Nia Cole')))
         admin = self.sign_in(OPERATOR_MAILBOX)
-        self.assertEqual(admin.get('/people/nia-cole/').status_code, 404)
+        self.assertEqual(admin.get('/people/%s/' % self.slug('Nia Cole')).status_code, 404)
         self.assertNotIn('Nia Cole', admin.get('/').content.decode())
 
     def test_signing_up_is_in_the_administrators_activity_without_a_household_name(self):
@@ -210,7 +210,7 @@ class SealedHousehold(Joining):
         self.add_relative(self.old, 'Maria Rivera', 'maria@example.com')
 
     def test_a_signed_up_member_sees_no_other_household(self):
-        others = {'Omar Diaz': 'omar-diaz', 'Rosa Diaz': 'rosa-diaz', 'Sam Rivera': 'sam-rivera', 'Maria Rivera': 'maria-rivera'}
+        others = {name: self.slug(name) for name in ('Omar Diaz', 'Rosa Diaz', 'Sam Rivera', 'Maria Rivera')}
         for client in (self.nia,):
             for slug in others.values():
                 self.assertEqual(client.get('/people/%s/' % slug).status_code, 404, slug)
@@ -222,25 +222,25 @@ class SealedHousehold(Joining):
                 body = client.get(page).content.decode()
                 for name in others:
                     self.assertNotIn(name, body, page)
-        self.assertEqual(self.nia.get('/people/ana-cole/').status_code, 200)
+        self.assertEqual(self.nia.get('/people/%s/' % self.slug('Ana Cole')).status_code, 200)
 
     def test_the_other_way_round_too_and_an_earlier_member_cannot_read_a_new_household(self):
-        self.assertEqual(self.omar.get('/people/nia-cole/').status_code, 404)
-        self.assertEqual(self.omar.get('/people/ana-cole/').status_code, 404)
-        self.assertEqual(self.old.get('/people/nia-cole/').status_code, 404)
-        self.assertEqual(self.old.get('/people/omar-diaz/').status_code, 404)
+        self.assertEqual(self.omar.get('/people/%s/' % self.slug('Nia Cole')).status_code, 404)
+        self.assertEqual(self.omar.get('/people/%s/' % self.slug('Ana Cole')).status_code, 404)
+        self.assertEqual(self.old.get('/people/%s/' % self.slug('Nia Cole')).status_code, 404)
+        self.assertEqual(self.old.get('/people/%s/' % self.slug('Omar Diaz')).status_code, 404)
         self.assertNotIn('Nia Cole', self.old.get('/').content.decode())
 
     def test_a_new_household_is_its_own_head_not_the_administrators(self):
         data = household.load()[0]
-        self.assertEqual(policy.head_of(data, household.find(data, 'Ana Cole')), 'nia-cole')
-        self.assertEqual(policy.head_of(data, household.find(data, 'Nia Cole')), 'nia-cole')
+        self.assertEqual(policy.head_of(data, household.find(data, 'Ana Cole')), self.slug('Nia Cole'))
+        self.assertEqual(policy.head_of(data, household.find(data, 'Nia Cole')), self.slug('Nia Cole'))
 
     def test_the_administrator_reads_the_details_of_we_handle_it_only(self):
         admin = self.sign_in(OPERATOR_MAILBOX)
-        self.assertEqual(admin.get('/people/omar-diaz/').status_code, 200)
-        self.assertEqual(admin.get('/people/nia-cole/').status_code, 404)
-        self.assertEqual(admin.get('/people/ana-cole/').status_code, 404)
+        self.assertEqual(admin.get('/people/%s/' % self.slug('Omar Diaz')).status_code, 200)
+        self.assertEqual(admin.get('/people/%s/' % self.slug('Nia Cole')).status_code, 404)
+        self.assertEqual(admin.get('/people/%s/' % self.slug('Ana Cole')).status_code, 404)
 
 
 class StopAndDelete(Joining):
@@ -252,11 +252,14 @@ class StopAndDelete(Joining):
         self.omar = self.sign_up('omar.diaz@example.com', 'Omar', 'diy')
         self.details(self.omar, 'Omar Diaz', 'omar.diaz@example.com')
         self.add_relative(self.omar, 'Rosa Diaz', 'rosa@example.com')
-        self.nia.post('/people/ana-cole/invite/', {'email': 'ana.view@example.com'})
+        # The household record is gone after a stop, so each folder name is read while it is there.
+        self.nia_slug, self.ana_slug, self.omar_slug, self.rosa_slug = (
+            self.slug(name) for name in ('Nia Cole', 'Ana Cole', 'Omar Diaz', 'Rosa Diaz'))
+        self.nia.post('/people/%s/invite/' % self.ana_slug, {'email': 'ana.view@example.com'})
         self.ana = self.sign_in('ana.view@example.com')
-        Removal.objects.create(person_slug='ana-cole', site_key='spokeo', site_name='Spokeo', route='letter', found_on='2026-12-01', found_search='s')
-        Removal.objects.create(person_slug='rosa-diaz', site_key='spokeo', site_name='Spokeo', route='letter', found_on='2026-12-01', found_search='s')
-        Contact.objects.create(person_slug='nia-cole', kind='call', happened_on='2026-12-01', company='Made Up Co')
+        Removal.objects.create(person_slug=self.ana_slug, site_key='spokeo', site_name='Spokeo', route='letter', found_on='2026-12-01', found_search='s')
+        Removal.objects.create(person_slug=self.rosa_slug, site_key='spokeo', site_name='Spokeo', route='letter', found_on='2026-12-01', found_search='s')
+        Contact.objects.create(person_slug=self.nia_slug, kind='call', happened_on='2026-12-01', company='Made Up Co')
         self.folder = Path(household.find(household.load()[0], 'Ana Cole')['home'])
         self.assertTrue(self.folder.is_dir())
 
@@ -287,11 +290,11 @@ class StopAndDelete(Joining):
         self.assertFalse(self.folder.exists())
         for address in ('nia.cole@example.com', 'ana.view@example.com'):
             self.assertFalse(User.objects.filter(email=address).exists(), address)
-        self.assertEqual(Removal.objects.filter(person_slug='ana-cole').count(), 0)
-        self.assertEqual(Contact.objects.filter(person_slug='nia-cole').count(), 0)
-        self.assertEqual(Activity.objects.filter(household='nia-cole').count(), 0)
-        self.assertEqual(Removal.objects.filter(person_slug='rosa-diaz').count(), 1)
-        self.assertEqual(self.omar.get('/people/rosa-diaz/').status_code, 200)
+        self.assertEqual(Removal.objects.filter(person_slug=self.ana_slug).count(), 0)
+        self.assertEqual(Contact.objects.filter(person_slug=self.nia_slug).count(), 0)
+        self.assertEqual(Activity.objects.filter(household=self.nia_slug).count(), 0)
+        self.assertEqual(Removal.objects.filter(person_slug=self.rosa_slug).count(), 1)
+        self.assertEqual(self.omar.get('/people/%s/' % self.rosa_slug).status_code, 200)
         self.assertEqual(self.nia.get('/').status_code, 302)
         self.assertEqual(self.ana.get('/').status_code, 302)
         self.assertEqual([row.detail for row in Activity.objects.filter(kind='stopped')], ['A household stopped and deleted its records'])
@@ -341,7 +344,7 @@ class StopAndDelete(Joining):
         self.assertFalse(User.objects.filter(pk=helper.pk).exists())
 
     def test_stopping_with_no_details_leaves_every_other_line_of_activity_alone(self):
-        Activity.objects.create(kind='opened', household='omar-diaz', person_slug='rosa-diaz', actor_email='former.admin@example.com')
+        Activity.objects.create(kind='opened', household=self.omar_slug, person_slug=self.rosa_slug, actor_email='former.admin@example.com')
         Activity.objects.create(kind='opened', household='', detail='site wide')
         before = sorted(Activity.objects.exclude(actor_email='lee.park@example.com').values_list('pk', flat=True))
         lee = self.sign_up('lee.park@example.com', 'Lee', 'diy')
@@ -351,8 +354,8 @@ class StopAndDelete(Joining):
         self.assertEqual(Activity.objects.filter(actor_email='lee.park@example.com').count(), 0)
 
     def test_a_former_administrators_lines_in_other_households_survive(self):
-        mine = Activity.objects.create(kind='opened', household='nia-cole', person_slug='nia-cole', actor_email='former.admin@example.com')
-        theirs = Activity.objects.create(kind='opened', household='omar-diaz', person_slug='rosa-diaz', actor_email='former.admin@example.com')
+        mine = Activity.objects.create(kind='opened', household=self.nia_slug, person_slug=self.nia_slug, actor_email='former.admin@example.com')
+        theirs = Activity.objects.create(kind='opened', household=self.omar_slug, person_slug=self.rosa_slug, actor_email='former.admin@example.com')
         self.nia.post('/leave/', {'confirm': 'on'})
         self.assertFalse(Activity.objects.filter(pk=mine.pk).exists())
         self.assertTrue(Activity.objects.filter(pk=theirs.pk).exists())
@@ -363,8 +366,8 @@ class StopAndDelete(Joining):
         family_form.write_all(data)
         report.write(data, date(2026, 12, 1))
         root = paths.data_root()
-        (root / 'broker-search' / 'ana-cole').mkdir(parents=True)
-        (root / 'broker-search' / 'ana-cole' / 'one.png').write_bytes(b'x')
+        (root / 'broker-search' / self.ana_slug).mkdir(parents=True)
+        (root / 'broker-search' / self.ana_slug / 'one.png').write_bytes(b'x')
         return root
 
     def test_the_combined_forms_and_the_quarterly_report_are_written_again_without_the_deleted_people(self):
@@ -379,7 +382,7 @@ class StopAndDelete(Joining):
             self.assertNotIn('Nia Cole', text, file.name)
             self.assertIn('Omar Diaz', text, file.name)
         self.assertFalse((root / 'forms' / 'ana-cole.html').exists())
-        self.assertFalse((root / 'broker-search' / 'ana-cole').exists())
+        self.assertFalse((root / 'broker-search' / self.ana_slug).exists())
 
     def test_an_unreadable_report_is_a_note_and_the_rest_of_the_stop_still_finishes(self):
         root = self._printed_files()
@@ -402,31 +405,65 @@ class StopAndDelete(Joining):
         self.assertNotIn('Late Cole', [person['name'] for person in household.load()[0]['people']])
 
     def _save_results(self):
-        """The two real formats: results.json counts by slug, and the tool's state.json keyed 'Broker|First Last' (or the slug)."""
+        """The real formats: results.json counts by folder name, and the tool's state.json in each person's own
+        people-search folder, keyed by site alone because each person's config holds only them."""
         from family import ps_install, ps_run
-        counts = {'found': 2, 'submitted': 1, 'confirmed': 0, 'needs_you': 0, 'needs_sites': []}
+        self.counts = {'found': 2, 'submitted': 1, 'confirmed': 0, 'needs_you': 0, 'needs_sites': []}
         ps_run.save_results({'first_run_on': '2026-12-01', 'last_verify_on': '2026-12-01', 'failed_steps': [],
-                             'people': {'ana-cole': counts, 'nia-cole': counts, 'rosa-diaz': counts}})
-        self.state_file = ps_install.home_dir() / 'state.json'
-        entry = {'outcome': 'found', 'lastSuccess': '2026-12-01'}
-        self.state_file.write_text(json.dumps({
-            'scans': {'Spokeo|Ana Cole': entry, 'Spokeo|Nia Cole': entry, 'Spokeo|Rosa Diaz': entry, 'Spokeo|ana-cole': entry},
-            'optOuts': {'Spokeo|Ana Cole': entry, 'Spokeo|Rosa Diaz': entry, 'Whitepages|nia-cole': entry},
-            'other': {'kept': True}}))
+                             'people': {self.ana_slug: self.counts, self.nia_slug: self.counts, self.rosa_slug: self.counts}})
+        self.entry = {'outcome': 'found', 'at': '2026-12-01T10:00:00Z', 'lastSuccess': '2026-12-01T10:00:00Z'}
+        for slug in (self.ana_slug, self.nia_slug, self.rosa_slug):
+            paths.private_file(ps_install.person_home(slug) / 'state.json',
+                               json.dumps({'scans': {'Spokeo': self.entry}, 'optOuts': {'Spokeo': self.entry}}))
         return ps_run
 
     def _assert_only_rosa_is_left(self, ps_run):
-        self.assertEqual(sorted(ps_run.load_results()['people']), ['rosa-diaz'])
+        from family import ps_install
+        self.assertEqual(ps_run.load_results()['people'], {self.rosa_slug: self.counts})
         self.assertEqual(ps_run.load_results()['first_run_on'], '2026-12-01')
-        state = json.loads(self.state_file.read_text())
-        self.assertEqual(sorted(state['scans']), ['Spokeo|Rosa Diaz'])
-        self.assertEqual(sorted(state['optOuts']), ['Spokeo|Rosa Diaz'])
-        self.assertEqual(state['other'], {'kept': True})
+        folders = ps_install.person_home_path(self.rosa_slug).parent
+        self.assertEqual(sorted(path.name for path in folders.iterdir()), [self.rosa_slug])
+        self.assertEqual(json.loads((folders / self.rosa_slug / 'state.json').read_text()),
+                         {'scans': {'Spokeo': self.entry}, 'optOuts': {'Spokeo': self.entry}})
 
     def test_the_saved_people_search_results_of_the_deleted_people_go_and_the_others_stay(self):
         ps_run = self._save_results()
         self.nia.post('/leave/', {'confirm': 'on'})
         self._assert_only_rosa_is_left(ps_run)
+
+    def test_stopping_leaves_the_people_search_results_of_namesakes_in_another_household(self):
+        # The captain's words (DAR-68): results were keyed "Broker|First Last", so Ana Cole and Ana B Cole in different
+        # households shared one entry, and either one's Stop and delete forgot both people's results.
+        from family import ps_install, ps_run
+        self.add_relative(self.nia, 'Ana B Cole', 'ana.b@example.com')
+        self.add_relative(self.omar, 'Ana Cole', 'ana.diaz@example.com')
+        data = household.load()[0]
+        ana_b = household.find(data, 'Ana B Cole')['slug']
+        omars_ana = next(person['slug'] for person in data['people'] if person['name'] == 'Ana Cole' and person['slug'] != self.ana_slug)
+        counts = {'found': 1, 'submitted': 1, 'confirmed': 0, 'needs_you': 0, 'needs_sites': []}
+        ps_run.save_results({'people': {slug: counts for slug in (self.ana_slug, ana_b, omars_ana)}})
+        state = {'optOuts': {'Spokeo': {'lastSuccess': '2026-12-01T10:00:00Z'}}}
+        for slug in (self.ana_slug, ana_b, omars_ana):
+            paths.private_file(ps_install.person_home(slug) / 'state.json', json.dumps(state))
+        self.nia.post('/leave/', {'confirm': 'on'})
+        self.assertEqual(ps_run.load_results()['people'], {omars_ana: counts})
+        self.assertEqual(json.loads((ps_install.person_home_path(omars_ana) / 'state.json').read_text()), state)
+        for slug in (self.ana_slug, ana_b):
+            self.assertFalse(ps_install.person_home_path(slug).exists(), slug)
+
+    def test_the_record_everyone_shared_is_handed_out_first_so_only_the_deleted_peoples_share_goes(self):
+        # A people-search folder from before each person had their own: one state.json keyed "Site|First Last", and a
+        # bare "Site" record from when its config held one person, who may be one of the people deleted.
+        from family import ps_install, ps_state
+        entry = {'lastSuccess': '2026-12-01T10:00:00Z'}
+        paths.private_file(ps_install.home_dir() / 'state.json', json.dumps({
+            'optOuts': {'Spokeo': entry, 'Spokeo|Ana Cole': entry, 'Spokeo|Nia Cole': entry, 'Spokeo|Rosa Diaz': entry},
+            'scans': {}}))
+        self.nia.post('/leave/', {'confirm': 'on'})
+        self.assertEqual(json.loads(ps_state.state_file(self.rosa_slug).read_text()), {'optOuts': {'Spokeo': entry}, 'scans': {}})
+        for slug in (self.ana_slug, self.nia_slug):
+            self.assertFalse(ps_install.person_home_path(slug).exists(), slug)
+        self.assertEqual(json.loads(ps_state.set_aside_file().read_text())['optOuts'], {'Spokeo|Rosa Diaz': entry})
 
     def test_the_results_are_forgotten_even_when_a_report_cannot_be_rewritten(self):
         ps_run = self._save_results()
@@ -456,38 +493,38 @@ class StopAndDelete(Joining):
         self.assertEqual(list((root / 'reports').glob('*.html')), [])
 
     def test_a_run_that_is_going_blocks_the_button_on_the_server_not_only_on_the_page(self):
-        Job.objects.create(kind='search', person_slug='ana-cole', state='running')
+        Job.objects.create(kind='search', person_slug=self.ana_slug, state='running')
         self.assertIn('has not finished', self.nia.post('/leave/', {'confirm': 'on'}, follow=True).content.decode())
         self.assertTrue(User.objects.filter(email='nia.cole@example.com').exists())
         self.assertTrue(self.folder.exists())
 
     def test_a_run_left_running_by_a_restart_does_not_hold_the_button_forever(self):
-        job = Job.objects.create(kind='search', person_slug='ana-cole', state='running')
+        job = Job.objects.create(kind='search', person_slug=self.ana_slug, state='running')
         Job.objects.filter(pk=job.pk).update(created=timezone.now() - timedelta(hours=2))
         self.assertNotIn('has not finished', self.nia.get('/leave/').content.decode())
         self.nia.post('/leave/', {'confirm': 'on'})
         self.assertFalse(User.objects.filter(email='nia.cole@example.com').exists())
-        self.assertFalse(Job.objects.filter(person_slug='ana-cole').exists())
+        self.assertFalse(Job.objects.filter(person_slug=self.ana_slug).exists())
 
     def test_a_failure_while_deleting_rows_changes_nothing_and_pressing_again_finishes(self):
         with mock.patch('family_site.portal.leaving.Activity') as broken:
             broken.objects.filter.side_effect = RuntimeError('disk full')
             with self.assertRaises(RuntimeError):
                 self.nia.post('/leave/', {'confirm': 'on'})
-        self.assertEqual(Removal.objects.filter(person_slug='ana-cole').count(), 1)
+        self.assertEqual(Removal.objects.filter(person_slug=self.ana_slug).count(), 1)
         self.assertTrue(self.folder.exists())
         self.assertIn('Ana Cole', [person['name'] for person in household.load()[0]['people']])
         self.nia.post('/leave/', {'confirm': 'on'})
-        self.assertEqual(Removal.objects.filter(person_slug='ana-cole').count(), 0)
+        self.assertEqual(Removal.objects.filter(person_slug=self.ana_slug).count(), 0)
         self.assertFalse(self.folder.exists())
         self.assertFalse(User.objects.filter(email='nia.cole@example.com').exists())
 
     def test_a_viewer_who_also_views_another_household_keeps_that_access(self):
         ana = User.objects.get(email='ana.view@example.com')
-        ViewAccess.objects.create(user=ana, person_slug='rosa-diaz')
+        ViewAccess.objects.create(user=ana, person_slug=self.rosa_slug)
         self.nia.post('/leave/', {'confirm': 'on'})
         self.assertTrue(User.objects.filter(email='ana.view@example.com').exists())
-        self.assertEqual(list(ViewAccess.objects.filter(user=ana).values_list('person_slug', flat=True)), ['rosa-diaz'])
+        self.assertEqual(list(ViewAccess.objects.filter(user=ana).values_list('person_slug', flat=True)), [self.rosa_slug])
 
 
 class TheCodePageDoesNotRevealWhoHasAnAccount(Joining):
@@ -545,40 +582,50 @@ class TheCodePageDoesNotRevealWhoHasAnAccount(Joining):
         self.assertNotRegex(mail.outbox[-1].body, r'\b\d{6}\b')
 
 
-class RefusalsReadTheSame(SiteCase):
+class HeldNamesReadLikeNewOnes(SiteCase):
+    """Shared names (DAR-68): open sign-up lets a stranger try names and addresses, so a name or helper address another
+    household holds gets the answer a new one gets on every form, and no answer shows that it exists."""
+
     def setUp(self):
         super().setUp()
         self.sam = self.make_member('sam@example.com', 'Sam Ortiz')
         self.make_member('dana@example.com', 'Dana Nair')
 
-    def refusals_for(self):
-        accounts.create_account('lee@example.com', Profile.MEMBER, invited_by=self.operator)
-        details = self.sign_in('lee@example.com').post('/me/', dict(DETAILS, name='Dana Nair', emails='x@example.com', mailbox='lee@example.com'), follow=True)
-        relative = self.add_relative(self.sam, 'Avery Example', 'a@example.com', follow=True)
-        helper = self.sam.post('/team/helpers/invite/', {'email': 'dana@example.com'}, follow=True)
-        return [reply.content.decode() for reply in (details, relative, helper)]
+    def answers(self, member, own_name, relative, helper):
+        """What a new member's own details, Sam's Add a relative and Sam's helper request answer: the page a save goes
+        to, with its number left out, and the last notice each form shows."""
+        accounts.create_account(member, Profile.MEMBER, invited_by=self.operator)
+        details = self.sign_in(member).post('/me/', dict(DETAILS, name=own_name, emails='old.' + member, mailbox=member))
+        added = self.add_relative(self.sam, relative, relative.split()[0].lower() + '@example.com', follow=True)
+        asked = self.sam.post('/team/helpers/invite/', {'email': helper}, follow=True)
+        return (details.status_code, re.sub(r'\d+', 'N', details.get('Location', '')),
+                [str(message) for message in added.context['messages']][-1:], [str(message) for message in asked.context['messages']][-1:])
 
-    def test_a_name_or_address_held_elsewhere_gets_one_neutral_sentence_on_every_form(self):
-        pages = self.refusals_for()
-        self.assertEqual(len(pages), 3)
-        for page, form in zip(pages, ('details', 'relative', 'helper')):
-            self.assertIn(hh.TAKEN, page, form)
-            self.assertNotIn('another household', page)
-            self.assertNotIn('already has an account', page)
+    def test_a_name_or_address_held_elsewhere_gets_the_answer_a_new_one_gets_on_every_form(self):
+        held = self.answers('lee@example.com', 'Dana Nair', 'Avery Example', 'dana@example.com')
+        new = self.answers('kim@example.com', 'Kim Park', 'Ivy Ortiz', 'riley@example.com')
+        self.assertEqual(held, new)
+        self.assertEqual(new, (302, '/jobs/N/', ['Added. Nothing runs for them until they approve.'],
+                               ['Asked. The helper is invited once the administrator approves.']))
 
-    def test_renaming_a_person_to_a_name_held_elsewhere_gets_the_same_sentence_and_counts(self):
-        page = self.sam.post('/people/sam-ortiz/edit/', {'name': 'Dana Nair', 'city': 'Sampleville', 'state': 'California',
-                                                          'emails': 'sam.old@example.com'}, follow=True).content.decode()
-        self.assertIn(hh.TAKEN, page)
-        self.assertEqual(Refusal.objects.count(), 1)
+    def test_renaming_to_a_name_held_elsewhere_reads_like_renaming_to_a_new_one(self):
+        slug = self.slug('Sam Ortiz')
+
+        def rename(name):
+            reply = self.sam.post('/people/%s/edit/' % slug, {'name': name, 'city': 'Sampleville', 'state': 'California',
+                                                              'emails': 'sam.old@example.com'}, follow=True)
+            return [str(message) for message in reply.context['messages']][-1:], self.person(slug)['name']
+
+        self.assertEqual(rename('Dana Nair'), (['Saved.'], 'Dana Nair'))
+        self.assertEqual(rename('Sam Q Ortiz'), (['Saved.'], 'Sam Q Ortiz'))
 
     def test_after_five_refusals_a_save_that_keeps_the_name_still_works_and_a_new_name_is_refused(self):
         for _ in range(refusals.PER_DAY):
             Refusal.objects.create(user=accounts.find('sam@example.com'))
         fields = {'name': 'Sam Ortiz', 'city': 'Elsewhere', 'state': 'California', 'emails': 'sam.old@example.com'}
-        self.sam.post('/people/sam-ortiz/edit/', fields)
+        self.sam.post('/people/%s/edit/' % self.slug('Sam Ortiz'), fields)
         self.assertEqual(self.person('Sam Ortiz')['city'], 'Elsewhere')
-        page = self.sam.post('/people/sam-ortiz/edit/', dict(fields, name='Sam Q Ortiz'), follow=True).content.decode()
+        page = self.sam.post('/people/%s/edit/' % self.slug('Sam Ortiz'), dict(fields, name='Sam Q Ortiz'), follow=True).content.decode()
         self.assertIn(refusals.TOO_MANY, page)
 
     def test_a_member_is_refused_only_five_times_a_day(self):

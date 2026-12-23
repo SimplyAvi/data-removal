@@ -38,6 +38,11 @@ def shared_file():
     return paths.data_root() / 'people-search' / 'home' / 'state.json'
 
 
+def set_aside_file():
+    """Where split() keeps the shared file once each share is handed out, with any record it could not place."""
+    return shared_file().with_name('state.before-split.json')
+
+
 def state_file(slug):
     return ps_install.person_home_path(slug) / 'state.json'
 
@@ -150,7 +155,44 @@ def split(data):
             paths.private_file(target, json.dumps(share, indent=2) + '\n')
             given.append(person['slug'])
     try:
-        source.rename(source.with_name('state.before-split.json'))
+        source.rename(set_aside_file())
     except FileNotFoundError:
         pass
     return given
+
+
+def forget(people, nobody_left):
+    """Take every record that may be one of these people's out of the copy split() set aside: a "Site|First Last" record
+    under their first and last name, a bare "Site" record, which the tool gave whoever its config listed first, and any
+    record stamped with their fingerprint, unless the stamp names someone else. No pass reads that copy, so a namesake
+    or first person whose copy goes too loses nothing in use. With nobody left, the file goes."""
+    source = set_aside_file()
+    if not source.is_file():
+        return
+    if nobody_left:
+        source.unlink()
+        return
+    labels, prints = set(), set()
+    for person in people:
+        try:
+            labels.add(label(person))
+            prints.add(fingerprint(person))
+        except HouseholdError:
+            continue
+
+    def theirs(key, record):
+        stamp = record.get('fp') if isinstance(record, dict) else None
+        if stamp:
+            return stamp in prints
+        return '|' not in key or key.split('|', 1)[1] in labels
+
+    shared = read_json(source)
+    changed = False
+    for table in TABLES:
+        records = shared.get(table)
+        if isinstance(records, dict):
+            kept = {key: record for key, record in records.items() if not theirs(key, record)}
+            changed = changed or len(kept) != len(records)
+            shared[table] = kept
+    if changed:
+        paths.private_file(source, json.dumps(shared, indent=2) + '\n')
