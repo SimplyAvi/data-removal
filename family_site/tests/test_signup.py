@@ -59,10 +59,17 @@ class SignUpPage(Joining):
     def test_the_page_lists_what_you_agree_to_with_an_unticked_box_and_both_plans(self):
         page = Client().get('/sign-up/').content.decode()
         self.assertRegex(page, r'<input type="checkbox" name="agree"\s*>')
-        self.assertEqual(re.findall(r'<input[^>]*checked[^>]*>', page), [])
+        # The agreement box is never ticked for the person; only the plan starts chosen.
+        self.assertEqual(re.findall(r'<input[^>]*checked[^>]*>', page), ['<input type="radio" name="plan" value="we_handle" checked>'])
         self.assertEqual(len(re.findall(r'<ol class="agree">.*?</ol>', page, re.S)), 1)
         self.assertIn('Do it yourself', page)
         self.assertIn('We handle it', page)
+
+    def test_we_handle_it_is_chosen_first_and_a_link_can_choose_do_it_yourself(self):
+        def checked(page):
+            return re.findall(r'<input type="radio" name="plan" value="(\w+)" checked', page)
+        self.assertEqual(checked(Client().get('/sign-up/').content.decode()), ['we_handle'])
+        self.assertEqual(checked(Client().get('/sign-up/?plan=diy').content.decode()), ['diy'])
 
     def test_the_price_the_administrator_sets_shows_on_sign_up_and_on_plans(self):
         admin = self.sign_in(OPERATOR_MAILBOX)

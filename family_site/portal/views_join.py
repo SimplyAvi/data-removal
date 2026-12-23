@@ -37,7 +37,7 @@ def sign_up(request):
         return redirect('index')
     if not signup.is_open():
         return render(request, 'portal/sign_up.html', _context(request, closed=True))
-    initial = {'plan': request.GET.get('plan') if request.GET.get('plan') in signup.PLANS else None}
+    initial = {'plan': request.GET.get('plan') if request.GET.get('plan') in signup.PLANS else Profile.WE_HANDLE}
     form = SignUpForm(request.POST or None, initial=initial)
     if request.method == 'POST' and form.is_valid():
         email = accounts.normal(form.cleaned_data['email'])
