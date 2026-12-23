@@ -159,7 +159,7 @@ class HistoryAndDetailsTests(SiteCase):
 
     def test_a_wrong_place_can_be_fixed_and_the_record_changes(self):
         reply = self.sam.post('/people/james-robert-smith/edit/', {
-            'city': 'Riverton', 'state': 'Texas', 'zip_code': '', 'phone': '', 'aliases': '', 'emails': 'james.known@example.com',
+            'name': 'James Robert Smith', 'city': 'Riverton', 'state': 'Texas', 'zip_code': '', 'phone': '', 'aliases': '', 'emails': 'james.known@example.com',
             'approval_email': 'james@example.com'})
         self.assertEqual(reply.status_code, 302)
         person = self.person('James Robert Smith')
@@ -168,12 +168,12 @@ class HistoryAndDetailsTests(SiteCase):
 
     def test_a_bad_state_is_refused_when_fixing(self):
         reply = self.sam.post('/people/james-robert-smith/edit/', {
-            'city': 'Riverton', 'state': 'Atlantis', 'emails': 'james.known@example.com', 'approval_email': 'james@example.com'})
+            'name': 'James Robert Smith', 'city': 'Riverton', 'state': 'Atlantis', 'emails': 'james.known@example.com', 'approval_email': 'james@example.com'})
         self.assertEqual(reply.status_code, 200)
         self.assertEqual(self.person('James Robert Smith')['city'], 'Sampleville')
 
     def test_fixing_the_operators_own_place_after_their_letters_went_out_updates_the_letters_tool(self):
-        self.operator_client.post('/people/avery-example/edit/', {'city': 'Riverton', 'state': 'Texas', 'emails': 'avery@example.com'})
+        self.operator_client.post('/people/avery-example/edit/', {'name': 'Avery Example', 'city': 'Riverton', 'state': 'Texas', 'emails': 'avery@example.com'})
         job = Job.objects.latest('pk')
         self.assertEqual((job.kind, job.state), ('update_details', 'done'))
         self.assertEqual(self.person('Avery Example')['city'], 'Riverton')

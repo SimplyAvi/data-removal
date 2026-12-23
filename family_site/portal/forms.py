@@ -82,6 +82,7 @@ class SetupForm(forms.Form):
 
 
 class EditForm(forms.Form):
+    name = forms.CharField(label='Full legal name', max_length=120)
     city = forms.CharField(max_length=80)
     state = forms.CharField(label='State', max_length=40)
     zip_code = forms.CharField(label='ZIP code', max_length=10, required=False)

@@ -53,7 +53,7 @@ def issue(person, requested_by):
         approval = Approval.objects.create(
             person_slug=person['slug'], email=address, token_digest=_digest(token), requested_by=requested_by,
             expires=timezone.now() + timedelta(days=LINK_DAYS))
-        notify.approval_link(address, agent['name'], person['name'], token, guardian_first, again=bool(person.get('signed_on')))
+        notify.approval_link(address, agent['name'], person['name'], token, guardian_first, again=bool(person.get('signed_on')), renamed=bool(person.get('renamed')))
     return approval
 
 

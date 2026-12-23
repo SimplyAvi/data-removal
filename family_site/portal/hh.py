@@ -79,11 +79,35 @@ def form_body(data, person):
     return page.split('<body>', 1)[1].rsplit('</body>', 1)[0]
 
 
-def edit_person(data, slug, *, city, state, emails, zip_code='', phone='', aliases=None, approval_email=None, guardian=None):
-    """Fix a person's place, emails or other names. Their name is the key, so it stays as it is."""
+def _rename(data, person, new_name):
+    """Give a person a new full legal name. Their slug and folder stay, so everything saved for them stays with them.
+
+    A relative who had signed is held until they sign again, because the permission they signed names them.
+    """
+    new_name = ' '.join(new_name.split())
+    if not any(character.isalpha() for character in new_name):
+        raise HouseholdError('Enter the full legal name.')
+    if new_name == person['name']:
+        return
+    if any(other is not person and other['name'].casefold() == new_name.casefold() for other in data['people']):
+        raise HouseholdError('Someone with that name is already in the household.')
+    old_name = person['name']
+    person['name'] = new_name
+    # A relative's letters are sent from a member's mailbox, found by that member's name.
+    for other in data['people']:
+        if other.get('mailbox_owner') == old_name:
+            other['mailbox_owner'] = new_name
+    if person.get('signed_on') and not runs_alone(person):
+        person['renamed'] = {'was': (person.get('renamed') or {}).get('was', old_name), 'on': household.today()}
+
+
+def edit_person(data, slug, *, city, state, emails, zip_code='', phone='', aliases=None, approval_email=None, guardian=None, name=None):
+    """Fix a person's name, place, emails or other names. Returns the person."""
     person = person_by_slug(data, slug)
     if person is None:
         raise HouseholdError('No such person.')
+    if name is not None:
+        _rename(data, person, name)
     captain = person.get('role') == 'captain'
     keep = dict(zip_code=ps_config.clean_zip(zip_code) if zip_code.strip() else '',
                 phone=ps_config.clean_phone(phone) if phone.strip() else '', aliases=aliases)

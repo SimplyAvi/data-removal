@@ -11,7 +11,7 @@ KINDS = {
     'invited': 'Invited', 'helper_asked': 'Asked to add a helper', 'helper_approved': 'Approved a helper', 'helper_declined': 'Declined a helper',
     'removed': 'Removed access', 'shared': 'Sharing changed', 'opened': 'Opened another household', 'sent': 'Sent',
     'permission': 'Permission changed', 'handover': 'Handed over the administrator role', 'price': 'Price changed',
-    'weekly': 'Weekly run changed', 'mailbox': 'Mailbox changed', 'signed': 'Permission signed',
+    'weekly': 'Weekly run changed', 'mailbox': 'Mailbox changed', 'signed': 'Permission signed', 'edited': 'Details changed',
 }
 
 

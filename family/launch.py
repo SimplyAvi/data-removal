@@ -2,7 +2,7 @@
 
 Upstream files stay untouched: this script imports the tool, patches functions in its own process,
 and then runs the same entry point as fuck_data_brokers.py. One hook words the letter a member's mailbox
-sends for a relative. The other makes the tool's new first letters go to the phone-and-mail companies in
+sends for a relative. One adds a person's saved past addresses to the lookup details of each letter. The last makes the tool's new first letters go to the phone-and-mail companies in
 priority.py before the rest.
 """
 
@@ -20,6 +20,9 @@ _spec.loader.exec_module(sender)
 _spec = importlib.util.spec_from_file_location('_family_priority', ROOT / 'family' / 'priority.py')
 priority = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(priority)
+_spec = importlib.util.spec_from_file_location('_family_lookup', ROOT / 'family' / 'lookup.py')
+lookup = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(lookup)
 
 
 def wrap_prepare(original):
@@ -64,6 +67,7 @@ if __name__ == '__main__':
     note = sender.from_env()
     if note:
         sender.install(note)
+    lookup.install(lookup.from_env())
     install_priority()
     from fuck_data_brokers import main
     raise SystemExit(main() or 0)

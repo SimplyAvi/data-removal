@@ -75,6 +75,9 @@ def may_act(person):
     # A paused person's household lost its only account holder. Unlike a withdrawal, signing again does not lift it.
     if person.get('withdrawn') or person.get('paused'):
         return False
+    # A permission names the person, so a changed name holds their letters until they sign it again.
+    if person.get('renamed'):
+        return False
     return bool(person.get('role') == 'captain' or person.get('self') or person.get('signed_on'))
 
 
@@ -82,6 +85,8 @@ def skip_reason(person):
     """Why nothing runs for this person, in the words the weekly run and send print."""
     if person.get('paused'):
         return 'paused on ' + str(person['paused']) + ' because their member\'s account was removed'
+    if person.get('renamed'):
+        return 'their name changed on ' + str(person['renamed']['on']) + ' and they have not signed again'
     if person.get('withdrawn'):
         return 'withdrew on ' + str(person['withdrawn'])
     return 'no signed form'
@@ -245,6 +250,7 @@ def record_signature(person, source, when=None, wording=1):
     shutil.copyfile(source, target)
     target.chmod(0o600)
     person.pop('withdrawn', None)
+    person.pop('renamed', None)
     person['signed_on'] = when
     person['signed_file'] = str(target)
     person['signed_scope'] = wording

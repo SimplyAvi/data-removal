@@ -27,9 +27,16 @@ def invite_viewer(to, inviter_name, person_name):
           'Sign in with this email address at ' + _url('account_login') + ' and you get a 6-digit code by mail. There is no password.\n')
 
 
-def approval_link(to, agent_name, person_name, token, guardian_first='', again=False):
+def approval_link(to, agent_name, person_name, token, guardian_first='', again=False, renamed=False):
     greeting = guardian_first or hh.first_name(person_name)
     who = ('your child ' + hh.first_name(person_name)) if guardian_first else 'you'
+    if renamed:
+        _send(to, 'Please sign the permission again: the name on it changed',
+              'Hi ' + greeting + ',\n\n' + hh.first_name(agent_name) + ' changed the name on the permission you signed for ' + who + '. '
+              'A permission names the person it covers, so the earlier one no longer counts.\n\n'
+              'Open this link, ask for a code to this address, read the permission and sign it again:\n' + _url('approve', token) + '\n\n'
+              'The link works for 7 days. Nothing is sent for ' + ('your child' if guardian_first else 'you') + ' until you sign.\n')
+        return
     if again:
         _send(to, 'Please approve a wider permission',
               'Hi ' + greeting + ',\n\n' + hh.first_name(agent_name) + ' would like to do more for ' + who + ': ask companies to stop marketing calls, texts and mail, '

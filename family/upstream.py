@@ -6,7 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import ROOT
+from . import ROOT, lookup
 from .errors import HouseholdError
 
 
@@ -120,12 +120,16 @@ def optout_lines(home, send=True):
 
 
 def sender_env(person):
-    """Tell the hook who sends for this person. Only a relative on a shared mailbox has a sender."""
+    """Tell the hooks who sends for this person, and which past addresses their letters list.
+
+    Only a relative on a shared mailbox has a sender; anyone with saved past addresses has those.
+    """
+    env = lookup.to_env(person)
     owner = person.get('mailbox_owner')
-    if not owner:
-        return {}
-    return {'FAMILY_SENDER_NAME': owner, 'FAMILY_SENDER_ADDRESS': person['mailbox'],
-            'FAMILY_SENDER_FOR': 'guardian' if person.get('child') else 'person'}
+    if owner:
+        env.update({'FAMILY_SENDER_NAME': owner, 'FAMILY_SENDER_ADDRESS': person['mailbox'],
+                    'FAMILY_SENDER_FOR': 'guardian' if person.get('child') else 'person'})
+    return env
 
 
 def run(home, argv, lines, secret='', extra_env=None, stream=False, program=''):
@@ -138,7 +142,7 @@ def run(home, argv, lines, secret='', extra_env=None, stream=False, program=''):
     """
     env = os.environ.copy()
     env['FDB_HOME'] = str(home)
-    for name in ('FAMILY_UPSTREAM_SCRIPT', 'FAMILY_SENDER_NAME', 'FAMILY_SENDER_ADDRESS', 'FAMILY_SENDER_FOR'):
+    for name in ('FAMILY_UPSTREAM_SCRIPT', 'FAMILY_SENDER_NAME', 'FAMILY_SENDER_ADDRESS', 'FAMILY_SENDER_FOR', 'FAMILY_PAST_ADDRESSES'):
         env.pop(name, None)
     env.update(extra_env or {})
     command = [sys.executable, program or script(), *argv]
@@ -307,7 +311,7 @@ def stop_letter(person, command, key, password=''):
     import json
     env = os.environ.copy()
     env['FDB_HOME'] = str(person['home'])
-    for name in ('FAMILY_UPSTREAM_SCRIPT', 'FAMILY_SENDER_NAME', 'FAMILY_SENDER_ADDRESS', 'FAMILY_SENDER_FOR'):
+    for name in ('FAMILY_UPSTREAM_SCRIPT', 'FAMILY_SENDER_NAME', 'FAMILY_SENDER_ADDRESS', 'FAMILY_SENDER_FOR', 'FAMILY_PAST_ADDRESSES'):
         env.pop(name, None)
     env.update(sender_env(person))
     try:

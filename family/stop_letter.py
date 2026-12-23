@@ -13,7 +13,7 @@ Only the one first letter is sent. Follow-ups already waiting in the folder are 
 import json
 import sys
 
-from launch import sender  # also puts the tool's source on the path
+from launch import lookup, sender  # also puts the tool's source on the path
 
 from fuck_data_brokers import errors, records, regions, roster, storage, tracker
 
@@ -99,6 +99,7 @@ def main(argv):
     note = sender.from_env()
     if note:
         sender.install(note)
+    lookup.install(lookup.from_env())
     password = sys.stdin.readline().rstrip('\n') if command == 'send' else ''
     try:
         with storage.one_at_a_time():

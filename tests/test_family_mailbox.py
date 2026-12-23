@@ -360,10 +360,12 @@ class OneRecordTests(MailboxCase):
 class LetterTests(unittest.TestCase):
     """The real letters tool, driven through the family launcher in its own folder."""
 
-    def run_tool(self, home, argv, lines=(), sender_name=''):
+    def run_tool(self, home, argv, lines=(), sender_name='', extra_env=None):
         env = os.environ.copy()
         env['FDB_HOME'] = str(home)
         env.pop('FAMILY_SENDER_NAME', None)
+        env.pop('FAMILY_PAST_ADDRESSES', None)
+        env.update(extra_env or {})
         if sender_name:
             env.update(FAMILY_SENDER_NAME=sender_name, FAMILY_SENDER_ADDRESS='avery.mail' + YAHOO)
         done = subprocess.run([sys.executable, str(support.ROOT / 'family' / 'launch.py'), *argv],
@@ -372,16 +374,18 @@ class LetterTests(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         return done.stdout
 
-    def first_letter(self, sender_name):
+    def first_letter(self, sender_name, past_addresses=()):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         home = Path(folder.name) / 'one'
         home.mkdir(mode=0o700)
         person = {'name': 'Blair Example', 'mailbox': 'avery.mail' + YAHOO, 'emails': ['blair.example@example.com'],
                   'city': 'Sampleville', 'state': 'California', 'place': 'california', 'mailbox_private': True}
-        self.run_tool(home, ['setup'], upstream.profile_lines(person), sender_name)
-        self.run_tool(home, ['add', 'Example Broker', 'privacy@broker.example.com'], (), sender_name)
-        self.run_tool(home, ['letters', '--match', 'Example Broker'], ['y'], sender_name)
+        extra = upstream.sender_env(dict(person, past_addresses=list(past_addresses)))
+        extra.pop('FAMILY_SENDER_NAME', None)
+        self.run_tool(home, ['setup'], upstream.profile_lines(person), sender_name, extra)
+        self.run_tool(home, ['add', 'Example Broker', 'privacy@broker.example.com'], (), sender_name, extra)
+        self.run_tool(home, ['letters', '--match', 'Example Broker'], ['y'], sender_name, extra)
         drafts = sorted((home / 'outbox').glob('*.eml'))
         self.assertEqual(len(drafts), 1)
         return drafts[0].read_text(encoding='utf-8')
@@ -395,6 +399,17 @@ class LetterTests(unittest.TestCase):
         lookups = [line for line in text.splitlines() if 'Email address:' in line]
         self.assertEqual(lookups, ['  Email address: blair.example@example.com'])
         self.assertNotIn('Email address: avery.mail', text)
+
+    def test_a_letter_lists_each_saved_past_address_among_the_lookup_details(self):
+        # Intent: the captain's brief, missing-functions part 2: each person's saved past addresses go into every letter's lookup details.
+        text = self.first_letter('', ['1208 S Walnut St, Springfield, IL 62704', '77 Elm Ct, Peoria, IL 61602'])
+        block = [line for line in text.splitlines() if line.startswith('  ') and ':' in line]
+        self.assertEqual(block[-3:], ['  Location (no street address): Sampleville, California, United States',
+                                      '  Past address: 1208 S Walnut St, Springfield, IL 62704',
+                                      '  Past address: 77 Elm Ct, Peoria, IL 61602'])
+
+    def test_a_letter_for_a_person_with_no_saved_past_address_has_none(self):
+        self.assertNotIn('Past address', self.first_letter(''))
 
     def test_a_letter_with_no_sender_is_the_letters_tools_own(self):
         text = self.first_letter('')

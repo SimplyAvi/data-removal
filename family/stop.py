@@ -191,6 +191,8 @@ def permission_current(person):
     """The operator and a member on their own mailbox ask for themselves. A relative has to have signed the current wording."""
     if person.get('role') == 'captain' or person.get('self'):
         return True
+    if person.get('renamed'):
+        return False
     return bool(person.get('signed_on')) and int(person.get('signed_scope') or 1) >= form.SCOPE
 
 

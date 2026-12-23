@@ -10,7 +10,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 
 from family import household, schedule, upstream
 
-from . import accounts, activity, company_forms, forms, hh, history, jobs, mail, names, new_letters, policy, setup, weekly
+from . import accounts, activity, approvals, company_forms, forms, hh, history, jobs, mail, names, new_letters, policy, setup, weekly
 from .models import Contact, Job, Profile
 from .views import _person_or_404, _managed
 
@@ -181,7 +181,7 @@ def form_problem(request, slug):
 def edit_details(request, slug):
     person = _managed(request, slug)
     initial = {
-        'city': person['city'], 'state': person['state'], 'zip_code': person.get('zip', ''), 'phone': person.get('phone', ''),
+        'name': person['name'], 'city': person['city'], 'state': person['state'], 'zip_code': person.get('zip', ''), 'phone': person.get('phone', ''),
         'aliases': ', '.join(person.get('aliases') or []), 'emails': ', '.join(person.get('emails') or []),
         'approval_email': person.get('approval_email', '')}
     form = forms.EditForm(request.POST or None, initial=initial)
@@ -190,7 +190,7 @@ def edit_details(request, slug):
         try:
             with hh.session() as record:
                 updated = hh.edit_person(
-                    record, slug, city=data['city'], state=data['state'], emails=forms._split(data['emails']),
+                    record, slug, name=data['name'], city=data['city'], state=data['state'], emails=forms._split(data['emails']),
                     zip_code=data['zip_code'], phone=data['phone'], aliases=forms._split(data['aliases']),
                     approval_email=data['approval_email'] or None)
                 updated = dict(updated)
@@ -198,11 +198,26 @@ def edit_details(request, slug):
             form.add_error(None, str(problem))
         else:
             messages.success(request, 'Saved.')
+            if updated['name'] != person['name']:
+                _after_rename(request, person, updated)
             if Job.objects.filter(person_slug=slug, kind='first_letters', state='done').exists():
                 job = jobs.start('update_details', slug, jobs.update_details_steps(updated), request.user)
                 return redirect('job', job_id=job.pk)
             return redirect('person', slug=slug)
     return render(request, 'portal/edit.html', {'form': form, 'person': person})
+
+
+def _after_rename(request, before, person):
+    """A changed name on a signed permission asks the person to sign again, by a fresh mailed link."""
+    activity.record(request.user, 'edited', person=person, detail='Changed the name of ' + hh.first_name(before['name']) + ' to ' + hh.first_name(person['name']))
+    if not person.get('renamed'):
+        return
+    try:
+        approvals.issue(person, request.user)
+    except (approvals.ApprovalError, mail.MailError) as problem:
+        messages.error(request, 'The new approval link was not mailed: ' + str(problem) + ' Their letters wait until they sign again; use Mail the approval link on their page.')
+    else:
+        messages.success(request, 'The name changed. ' + hh.first_name(person['name']) + ' was mailed a new approval link, and their letters wait until they sign again.')
 
 
 @policy.guard('person_manage')
