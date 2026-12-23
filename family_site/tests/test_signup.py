@@ -383,6 +383,25 @@ class StopAndDelete(Joining):
             self.nia.post('/leave/', {'confirm': 'on'})
         self.assertNotIn('Late Cole', [person['name'] for person in household.load()[0]['people']])
 
+    def _save_results(self):
+        from family import ps_run
+        ps_run.save_results({'Spokeo|Ana Cole': {'state': 'found'}, 'Spokeo|Nia Cole': {'state': 'found'},
+                             'Spokeo|Rosa Diaz': {'state': 'found'}, 'last_verify_on': '2026-12-01'})
+        return ps_run
+
+    def test_the_saved_people_search_results_of_the_deleted_people_go_and_the_others_stay(self):
+        ps_run = self._save_results()
+        self.nia.post('/leave/', {'confirm': 'on'})
+        self.assertEqual(sorted(ps_run.load_results()), ['Spokeo|Rosa Diaz', 'last_verify_on'])
+
+    def test_the_results_are_forgotten_even_when_a_report_cannot_be_rewritten(self):
+        ps_run = self._save_results()
+        self._printed_files()
+        with mock.patch('family_site.portal.leaving.report.write', side_effect=ValueError('bad state')):
+            reply = self.nia.post('/leave/', {'confirm': 'on'}, follow=True)
+        self.assertIn('could not be rewritten', reply.content.decode())
+        self.assertEqual(sorted(ps_run.load_results()), ['Spokeo|Rosa Diaz', 'last_verify_on'])
+
     def test_a_run_that_is_going_blocks_the_button_on_the_server_not_only_on_the_page(self):
         Job.objects.create(kind='search', person_slug='ana-cole', state='running')
         self.assertIn('has not finished', self.nia.post('/leave/', {'confirm': 'on'}, follow=True).content.decode())

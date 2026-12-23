@@ -117,7 +117,7 @@ def _delete_files(people, root):
                     target.unlink()
             except OSError as problem:
                 notes.append('Could not remove ' + target.name + ' (' + str(problem)[:80] + ').')
-    # The stored results go first: they are the one thing a retry cannot find again once the people are gone.
+    # Results go before the shared files so that a failure while rewriting those cannot leave them naming deleted people.
     try:
         _forget_results(names)
     except Exception as problem:
