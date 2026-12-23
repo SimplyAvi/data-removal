@@ -24,8 +24,8 @@ from unittest import mock
 from django.utils import timezone
 
 from family import form as family_form, household, paths, report
-from family_site.portal import accounts, hh, policy, refusals
-from family_site.portal.models import Activity, Contact, HelperRequest, Job, PendingSignup, Profile, Refusal, Removal, ViewAccess
+from family_site.portal import accounts, policy
+from family_site.portal.models import Activity, Contact, HelperRequest, Job, PendingSignup, Profile, Removal, ViewAccess
 
 from .support import OPERATOR_MAILBOX, SiteCase, code_in
 
@@ -618,21 +618,3 @@ class HeldNamesReadLikeNewOnes(SiteCase):
 
         self.assertEqual(rename('Dana Nair'), (['Saved.'], 'Dana Nair'))
         self.assertEqual(rename('Sam Q Ortiz'), (['Saved.'], 'Sam Q Ortiz'))
-
-    def test_after_five_refusals_a_save_that_keeps_the_name_still_works_and_a_new_name_is_refused(self):
-        for _ in range(refusals.PER_DAY):
-            Refusal.objects.create(user=accounts.find('sam@example.com'))
-        fields = {'name': 'Sam Ortiz', 'city': 'Elsewhere', 'state': 'California', 'emails': 'sam.old@example.com'}
-        self.sam.post('/people/%s/edit/' % self.slug('Sam Ortiz'), fields)
-        self.assertEqual(self.person('Sam Ortiz')['city'], 'Elsewhere')
-        page = self.sam.post('/people/%s/edit/' % self.slug('Sam Ortiz'), dict(fields, name='Sam Q Ortiz'), follow=True).content.decode()
-        self.assertIn(refusals.TOO_MANY, page)
-
-    def test_a_member_is_refused_only_five_times_a_day(self):
-        for _ in range(refusals.PER_DAY):
-            self.assertIn(hh.TAKEN, self.sam.post('/team/helpers/invite/', {'email': 'dana@example.com'}, follow=True).content.decode())
-        reply = self.sam.post('/team/helpers/invite/', {'email': 'dana@example.com'}, follow=True).content.decode()
-        self.assertIn(refusals.TOO_MANY, reply)
-        self.assertNotIn(hh.TAKEN, reply)
-        Refusal.objects.update(created=timezone.now() - timedelta(days=2))
-        self.assertIn(hh.TAKEN, self.sam.post('/team/helpers/invite/', {'email': 'dana@example.com'}, follow=True).content.decode())

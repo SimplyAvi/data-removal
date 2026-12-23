@@ -202,9 +202,3 @@ class PendingSignup(models.Model):
     code_digest = models.CharField(max_length=64)
     attempts = models.PositiveIntegerField(default=0)
     created = models.DateTimeField(auto_now_add=True)
-
-
-class Refusal(models.Model):
-    """One name or address a member was refused because someone else holds it. It limits how many a member can try in a day."""
-    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='+')
-    created = models.DateTimeField(auto_now_add=True)

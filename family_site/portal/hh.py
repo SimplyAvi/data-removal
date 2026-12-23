@@ -3,21 +3,10 @@
 from family import checklist, form as family_form, household, ps_config, stop, upstream
 from family.errors import HouseholdError
 
-__all__ = ['HouseholdError', 'Taken', 'TAKEN', 'session', 'add_relative', 'add_self', 'agent_for', 'runs_alone', 'sender_of', 'form_body', 'first_name', 'person_by_slug']
+__all__ = ['HouseholdError', 'session', 'add_relative', 'add_self', 'agent_for', 'runs_alone', 'sender_of', 'form_body', 'first_name', 'person_by_slug']
 
 
 session = household.edit
-
-# One wording for every refusal that would tell a stranger a name or address exists elsewhere (see refusals.py).
-TAKEN = 'That could not be used. Check the spelling, or add a middle initial or a different address, then try again.'
-
-
-class Taken(HouseholdError):
-    """A name or address that is already held by someone else. Its text never says which."""
-
-    def __init__(self):
-        super().__init__(TAKEN)
-
 
 def first_name(name):
     parts = str(name).split()
