@@ -494,6 +494,23 @@ class RelativeWithdraws(Households):
         self.assertIsNone(household.find(data, 'Maria Rivera')['signed_on'])
         self.assertTrue(Activity.objects.filter(kind='permission', person_slug=MARIA).exists())
 
+    def test_the_managing_member_sees_a_withdrawal_not_an_unsigned_relative(self):
+        data, file = household.load()
+        household.find(data, 'Maria Rivera').update(signed_on='2026-12-01', signed_at='2026-12-01T10:00:00', signed_name='Maria Rivera')
+        household.save(data, file)
+        self.viewer.post('/people/%s/withdraw/' % MARIA)
+        home = self.sam.get('/').content.decode()
+        self.assertIn('withdrew on', home)
+        self.assertNotIn('waiting for approval', home)
+        self.assertNotIn('has not approved yet', home)
+        for who in (self.sam, self.viewer):
+            page = who.get('/people/%s/' % MARIA).content.decode()
+            self.assertIn('Withdrew on', page)
+            self.assertIn('Maria withdrew their permission', page)
+            for wrong in ('Not signed yet', 'Signed December 1 as Maria Rivera', "Get Maria's approval"):
+                self.assertNotIn(wrong, page)
+        self.assertNotIn('Mail the approval link', self.sam.get('/people/%s/' % MARIA).content.decode())
+
     def test_a_member_withdraws_their_own_permission_and_can_start_again(self):
         self.sam.post('/people/sam-rivera/withdraw/')
         self.assertNotIn('Sam Rivera', [p['name'] for p in household.eligible(household.load()[0])])

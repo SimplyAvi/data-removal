@@ -4,6 +4,7 @@ Five stages, in order: Permission, Letters, Search, Removing, Watching. The firs
 current stage, and the one next step on their page.
 """
 
+from .templatetags.look import plain_date
 from family import report, stop
 
 from . import brokers, hh, removals, searches
@@ -92,15 +93,19 @@ def next_step(person, known, *, manage, first, again, forms_waiting, new_letters
     Returns (next, states). next is {'step': 1-5 or 0 when nothing waits, 'title', 'text', 'to'}; 'to' is the in-page link to its step.
     """
     signed = bool(hh.runs_alone(person) or person.get('signed_on'))
+    withdrew = bool(person.get('withdrawn'))
     sent = known['outcomes']['sent'] > 0
     searched = known['searched'] > 0
     counts = known['removals']
     steps_done, steps_total = known['steps']
     finished = [
-        signed and not again, sent and not new_letters_waiting and not forms_waiting, searched,
+        signed and not again and not withdrew, sent and not new_letters_waiting and not forms_waiting, searched,
         searched and counts['found'] == counts['gone'], steps_done >= steps_total,
     ]
-    if not signed:
+    if withdrew:
+        step, title, text = 1, first + ' withdrew their permission', (
+            'Nothing is sent or searched for ' + first + ' since ' + plain_date(person['withdrawn']) + '. They decide whether to start again.')
+    elif not signed:
         step, title, text = 1, 'Get ' + first + "'s approval", (
             'Nothing runs for ' + first + ' until they approve. ' + ('Mail them the approval link, or upload a signed paper form.' if manage else 'They have to approve first.'))
     elif again:

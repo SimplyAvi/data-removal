@@ -62,7 +62,7 @@ def _needs(rows):
             continue
         if row['again']:
             items.append({'person': person, 'kind': 'again', 'count': 0})
-        elif not person.get('signed_on') and not row['alone']:
+        elif not person.get('signed_on') and not row['alone'] and not person.get('withdrawn'):
             items.append({'person': person, 'kind': 'unsigned', 'count': 0})
         if row['new_letters']:
             items.append({'person': person, 'kind': 'new_letters', 'count': row['new_letters']})
