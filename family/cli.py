@@ -83,8 +83,8 @@ def main(argv=None):
                                        'companies that may not hold them yet once, so each run sends the new letters it writes')
     send.add_argument('name')
 
-    site_parser = sub.add_parser('site', help='the family website: install, start, stop, status (served on 127.0.0.1 only)')
-    site_parser.add_argument('action', choices=['install', 'start', 'stop', 'status'])
+    site_parser = sub.add_parser('site', help='the family website: install, start, stop, status, open (served on 127.0.0.1 only). open does install, start and opening the page in one, as the Family Removal app does')
+    site_parser.add_argument('action', choices=['install', 'start', 'stop', 'status', 'open'])
     site_parser.add_argument('--python', default='', help='Python 3.10 or newer to build the site virtualenv with (install only)')
 
     ps_parser = people_search.add_parser(sub)
@@ -320,6 +320,8 @@ def cmd_site(args):
         print('Open ' + (link or site.url()) + ' on this Mac. Nothing is published to the internet.')
         if link:
             print('That link sets you up in the browser. It works once.')
+    elif args.action == 'open':
+        site.open_setup()
     elif args.action == 'stop':
         site.stop()
         print('Stopped the site job.')

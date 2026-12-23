@@ -6,8 +6,10 @@ Nothing here publishes the site to the internet.
 """
 
 import os
+import shutil
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
 
@@ -70,6 +72,60 @@ def install(python=None):
     _run([str(venv_python()), '-m', 'pip', 'install', '--disable-pip-version-check', '-r', str(REQUIREMENTS)],
          'Could not install the site requirements')
     _run([str(venv_python()), '-m', 'family_site.serve', '--prepare'], 'Could not prepare the site database')
+
+
+def find_python():
+    """A Python 3.10 or newer to build the site virtualenv with: the one running this, else the newest on the usual paths.
+
+    A double-clicked app starts with a short search path, so Homebrew's and python.org's folders are named too.
+    """
+    def usable(path):
+        try:
+            done = subprocess.run([path, '-c', 'import sys; print(sys.version_info[0], sys.version_info[1])'],
+                                  capture_output=True, text=True, check=False, timeout=20)
+            major, minor = [int(part) for part in done.stdout.split()]
+        except (OSError, ValueError, subprocess.SubprocessError):
+            return False
+        return (major, minor) >= MINIMUM_PYTHON
+
+    if sys.version_info[:2] >= MINIMUM_PYTHON:
+        return sys.executable
+    search = os.pathsep.join([os.environ.get('PATH', ''), '/opt/homebrew/bin', '/usr/local/bin', '/Library/Frameworks/Python.framework/Versions/Current/bin'])
+    for minor in range(20, MINIMUM_PYTHON[1] - 1, -1):
+        found = shutil.which('python3.' + str(minor), path=search)
+        if found and usable(found):
+            return found
+    found = shutil.which('python3', path=search)
+    if found and usable(found):
+        return found
+    raise HouseholdError('The family site needs Python ' + '.'.join(map(str, MINIMUM_PYTHON)) + ' or newer, and none was found on this Mac. '
+                         'Install it from https://www.python.org/downloads/ and open Family Removal again.')
+
+
+def open_setup(say=print, wait=60):
+    """What the Family Removal app does: install the site software if it is missing, start the site, and open its page.
+
+    The page is the one-time setup link until someone is set up, and the site's own address after. Each step says
+    what it is doing, because the first install takes a few minutes and a double-click shows no terminal.
+    """
+    if not installed():
+        say('Installing the site software. This takes a few minutes the first time.')
+        install(find_python())
+    say('Starting the site on this Mac.')
+    start()
+    deadline = time.monotonic() + wait
+    while not answering():
+        if time.monotonic() > deadline:
+            raise HouseholdError('The site did not start within ' + str(wait) + ' seconds. Its log is ' + str(paths.data_root() / 'logs' / 'site.err') + '.')
+        time.sleep(1)
+    link = setup_link() or url()
+    opener = os.environ.get('FAMILY_OPEN') or 'open'
+    try:
+        subprocess.run([opener, link], check=True, capture_output=True, timeout=30)
+    except (OSError, subprocess.SubprocessError) as problem:
+        raise HouseholdError('The site is running, but the browser did not open. Open ' + link + ' yourself.') from problem
+    say('Opened ' + link)
+    return link
 
 
 def job():
