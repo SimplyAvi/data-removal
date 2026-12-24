@@ -403,8 +403,9 @@ def rows(person):
     shown = []
     for row in Removal.objects.filter(person_slug=person['slug']):
         site = SITES[row.site_key]
+        chip = chips.chip(chips.listing_chip(row.state))
         shown.append({'row': row, 'site': site, 'route': route_words(row), 'state': STATE_WORDS[row.state], 'snapshot': snapshot(row),
-                      'chip': chips.chip(chips.listing_chip(row.state)), 'sentence': chips.listing_sentence(row, first),
+                      'chip': chip, 'when': chips.listing_due(row, chip['key']), 'sentence': chips.listing_sentence(row, first),
                       'company': companies.card(row.site_name, website=_origin(site.optout), optout=site.optout),
                       'tries': str(row.sends) + ' of ' + str(MAX_RESENDS + 1) if row.sends else '',
                       'waiting_form': row.route == Removal.FORM and waiting(row),

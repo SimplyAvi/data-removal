@@ -32,12 +32,13 @@ def rows(person):
             continue
         key = request.get('broker', '')
         broker = brokers.get(key) or {}
+        chip = chips.chip(chips.letter_chip(request.get('state', ''), request.get('via', '')))
         found.append({
             'broker': broker.get('name') or key, 'status': WORDS.get(request.get('state'), request.get('state', '')),
             'sent': _when(request.get('sent_at')), 'sent_at': request.get('sent_at') or 0,
             'to': broker.get('email', ''), 'subject': request.get('subject', ''), 'letter': request.get('body', ''),
-            'via_form': request.get('via') == 'form', 'chip': chips.chip(chips.letter_chip(request.get('state', ''), request.get('via', ''))),
-            'sentence': chips.letter_sentence(request, first), 'company': companies.for_broker(state, key),
+            'via_form': request.get('via') == 'form', 'chip': chip,
+            'when': chips.letter_due(request, chip['key']), 'sentence': chips.letter_sentence(request, first), 'company': companies.for_broker(state, key),
         })
     found.sort(key=lambda row: (-row['sent_at'], row['broker'].casefold()))
     return found

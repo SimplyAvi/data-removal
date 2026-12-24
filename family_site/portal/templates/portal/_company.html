@@ -1,5 +1,6 @@
-{% if company.website or company.privacy or company.registry or company.based or company.others %}<span class="co"><button type="button" class="co-name" aria-label="About {{ company.name }}">{{ company.name }}</button><span class="co-card" role="note">
+{% if company.website or company.privacy or company.registry or company.based or company.others or company.does %}<span class="co"><button type="button" class="co-name" aria-label="About {{ company.name }}">{{ company.name }}</button><span class="co-card" role="note">
 <strong class="co-title">{{ company.name }}</strong>
+{% if company.does %}<span class="co-does"><i>What they do</i>{{ company.does }}</span>{% endif %}
 {% if company.based %}<span class="co-line">Based in {{ company.based }}</span>{% endif %}
 {% if company.others %}<span class="co-line">Also called {{ company.others|join:", " }}</span>{% endif %}
 {% if company.website or company.privacy %}<span class="co-links">{% if company.website %}<a href="{{ company.website }}" target="_blank" rel="noopener noreferrer">Website: {{ company.host }}</a>{% endif %}{% if company.privacy %}<a href="{{ company.privacy }}" target="_blank" rel="noopener noreferrer">Privacy and opt-out page</a>{% endif %}</span>{% endif %}

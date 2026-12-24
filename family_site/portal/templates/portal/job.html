@@ -8,7 +8,7 @@
 <p class="stateline" style="margin:0">{% if job.state == 'running' %}<strong>{% if job.kind == 'broker_search' %}Searching.{% else %}Working.{% endif %}</strong> This page refreshes by itself.{% elif job.state == 'done' %}<strong class="ok">Finished.</strong>{% else %}<strong class="bad">Stopped.</strong> Nothing more was sent.{% endif %}</p>
 {% if letters %}<div class="count"><div>{% if letters.total %}<b>{{ letters.sent }} of {{ letters.total }}</b><span class="unit">letters sent</span>{% else %}<b>Getting ready</b>{% endif %}</div>
 <span class="chip {% if job.state == 'done' %}ok{% elif job.state == 'failed' %}bad{% else %}warn{% endif %}">{% if job.state == 'done' %}All sent{% elif job.state == 'failed' %}Needs you{% else %}Working on it{% endif %}</span></div>
-<div class="meter{% if job.state == 'failed' %} stopped{% endif %}" role="img" aria-label="{{ letters.sent }} of {{ letters.total }} letters sent"><span style="width:{{ letters.percent }}%"></span></div>
+<div class="meter{% if job.state == 'failed' %} stopped{% elif job.state == 'done' %} good{% endif %}" role="img" aria-label="{{ letters.sent }} of {{ letters.total }} letters sent"><span style="width:{{ letters.percent }}%"></span></div>
 {% else %}<div class="count"><div><b>{% if job.state == 'done' %}Done{% else %}Step {{ job.step|default:1 }} of {{ job.step_count }}{% endif %}</b></div>
 <span class="chip {% if job.state == 'done' %}ok{% elif job.state == 'failed' %}bad{% else %}warn{% endif %}">{% if job.state == 'done' %}Finished{% elif job.state == 'failed' %}Needs you{% else %}Working on it{% endif %}</span></div>
 <div class="meter{% if job.state == 'failed' %} stopped{% endif %}" role="img" aria-label="Step {{ job.step }} of {{ job.step_count }}"><span style="width:{% if job.state == 'done' %}100{% else %}{% widthratio job.step job.step_count 100 %}{% endif %}%"></span></div>{% endif %}
@@ -21,7 +21,7 @@
 
 {% if lines %}<div class="card"><h2>What it has done so far</h2><ul class="checks">{% for line in lines %}<li>{{ line }}</li>{% endfor %}</ul></div>{% endif %}
 {% if letters.rows %}<div class="card"><div class="row"><h2 style="margin:0">The {{ letters.rows|length }} companies</h2><a href="{% url 'history' person.slug %}">See them all on What was sent</a></div>
-<ul class="cos">{% for row in letters.rows %}<li><span class="ini" aria-hidden="true">{{ row.company.name|slice:":1" }}</span><div class="who2"><strong>{% company row.company %}</strong><p>{{ row.sentence }}</p></div><span class="chip {{ row.chip.tone }}">{{ row.chip.words }}</span></li>{% endfor %}</ul></div>{% endif %}
+<ul class="tiles">{% for row in letters.rows %}<li class="tile {{ row.tile }}"><svg class="env" viewBox="0 0 28 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="2" width="24" height="16" rx="3"/><path d="m3 4 11 8 11-8"/></svg><strong>{% company row.company %}</strong><span>{{ row.note }}</span></li>{% endfor %}</ul></div>{% endif %}
 
 {% if job.state == 'done' and deadline %}<div class="card"><h2>What happens next</h2><ol class="stages">
 <li class="waiting"><span class="n">1</span><div><b>Each company has a set time to answer.</b><small>{% if deadline.all_same %}They must reply within {{ deadline.days }} days, by about {{ deadline.by }}.{% else %}Most must reply within {{ deadline.days }} days, by about {{ deadline.by }}.{% endif %} What was sent shows each one's date.</small></div></li>

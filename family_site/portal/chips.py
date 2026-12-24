@@ -11,11 +11,14 @@ from .plain import day_words
 NOT_SENT, REQUESTED, PROGRESS, DELETED, NEEDS = 'not_sent', 'requested', 'progress', 'deleted', 'needs'
 # In the order the filter chips and the summary list them. `tone` picks the colour class in base.html.
 CHIPS = [
-    (NOT_SENT, 'Not sent yet', 'idle'), (REQUESTED, 'Requested', 'acc'), (PROGRESS, 'In progress', 'warn'),
-    (DELETED, 'Deleted', 'ok'), (NEEDS, 'Needs you', 'bad'),
+    (NOT_SENT, 'Not sent yet', 'idle'), (REQUESTED, 'Requested', 'req'), (PROGRESS, 'In progress', 'prog'),
+    (DELETED, 'Deleted', 'ok'), (NEEDS, 'Needs you', 'ask'),
 ]
 WORDS = {key: words for key, words, _ in CHIPS}
 TONES = {key: tone for key, _, tone in CHIPS}
+# How far along the three-dot path (Requested, In progress, Deleted) a row's dots are lit. A row that needs a person lights
+# only the first dot, in the colour of that chip, because nothing has been asked of the company yet.
+STEPS = {NOT_SENT: 0, REQUESTED: 1, PROGRESS: 2, DELETED: 3, NEEDS: 1}
 
 LETTER_STATES = {
     'draft': NOT_SENT, 'form_followup': NOT_SENT,
@@ -42,7 +45,12 @@ def listing_chip(state):
 
 
 def chip(key):
-    return {'key': key, 'words': WORDS[key], 'tone': TONES[key]}
+    return {'key': key, 'words': WORDS[key], 'tone': TONES[key], 'steps': STEPS[key]}
+
+
+def short_day(day):
+    """Jan 21: the form the tracker's due column uses."""
+    return day.strftime('%b ') + str(day.day)
 
 
 def _day(stamp):
@@ -115,3 +123,30 @@ def listing_sentence(row, first):
     if row.sends > 1:
         return first + ' was still listed after ' + str(row.sends) + ' removals. Ask the site yourself on its own opt-out page.'
     return row.detail or 'The site cannot reach this one. Its own form takes the request.'
+
+
+def letter_due(request, key):
+    """The right-hand column of a letter row: a date and what it is the date of, or the words Your turn. `key` is the row's chip."""
+    due = request.get('due_at')
+    if key == NEEDS:
+        return {'when': 'Your turn', 'label': 'details ready' if request.get('via') == 'form' or request.get('state') == 'form' else '', 'turn': True}
+    if key in (REQUESTED, PROGRESS) and due:
+        return {'when': short_day(date.fromtimestamp(due)), 'label': 'answer due'}
+    if key == DELETED:
+        for line in reversed(request.get('log') or []):
+            try:
+                return {'when': short_day(date.fromisoformat(str(line)[:10])), 'label': 'deleted'}
+            except ValueError:
+                continue
+    return {'when': '', 'label': ''}
+
+
+def listing_due(row, key):
+    """The same column for a listing row: when its next check is, when it went, or Your turn."""
+    if key == NEEDS:
+        return {'when': 'Your turn', 'label': 'opt-out page', 'turn': True}
+    if key == DELETED and row.gone_on:
+        return {'when': short_day(row.gone_on), 'label': 'gone'}
+    if key in (REQUESTED, PROGRESS) and row.recheck_on:
+        return {'when': short_day(row.recheck_on), 'label': 'next check'}
+    return {'when': '', 'label': ''}

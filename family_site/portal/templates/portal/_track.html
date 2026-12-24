@@ -1,0 +1,2 @@
+<span class="trk {{ chip.tone }}" aria-hidden="true"><i{% if chip.steps >= 1 %} class="on"{% endif %}></i><em{% if chip.steps >= 2 %} class="on"{% endif %}></em><i{% if chip.steps >= 2 %} class="on"{% endif %}></i><em{% if chip.steps >= 3 %} class="on"{% endif %}></em><i{% if chip.steps >= 3 %} class="on"{% endif %}></i></span>
+<div class="side"><span class="chip {{ chip.tone }}">{{ chip.words }}</span>{% if when.when %}<span class="due{% if when.turn %} turn{% endif %}"><b>{{ when.when }}</b>{% if when.label %} {{ when.label }}{% endif %}</span>{% endif %}</div>

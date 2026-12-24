@@ -6,7 +6,6 @@ urlpatterns = [
     path('', views.index, name='index'),
     path('health/', views.health, name='health'),
     path('about/', views_public.welcome, name='welcome'),
-    path('fonts/nunito.ttf', views_public.nunito, name='font_nunito'),
     path('plans/', views_public.plans, name='plans'),
     path('sign-up/', views_join.sign_up, name='sign_up'),
     path('choose-password/<str:token>/', views_join.choose_password, name='choose_password'),

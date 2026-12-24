@@ -7,7 +7,7 @@ the tool saves that file after each letter it sends, so the number changes while
 import json
 import re
 from collections import Counter
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone as utc_zone
 
 from django.utils import timezone
 
@@ -57,6 +57,10 @@ def _started(job):
     return int(job.created.timestamp())
 
 
+def _clock(stamp):
+    return timezone.localtime(datetime.fromtimestamp(stamp, utc_zone.utc)).strftime('%-I:%M %p') if stamp else ''
+
+
 def letters(person, job, first):
     """The letters this send covers: those sent since it started, and those still waiting to go out.
 
@@ -78,8 +82,19 @@ def letters(person, job, first):
         else:
             sentence = chips.letter_sentence(request, first)
         rows.append({'company': companies.for_broker(state, key), 'chip': chip, 'sentence': sentence, 'sent': sent_now,
-                     'law': request.get('law', '')})
+                     'law': request.get('law', ''), 'when': chips.letter_due(request, chip['key']),
+                     'sent_time': _clock(request.get('sent_at')) if sent_now else ''})
     rows.sort(key=lambda row: (not row['sent'], row['company']['name'].casefold()))
+    first_waiting = next((row for row in rows if not row['sent']), None)
+    for row in rows:
+        if row['sent']:
+            row['tile'], row['note'] = 'sent', ('Sent ' + row['sent_time'] if row['chip']['key'] == chips.REQUESTED and row['sent_time'] else row['chip']['words'])
+        elif job.state != 'running':
+            row['tile'], row['note'] = 'stop', 'Not sent'
+        elif row is first_waiting:
+            row['tile'], row['note'] = 'now', 'Sending now'
+        else:
+            row['tile'], row['note'] = 'wait', 'Waiting'
     sent = sum(1 for row in rows if row['sent'])
     return {'sent': sent, 'total': len(rows), 'percent': round(100 * sent / len(rows)) if rows else 0, 'rows': rows}
 

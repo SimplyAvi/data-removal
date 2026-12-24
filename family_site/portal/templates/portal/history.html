@@ -4,12 +4,12 @@
 {% block hero_text %}Every company the site wrote to in {{ first }}'s name, and where each request stands. Only rows marked Needs you ask anything of you.{% endblock %}
 {% block content %}
 {% if rows %}<div class="card"><p class="headline">{{ summary.deleted }} of {{ summary.total }} say deleted</p>
-<div class="meter" role="img" aria-label="{{ summary.deleted }} of {{ summary.total }} say deleted"><span style="width:{{ summary.percent }}%"></span></div>
+<div class="meter good" role="img" aria-label="{{ summary.deleted }} of {{ summary.total }} say deleted"><span style="width:{{ summary.percent }}%"></span></div>
 <div class="tally">{% for item in summary.counts %}{% if item.count %}<span class="chip {{ item.chip.tone }}">{{ item.count }} {{ item.chip.words|lower }}</span>{% endif %}{% endfor %}</div>
 <p class="muted">Deleted is the company's own word. Step 4 on {{ first }}'s page checks the people-search sites with a fresh search, for proof.</p></div>
 <div class="card fchips"><input type="radio" name="fc" id="fc-all" checked><div class="row2"><label class="fc" for="fc-all">All {{ summary.total }}</label>
 {% for item in summary.counts %}{% if item.count %}<input type="radio" name="fc" id="fc-{{ item.chip.key }}"><label class="fc" for="fc-{{ item.chip.key }}">{{ item.chip.words }} {{ item.count }}</label>{% endif %}{% endfor %}</div>
-<ul class="cos">{% for row in rows %}<li class="r c-{{ row.chip.key }}"><span class="ini" aria-hidden="true">{{ row.broker|slice:":1" }}</span><div class="who2"><strong>{% company row.company %}</strong><p>{{ row.sentence }}</p></div><span class="chip {{ row.chip.tone }}">{{ row.chip.words }}</span>
+<ul class="cos">{% for row in rows %}<li class="r c-{{ row.chip.key }}"><span class="ini" aria-hidden="true">{{ row.broker|slice:":1" }}</span><div class="who2"><strong>{% company row.company %}</strong><p>{{ row.sentence }}</p></div>{% include "portal/_track.html" with chip=row.chip when=row.when %}
 {% if row.letter %}<details class="more"><summary>Read the letter that was sent</summary><div class="paper"><div class="paper-head">{% if row.to %}<span>To: {{ row.to }}</span>{% endif %}{% if row.subject %}<span>Subject: {{ row.subject }}</span>{% endif %}</div>{{ row.letter }}</div></details>{% endif %}
 {% if row.chip.key == 'needs' and row.via_form %}<p class="more"><a href="{% url 'forms' person.slug %}">Open the forms page</a></p>{% endif %}</li>{% endfor %}</ul></div>
 {% else %}<div class="card"><p>Nothing was sent yet.</p></div>{% endif %}

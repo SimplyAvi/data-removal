@@ -17,6 +17,34 @@ CALIFORNIA_KEY = re.compile(r'^ca-(\d+)$')
 SUFFIXES = {'inc', 'llc', 'lp', 'llp', 'ltd', 'corp', 'corporation', 'co', 'company', 'incorporated', 'limited', 'the'}
 
 
+# One plain line on what each company does, written from what the company says about itself, for the companies this site is
+# most likely to name. Any other company the letters tool or the registry lists gets the general line below, which is true of
+# every data broker; a company in neither list gets no line, because nothing is guessed from a name.
+DOES = {
+    'fastpeoplesearch': 'A free people-search website that lists names, ages, addresses and phone numbers.',
+    'truepeoplesearch': 'A free people-search website that lists names, ages, addresses and phone numbers.',
+    'searchpeoplefree': 'A free people-search website that lists names, addresses and phone numbers.',
+    'fastbackgroundcheck': 'A people-search and background-check website built from public records.',
+    'usphonebook': 'A free phone-number and people lookup website.',
+    'spokeo': 'A people-search website that gathers public records and online data into profiles.',
+    'whitepages': 'A people-search and phone lookup website.',
+    'radaris': 'A people-search website with profiles built from public records.',
+    'acxiom': 'One of the largest sellers of consumer data for marketing.',
+    'epsilondatamanagement': 'A marketing data company that builds customer lists for brands.',
+    'liveramp': "Links a person's records across companies for advertising.",
+    'wiland': 'Builds marketing lists from shopping and donation records.',
+    'corelogic': 'Property, mortgage and home-insurance data.',
+    'recentlybooked': 'Publishes arrest records and booking photos.',
+    'addressscoop': 'A website that looks people up by their street address.',
+    'mississippitornadoalley': 'The company behind several free people-search websites.',
+    'freedataservices': 'The company behind a free people-search website.',
+    'experian': 'A credit reporting company that also sells marketing data.',
+    'equifax': 'A credit reporting company that also sells marketing data.',
+    'transunion': 'A credit reporting company that also sells marketing data.',
+}
+GENERAL = 'A data broker: it collects personal information and sells or shares it.'
+
+
 @functools.cache
 def _registry():
     data = json.loads(REGISTRY_FILE.read_text(encoding='utf-8'))
@@ -79,7 +107,8 @@ def card(name, key='', website='', optout=''):
             'collects': row['collects'], 'shared': row['shared'], 'asked': asked['received'], 'whole': asked['whole'],
             'part': asked['part'], 'denied': asked['denied'], 'median_days': asked['median_days'],
         }
-    return {'name': name, 'website': site, 'host': host_of(site), 'privacy': privacy, 'based': _based(row) if row else '',
+    does = DOES.get(_plain(name)) or (GENERAL if row or key else '')
+    return {'name': name, 'does': does, 'website': site, 'host': host_of(site), 'privacy': privacy, 'based': _based(row) if row else '',
             'others': others, 'registry': facts}
 
 
