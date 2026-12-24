@@ -43,6 +43,17 @@ def set_aside_file():
     return shared_file().with_name('state.before-split.json')
 
 
+def shared_config():
+    """The encrypted config of everyone who could run, written in the shared folder by each pass before the split."""
+    return shared_file().with_name('config.json.enc')
+
+
+def shared_journals():
+    """The run journals the tool wrote in the shared folder before the split, one logs/run-<time>.jsonl per pass."""
+    folder = shared_file().parent / 'logs'
+    return sorted(folder.glob('run-*.jsonl')) if folder.is_dir() else []
+
+
 def state_file(slug):
     return ps_install.person_home_path(slug) / 'state.json'
 
@@ -196,3 +207,51 @@ def forget(people, nobody_left):
             shared[table] = kept
     if changed:
         paths.private_file(source, json.dumps(shared, indent=2) + '\n')
+
+
+def _labels(people):
+    found = set()
+    for person in people:
+        try:
+            found.add(label(person))
+        except HouseholdError:
+            continue
+    return found
+
+
+def forget_shared_runs(people, staying):
+    """Take these people out of what the passes left in the shared folder before the split. No pass reads it any more:
+    each runs with a config and journals of its own, in its own folder.
+
+    The config goes whole: it is encrypted, so it cannot be cut down to the people in `staying`. A journal keeps its
+    header and end lines, the only ones the tool gives a "type", and each result line whose "person" (lib/logger.js
+    personLabel: first and last name) names someone in `staying` and none of these people. Every other line goes: one
+    naming a deleted person or their namesake, someone no longer in the household record or nobody, and a line a crash
+    cut short. A journal left with no result line goes. A stop that deletes nobody leaves both files as they are."""
+    if not people:
+        return
+    config = shared_config()
+    if config.is_file() and not config.is_symlink():
+        config.unlink()
+    names = _labels(staying) - _labels(people)
+    for file in shared_journals():
+        if file.is_symlink() or not file.is_file():
+            continue
+        lines = file.read_text(encoding='utf-8', errors='replace').splitlines()
+        kept, results = [], 0
+        for text in lines:
+            try:
+                entry = json.loads(text)
+            except ValueError:
+                continue
+            if not isinstance(entry, dict):
+                continue
+            if entry.get('type') in ('run', 'end'):
+                kept.append(text)
+            elif isinstance(entry.get('person'), str) and entry['person'] in names:
+                kept.append(text)
+                results += 1
+        if not results:
+            file.unlink()
+        elif len(kept) != len(lines):
+            paths.private_file(file, '\n'.join(kept) + '\n')

@@ -8,7 +8,9 @@ permission from the mailed link; they see none of the other households; and Stop
 page, ends every request, deletes the household's records and signs them out. Shared names (DAR-68), in the captain's
 words: people-search results were keyed by first and last name, so "Ana Cole and Ana B Cole, in different households,
 share one results entry, and either one's Stop and delete forgets both people's results"; here another household adds
-Ana B Hart, and her results outlast the stop. Made-up people only. Set FAMILY_JOURNEY_SHOTS to a folder to keep a
+Ana B Hart, and her results outlast the stop. The stop also takes the deleted people out of what a people-search pass
+from before each person had a folder left in the shared one: its encrypted config goes, and its journal keeps only
+another household's lines. Made-up people only. Set FAMILY_JOURNEY_SHOTS to a folder to keep a
 picture of each page.
 """
 
@@ -17,9 +19,10 @@ import os
 import re
 from pathlib import Path
 
-from family import household, paths, ps_install, ps_run
+from family import household, paths, ps_install, ps_run, ps_state
 from family_site.simulate import MAILBOX
 
+from . import tool_files
 from .journey import Journey
 
 NIA, NIA_MAIL, ANA, ANA_MAIL = 'Nia Hart', 'nia.hart@example.com', 'Ana Hart', 'ana.hart@example.com'
@@ -152,6 +155,11 @@ class SignUpJourney(Journey):
         ps_run.save_results(results)
         for slug in anas:
             paths.private_file(ps_install.person_home(slug) / 'state.json', json.dumps(state))
+        # And what a pass from before each person had a folder left in the shared one: the encrypted config of everyone
+        # who could run, and a journal naming each person it ran for.
+        journal = [tool_files.HEADER, tool_files.result_line(NIA), tool_files.result_line('Maria Rivera'),
+                   tool_files.result_line(ANA), tool_files.end_line(3)]
+        tool_files.leave_shared_pass(ps_install.home_dir(), {'run-2026-12-01T15-00-00.jsonl': '\n'.join(journal) + '\n'})
 
         # Stop and delete is linked from the front page as plainly as Sign up.
         page.goto(self.sim.base + '/about/')
@@ -176,6 +184,8 @@ class SignUpJourney(Journey):
         self.assertFalse(ps_install.person_home_path(anas[0]).exists())
         self.assertEqual(ps_run.load_results()['people'][anas[1]], counts)
         self.assertEqual(json.loads((ps_install.person_home_path(anas[1]) / 'state.json').read_text()), state)
+        self.assertFalse(ps_state.shared_config().exists())
+        self.assertEqual(ps_state.shared_journals()[0].read_text().splitlines(), [journal[0], journal[2], journal[4]])
         sam.goto(self.sim.base + ana_b_page)
         self.assertIn('Ana B Hart', sam.inner_text('h1'))
         before = len(self.sim.mail.messages)

@@ -27,6 +27,7 @@ from family import form as family_form, household, paths, report
 from family_site.portal import accounts, policy
 from family_site.portal.models import Activity, Contact, HelperRequest, Job, PendingSignup, Profile, Removal, ViewAccess
 
+from . import tool_files
 from .support import OPERATOR_MAILBOX, SiteCase, code_in
 
 User = get_user_model()
@@ -464,6 +465,24 @@ class StopAndDelete(Joining):
         for slug in (self.ana_slug, self.nia_slug):
             self.assertFalse(ps_install.person_home_path(slug).exists(), slug)
         self.assertEqual(json.loads(ps_state.set_aside_file().read_text())['optOuts'], {'Spokeo|Rosa Diaz': entry})
+
+    def test_the_shared_config_goes_and_the_shared_journals_keep_only_the_people_who_stay(self):
+        # A pass from before each person had a folder ran everyone from the shared one: its encrypted config lists
+        # everyone who could run, and its journals name a person on each result line. Omar's household adds Ana B Cole,
+        # whose first and last names are Ana's, so a line naming Ana Cole may be the deleted Ana's and goes too, as does
+        # the line a crash cut short.
+        from family import ps_install, ps_state
+        self.add_relative(self.omar, 'Ana B Cole', 'ana.b@example.com')
+        lines = [tool_files.HEADER, tool_files.result_line('Nia Cole'), tool_files.result_line('Rosa Diaz'),
+                 tool_files.result_line('Ana Cole'), tool_files.result_line('Omar Diaz', 'Spokeo'), tool_files.end_line(4)]
+        torn = tool_files.result_line('Ana Cole', 'Spokeo')[:60]
+        tool_files.leave_shared_pass(ps_install.home_dir(), {
+            'run-2026-12-01T15-00-00.jsonl': '\n'.join(lines) + '\n' + torn,
+            'run-2026-11-01T15-00-00.jsonl': '\n'.join([tool_files.HEADER, tool_files.result_line('Nia Cole'), tool_files.end_line(1)]) + '\n'})
+        self.nia.post('/leave/', {'confirm': 'on'})
+        self.assertFalse(ps_state.shared_config().exists())
+        self.assertEqual([file.name for file in ps_state.shared_journals()], ['run-2026-12-01T15-00-00.jsonl'])
+        self.assertEqual(ps_state.shared_journals()[0].read_text().splitlines(), [lines[0], lines[2], lines[4], lines[5]])
 
     def test_the_results_are_forgotten_even_when_a_report_cannot_be_rewritten(self):
         ps_run = self._save_results()

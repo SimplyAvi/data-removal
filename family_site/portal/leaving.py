@@ -194,8 +194,10 @@ def stop_and_delete(user):
 
 def _forget_results(people, root):
     """Remove the deleted people's people-search results: their counts in results.json, their own people-search folder
-    (the tool's state, journals and encrypted config, for them alone) and any record set aside at the split that may be
-    theirs. Each person's results sit under their own folder name, so a namesake's are never touched."""
+    (the tool's state, journals and encrypted config, for them alone), and from the folder every pass shared before
+    the split, any record set aside that may be theirs, the encrypted config of everyone who could run and each journal
+    line that may be theirs.
+    Each person's own results sit under their own folder name, so a namesake's are never touched."""
     slugs = {person['slug'] for person in people}
     results = ps_run.load_results()
     if isinstance(results.get('people'), dict) and slugs & set(results['people']):
@@ -205,4 +207,6 @@ def _forget_results(people, root):
         folder = ps_install.person_home_path(slug)
         if _inside(folder, root / 'people-search' / 'people'):
             shutil.rmtree(folder)
-    ps_state.forget(people, nobody_left=not household.load()[0]['people'])
+    staying = household.load()[0]['people']
+    ps_state.forget(people, nobody_left=not staying)
+    ps_state.forget_shared_runs(people, staying)
