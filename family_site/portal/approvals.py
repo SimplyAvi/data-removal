@@ -1,4 +1,4 @@
-"""One approval: a mailed link, a code mailed to the same address, then a typed name and a tick."""
+"""One approval: a mailed link to the relative, which opens the permission form; a typed name and a tick sign it."""
 
 import hashlib
 import hmac
@@ -16,9 +16,6 @@ from . import hh, notify
 from .models import Approval
 
 LINK_DAYS = 7
-CODE_MINUTES = 10
-MAX_ATTEMPTS = 3
-MAX_CODES = 5
 MAX_LINKS_PER_DAY = 3
 
 
@@ -28,10 +25,6 @@ class ApprovalError(Exception):
 
 def _digest(text):
     return hashlib.sha256(text.encode('utf-8')).hexdigest()
-
-
-def _code_digest(approval, code):
-    return _digest(approval.token_digest + ':' + code)
 
 
 def issue(person, requested_by):
@@ -79,42 +72,6 @@ def lookup(token):
     return approval
 
 
-def code_is_live(approval):
-    return bool(approval.code_digest and approval.code_sent_at and
-                approval.code_sent_at + timedelta(minutes=CODE_MINUTES) > timezone.now() and approval.code_attempts < MAX_ATTEMPTS)
-
-
-def send_code(approval, first):
-    if approval.code_sends >= MAX_CODES:
-        raise ApprovalError('Too many codes were sent for this link. Ask for a new link.')
-    if approval.code_sent_at and approval.code_sent_at > timezone.now() - timedelta(seconds=30):
-        raise ApprovalError('A code was just sent. Wait half a minute before asking again.')
-    code = ''.join(secrets.choice('0123456789') for _ in range(6))
-    kept = (approval.code_digest, approval.code_sent_at, approval.code_attempts, approval.code_sends)
-    approval.code_digest = _code_digest(approval, code)
-    approval.code_sent_at = timezone.now()
-    approval.code_attempts = 0
-    approval.code_sends += 1
-    # The code is stored only if it was mailed: a refused message leaves the last code and the send count as they were.
-    try:
-        with transaction.atomic():
-            approval.save(update_fields=['code_digest', 'code_sent_at', 'code_attempts', 'code_sends'])
-            notify.approval_code(approval.email, code, first)
-    except Exception:
-        approval.code_digest, approval.code_sent_at, approval.code_attempts, approval.code_sends = kept
-        raise
-
-
-def check_code(approval, code):
-    if not code_is_live(approval):
-        raise ApprovalError('That code has expired or was tried too many times. Ask for a new one.')
-    approval.code_attempts += 1
-    approval.save(update_fields=['code_attempts'])
-    if not hmac.compare_digest(approval.code_digest, _code_digest(approval, ''.join(code.split()))):
-        left = MAX_ATTEMPTS - approval.code_attempts
-        raise ApprovalError('That code is not right.' + (' ' + str(left) + ' tries left.' if left else ' Ask for a new code.'))
-
-
 def expected_name(person):
     return person['guardian'] if person.get('child') else person['name']
 
@@ -123,8 +80,8 @@ def _same_name(typed, wanted):
     return ' '.join(typed.split()).casefold() == ' '.join(wanted.split()).casefold()
 
 
-def sign(approval, code, typed_name, ticked, address):
-    """Save the signed copy and set signed_on. Everything but the mailbox proof is checked again here."""
+def sign(approval, typed_name, ticked, address):
+    """Save the signed copy and set signed_on. The link, still unused and unexpired, is the proof the signer holds the mailbox; the rest is checked again here."""
     if not ticked:
         raise ApprovalError('Tick the box to sign.')
     with hh.session() as data:
@@ -133,7 +90,6 @@ def sign(approval, code, typed_name, ticked, address):
             raise ApprovalError('This approval is no longer open.')
         if not _same_name(typed_name, expected_name(person)):
             raise ApprovalError('Type the full name exactly as it is written above: ' + expected_name(person) + '.')
-        check_code(approval, code)
         claimed = Approval.objects.filter(pk=approval.pk, used_at__isnull=True).update(used_at=timezone.now())
         if not claimed:
             raise ApprovalError('This link was already used.')
@@ -169,7 +125,7 @@ def _signed_page(body, person, typed_name, now, local, email, address):
             '<p>Signed electronically by <strong>' + e(' '.join(typed_name.split())) + '</strong>'
             + (' for <strong>' + e(person['name']) + '</strong>, a child, as parent or guardian' if person.get('child') else '') + '.</p>'
             '<p>Date and time: ' + e(local.isoformat(timespec='seconds')) + ' (' + e(now.isoformat(timespec='seconds')) + ' UTC)</p>'
-            '<p>Link and 6-digit code were sent to and entered from: <strong>' + e(email) + '</strong></p>'
+            '<p>The link was mailed to <strong>' + e(email) + '</strong> and opened from the connection below.</p>'
             '<p>Connection: ' + e(address or 'unknown') + '</p>'
             '<p>The signer ticked the box saying: I have read this permission, I intend to sign it electronically, and I understand '
             'an electronic signature counts as a signature on paper.</p></body></html>')

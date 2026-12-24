@@ -19,7 +19,7 @@ from family_site import zone
 from family_site.portal import approvals
 from family_site.portal.models import Approval, Profile, ViewAccess
 
-from .support import SiteCase, code_in
+from .support import SiteCase
 
 REFUSING = 'family_site.tests.support.RefusingBackend'
 LOCMEM = 'django.core.mail.backends.locmem.EmailBackend'
@@ -57,18 +57,6 @@ class RefusedMailKeepsNothingTests(SiteCase):
             self.sam.post('/people/%s/approval/' % self.slug('Maria Rivera'))
         self.assertEqual(Approval.objects.count(), 3)
 
-    def test_an_approval_code_the_mailbox_refuses_is_not_stored_or_counted(self):
-        self.sam.post('/people/%s/approval/' % self.slug('Maria Rivera'))
-        link = re.search(r'/approve/[\w-]+/', mail.outbox[0].body).group(0)
-        with override_settings(EMAIL_BACKEND=REFUSING):
-            Client().post(link, {'step': 'code'})
-        approval = Approval.objects.get()
-        self.assertEqual((approval.code_digest, approval.code_sends, approval.code_sent_at), ('', 0, None))
-        mail.outbox.clear()
-        Client().post(link, {'step': 'code'})
-        self.assertEqual(len(mail.outbox), 1)
-        self.assertEqual(Approval.objects.get().code_sends, 1)
-
 
 class LocalDatesTests(SiteCase):
     def setUp(self):
@@ -93,11 +81,10 @@ class LocalDatesTests(SiteCase):
         sam.post('/people/%s/approval/' % self.slug('Maria Rivera'))
         link = re.search(r'/approve/[\w-]+/', mail.outbox[0].body).group(0)
         client = Client()
-        client.post(link, {'step': 'code'})
         evening_utc = datetime(2026, 12, 22, 2, 30, tzinfo=tz.utc)
         with mock.patch.object(approvals, 'datetime') as clock:
             clock.now.return_value = evening_utc
-            client.post(link, {'code': code_in(mail.outbox[-1]), 'typed_name': 'Maria Rivera', 'agree': 'on'})
+            client.post(link, {'typed_name': 'Maria Rivera', 'agree': 'on'})
         person = self.person('Maria Rivera')
         self.assertEqual(person['signed_on'], '2026-12-21')
         self.assertTrue(person['signed_at'].startswith('2026-12-21T21:30:00'))

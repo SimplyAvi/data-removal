@@ -66,7 +66,9 @@ class Journey(unittest.TestCase):
         return '/people/' + self.maria_slug + '/' + rest
 
     def sign_in(self, address):
-        """The person signs in in their browser with the code mailed to them."""
+        """The person types their email and password in their browser. An invited person who has not chosen one yet opens their mailed link first."""
+        if address not in self.sim.chosen:
+            self.sim.sign_in(address)
         video = os.environ.get('FAMILY_JOURNEY_VIDEO')
         if video:
             # A recording is finished only when its context closes.
@@ -77,11 +79,8 @@ class Journey(unittest.TestCase):
         else:
             page = self.chrome.new_page()
         page.goto(self.sim.base + '/sign-in/')
-        before = len(self.sim.mail.messages)
-        page.fill('input[name=email]', address)
-        page.click('button[type=submit]')
-        page.wait_for_selector('input[name=code]')
-        page.fill('input[name=code]', self.sim.code_from(address, before))
+        page.fill('input[name=login]', address)
+        page.fill('input[name=password]', simulate.SITE_PASSWORD)
         page.click('button[type=submit]')
         page.wait_for_selector('text=Sign out')
         return page

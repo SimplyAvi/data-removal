@@ -3,8 +3,7 @@
     python -m family_site.simulate --out <folder> [--hold]
 
 It starts the real site (waitress, on 127.0.0.1) in a scratch household folder and drives it only through
-HTTP, like a browser would: set-up, invitations (sign-up has its own journey test), sign-in by mailed code, adding relatives, approval by link
-and code, a paper scan, a guardian for a child, viewer invitations, scope checks and first letters.
+HTTP, like a browser would: set-up, invitations (sign-up has its own journey test), sign-in with a password, a password reset by mailed code, adding relatives, approval by link, a paper scan, a guardian for a child, viewer invitations, scope checks and first letters.
 Nothing leaves this computer: mail goes to the stand-in server and the letters tool is a stand-in that sends nothing.
 The site's Monday run is saved in the simulation's own folder with launchctl stood in, so this Mac's own Monday run
 is never read, turned off or replaced.
@@ -40,6 +39,9 @@ from family_site.standins.smtp import StandInMail  # noqa: E402
 
 MAILBOX = 'avery.letters@example.com'
 PASSWORD = '-'.join(['made', 'up', 'sim', 'pass'])  # built from parts so the leak check sees no saved password
+# What each made-up person types at /sign-in/. It is built from parts too, and passes the site's own rules (15 or more characters, no name, no site word).
+SITE_PASSWORD = '-'.join(['harbor', 'lantern', 'quiet', 'orchard'])
+NEW_PASSWORD = '-'.join(['maple', 'window', 'river', 'compass'])
 OPERATOR = {'name': 'Avery Example', 'emails': 'avery@example.com', 'city': 'Sampleville', 'state': 'California'}
 HOUSEHOLDS = [
     {'member': ('sam.rivera@example.com', 'Sam Rivera'), 'city': 'Springfield', 'state': 'Illinois', 'relatives': [
@@ -104,6 +106,7 @@ class Simulation:
         self.out.mkdir(parents=True, exist_ok=True)
         self.lines, self.failures = [], 0
         self.mail = None
+        self.chosen = set()
         self.server = None
         self.logs = []
 
@@ -127,7 +130,7 @@ class Simulation:
         # true answers every call as done, so the demo's job reads as on once its Turn on button saved it.
         agents = tempfile.mkdtemp(prefix='sim-launch-agents-', dir=str(self.out))
         env = dict(os.environ, FAMILY_DATA_HOME=str(home), FAMILY_SITE_PORT=str(port), FAMILY_UPSTREAM_SCRIPT=str(ROOT / 'family_site' / 'standins' / 'letters.py'),
-                   SIM_SMTP_HOSTPORT=self.mail.hostport, FAMILY_RECHECK_EVERY=os.environ.get('SIM_RECHECK_EVERY', '0'), FDB_SMTP_PASS=PASSWORD, FDB_MAIL_CA_FILE=str(self.mail.cert), PYTHONPATH=str(ROOT),
+                   SIM_SMTP_HOSTPORT=self.mail.hostport, FAMILY_RECHECK_EVERY=os.environ.get('SIM_RECHECK_EVERY', '0'), FDB_SMTP_PASS=PASSWORD, FAMILY_LEAK_CHECK='family_site.standins.leaks.times_leaked', FDB_MAIL_CA_FILE=str(self.mail.cert), PYTHONPATH=str(ROOT),
                    FAMILY_LAUNCH_AGENTS=agents, FAMILY_LAUNCHCTL='/usr/bin/true')
         for name in ('FAMILY_SITE_URL', 'FAMILY_SITE_HOST'):
             env.pop(name, None)
@@ -163,16 +166,26 @@ class Simulation:
     def person(self, name):
         return household.find(self.data(), name)
 
-    def sign_in(self, address):
-        browser = Browser(self.base)
-        before = len(self.mail.messages)
-        browser.post('/sign-in/code/', {'email': address})
-        sent = self.mail.mail_to(address, before)
-        if not self.check('sign-in code mailed to ' + address, len(sent) == 1):
+    def choose_password(self, address):
+        """An invited person opens the one-time link in their mail and chooses a password, which signs them in."""
+        sent = [m for m in self.mail.mail_to(address, 0) if '/choose-password/' in m['body']]
+        if not self.check('choose-your-password link mailed to ' + address, bool(sent)):
             return None
-        code = re.search(r'\b(\d{6})\b', sent[0]['body']).group(1)
-        page = browser.post('/sign-in/code/confirm/', {'code': code})
-        self.check('  signed in with the 6-digit code (no password)', page.status == 200 and 'Sign out' in page.text)
+        link = re.search(r'/choose-password/[\w-]+/', sent[-1]['body']).group(0)
+        browser = Browser(self.base)
+        page = browser.post(link, {'password1': SITE_PASSWORD, 'password2': SITE_PASSWORD})
+        self.check('  the link set the password and signed them in', page.status == 200 and 'Sign out' in page.text)
+        self.check('  the used link is closed', Browser(self.base).get(link).status == 404)
+        self.chosen.add(address)
+        return browser
+
+    def sign_in(self, address):
+        """A person who has a password types their email and password. Someone invited who has not chosen one yet uses their mailed link first."""
+        if address not in self.chosen:
+            return self.choose_password(address)
+        browser = Browser(self.base)
+        page = browser.post('/sign-in/', {'login': address, 'password': SITE_PASSWORD})
+        self.check('signed in with the email and password, no mailed code: ' + address, page.status == 200 and 'Sign out' in page.text)
         return browser
 
     def finished(self, browser, page):
@@ -192,6 +205,10 @@ class Simulation:
         port = self.start(home)
         try:
             self.play()
+            # A reset ends the person's sign-ins, so it runs after everything that signs them in, and a journey that plays the households leaves it out.
+            self.say('\n8. A newcomer signs up, then forgets the password: the mailed code is used only here')
+            self.reset_password(self.members)
+            self.say('\nResult: ' + ('all checks passed' if not self.failures else str(self.failures) + ' checks failed'))
         finally:
             (self.out / 'transcript.txt').write_text('\n'.join(self.lines) + '\n')
             (self.out / 'mail.jsonl').write_text('\n'.join(json.dumps(m) for m in self.mail.messages) + '\n')
@@ -209,9 +226,11 @@ class Simulation:
         token = (self.home / 'site' / 'setup-token').read_text().strip()
         operator = Browser(self.base)
         self.check('a wrong setup link is closed', operator.get('/start/not-the-link/').status == 404)
-        page = operator.post('/start/' + token + '/', dict(OPERATOR, mailbox=MAILBOX, app_password=PASSWORD, smtp_server=self.mail.hostport))
+        page = operator.post('/start/' + token + '/', dict(OPERATOR, mailbox=MAILBOX, app_password=PASSWORD, smtp_server=self.mail.hostport,
+                                                              password1=SITE_PASSWORD, password2=SITE_PASSWORD))
         page = self.finished(operator, page)
         self.check('details saved and first letters run with progress', page.status == 200 and 'Finished.' in page.text and 'Sent 2 letters.' in page.text, page.text[-300:])
+        self.chosen.add(MAILBOX)
         self.check('the setup link works once only', Browser(self.base).get('/start/' + token + '/').status == 404)
         captain = household.captain(self.data())
         self.check('operator is in household.json through family/household.py', captain and captain['name'] == 'Avery Example')
@@ -219,8 +238,10 @@ class Simulation:
 
         self.say('\n2. A stranger is not let in')
         before = len(self.mail.messages)
-        Browser(self.base).post('/sign-in/code/', {'email': 'stranger@example.com'})
-        self.check('an uninvited address gets no mail', not self.mail.mail_to('stranger@example.com', before))
+        Browser(self.base).post('/forgot-password/', {'email': 'stranger@example.com'})
+        self.check('an uninvited address asking for a reset code gets no mail', not self.mail.mail_to('stranger@example.com', before))
+        page = Browser(self.base).post('/sign-in/', {'login': 'stranger@example.com', 'password': SITE_PASSWORD})
+        self.check('an uninvited address cannot sign in, and the page says only that the pair does not match', 'That email and password do not match.' in page.text)
         self.check('the library\'s own sign-up page is closed', Browser(self.base).get('/accounts/signup/').status == 404)
 
         members = {}
@@ -254,7 +275,36 @@ class Simulation:
         eligible = [p['name'] for p in household.eligible(self.data())]
         self.say('\nEligible to run now: ' + ', '.join(eligible))
         self.check('nothing runs for anyone unsigned', all(p['name'] in eligible for p in self.data()['people'] if p.get('signed_on') or p.get('role') == 'captain' or p.get('self')) and len(eligible) == 1 + sum(1 + len(f['relatives']) for f in HOUSEHOLDS))
-        self.say('\nResult: ' + ('all checks passed' if not self.failures else str(self.failures) + ' checks failed'))
+        self.members = members
+
+    def reset_password(self, members):
+        """A newcomer signs up, confirms the address, signs out and in, mistypes, forgets and resets. A made-up Jules, so no earlier household changes."""
+        address = 'jules.park@example.com'
+        browser = Browser(self.base)
+        before = len(self.mail.messages)
+        page = browser.post('/sign-up/', {'first_name': 'Jules', 'email': address, 'password1': SITE_PASSWORD, 'password2': SITE_PASSWORD, 'plan': 'diy', 'agree': 'on'})
+        self.check('  sign up with a password makes the account and signs Jules in at once', page.status == 200 and 'Sign out' in page.text)
+        self.check('  a reminder asks Jules to confirm the address', 'Confirm your address' in page.text)
+        link = re.search(r'/confirm-email/[\w:-]+/', ' '.join(m['body'] for m in self.mail.mail_to(address, before)))
+        self.check('  the confirm link is mailed', bool(link))
+        page = browser.post(link.group(0)) if link else page
+        self.check('  one press of the link confirms the address', 'Confirm your address' not in browser.get('/me/').text)
+        browser.post('/sign-out/')
+        self.check('  signed out', 'Sign out' not in browser.get('/me/').text)
+        wrong = Browser(self.base).post('/sign-in/', {'login': address, 'password': 'not-his-made-up-password'})
+        self.check('  a wrong password gets one message and no sign-in', 'That email and password do not match.' in wrong.text and 'Sign out' not in wrong.text)
+        browser = Browser(self.base)
+        before = len(self.mail.messages)
+        browser.post('/forgot-password/', {'email': address})
+        code = self.code_from(address, before)
+        self.check('  Forgot your password mails a 6-digit code', bool(re.fullmatch(r'\d{6}', code)))
+        browser.post('/forgot-password/code/', {'code': code})
+        page = browser.post('/forgot-password/new/', {'password1': NEW_PASSWORD, 'password2': NEW_PASSWORD})
+        self.check('  the code lets Jules choose a new password, and does not sign them in', 'Sign in with your new password' in page.text and 'Sign out' not in browser.get('/me/').text)
+        self.check('  a note says the password was changed', any(m['subject'] == 'Your password was changed' for m in self.mail.mail_to(address, before)))
+        self.check('  the old password is refused', 'Sign out' not in Browser(self.base).post('/sign-in/', {'login': address, 'password': SITE_PASSWORD}).text)
+        page = Browser(self.base).post('/sign-in/', {'login': address, 'password': NEW_PASSWORD})
+        self.check('  the new password signs Jules in', page.status == 200 and 'Sign out' in page.text)
 
     def relative(self, browser, adder, family, relative):
         name, address = relative['name'], relative['email']
@@ -281,14 +331,12 @@ class Simulation:
             page = relative_browser.get(link.group(0))
             self.check('  the relative reads the form naming ' + adder.split()[0] + ' as agent', 'Authorized agent: <strong>' + adder + '</strong>' in page.text)
             before = len(self.mail.messages)
-            relative_browser.post(link.group(0), {'step': 'code'})
-            code = self.code_from(address, before)
-            self.check('  a code goes to the same address', bool(code))
+            self.check('  the link opens the form with no code to ask for', 'name="code"' not in page.text and len(self.mail.messages) == before)
             typed = relative.get('child') or name
             if relative.get('child'):
-                bad = relative_browser.post(link.group(0), {'code': code, 'typed_name': name, 'agree': 'on'})
+                bad = relative_browser.post(link.group(0), {'typed_name': name, 'agree': 'on'})
                 self.check('  the child cannot sign, only the guardian', not self.person(name).get('signed_on'))
-            page = relative_browser.post(link.group(0), {'code': code, 'typed_name': typed, 'agree': 'on'})
+            page = relative_browser.post(link.group(0), {'typed_name': typed, 'agree': 'on'})
             self.check('  typed name and tick signed it', 'Thank you' in page.text and bool(self.person(name).get('signed_on')))
             person = self.person(name)
             copy = Path(person['signed_file']).read_text(encoding='utf-8') if person.get('signed_file') else ''

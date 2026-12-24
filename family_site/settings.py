@@ -61,6 +61,7 @@ TEMPLATES = [{
         'django.contrib.auth.context_processors.auth',
         'django.contrib.messages.context_processors.messages',
         'family_site.portal.shell.nav',
+        'family_site.portal.shell.confirmation',
     ]},
 }]
 DATABASES = {'default': {'ENGINE': 'django.db.backends.sqlite3', 'NAME': str(SITE_DIR / 'db.sqlite3')}}
@@ -74,28 +75,48 @@ AUTHENTICATION_BACKENDS = ['allauth.account.auth_backends.AuthenticationBackend'
 EMAIL_BACKEND = 'family_site.portal.mail.OperatorMailBackend'
 LOGIN_URL = '/sign-in/'
 LOGIN_REDIRECT_URL = '/'
-ACCOUNT_ADAPTER = 'family_site.portal.adapter.CodeOnlyAdapter'
+ACCOUNT_ADAPTER = 'family_site.portal.adapter.SiteAdapter'
+ACCOUNT_FORMS = {'login': 'family_site.portal.account_forms.LoginForm', 'reset_password': 'family_site.portal.account_forms.ResetPasswordForm'}
+# No Remember me box: how long a sign-in lasts depends on the role, not on a tick.
+ACCOUNT_SESSION_REMEMBER = True
 
-# Sign-in is a code mailed to the address, never a password.
+# People type their own password at /sign-in/. A mailed 6-digit code exists only to reset a forgotten one.
 ACCOUNT_LOGIN_METHODS = {'email'}
-ACCOUNT_SIGNUP_FIELDS = ['email*']
-ACCOUNT_LOGIN_BY_CODE_ENABLED = True
-ACCOUNT_LOGIN_BY_CODE_REQUIRED = True
-ACCOUNT_LOGIN_BY_CODE_TIMEOUT = 10 * 60
-ACCOUNT_LOGIN_BY_CODE_MAX_ATTEMPTS = 3
-ACCOUNT_LOGIN_BY_CODE_FORMAT = {'length': 6, 'numeric': True, 'dashed': False}
-ACCOUNT_EMAIL_VERIFICATION = 'none'
-# A stranger who asks for a sign-in code gets no mail: only an address with an account gets one. Sign-up has its own page and code.
+ACCOUNT_SIGNUP_FIELDS = ['email*', 'password1*', 'password2*']
+ACCOUNT_LOGIN_BY_CODE_ENABLED = False
+ACCOUNT_PASSWORD_RESET_BY_CODE_ENABLED = True
+ACCOUNT_PASSWORD_RESET_BY_CODE_TIMEOUT = 10 * 60
+ACCOUNT_PASSWORD_RESET_BY_CODE_MAX_ATTEMPTS = 3
+ACCOUNT_PASSWORD_RESET_BY_CODE_FORMAT = {'length': 6, 'numeric': True, 'dashed': False}
+# After a reset the person signs in again with the new password, and every session of the account ends (portal/security.py).
+ACCOUNT_LOGIN_ON_PASSWORD_RESET = False
+ACCOUNT_EMAIL_NOTIFICATIONS = True
+# A sign-up works at once; its address is confirmed by one press of a mailed link (3 days), and a reset code reaches only a confirmed address.
+ACCOUNT_EMAIL_VERIFICATION = 'optional'
+ACCOUNT_EMAIL_CONFIRMATION_EXPIRE_DAYS = 3
+# A stranger who asks for a reset code gets no mail: only a confirmed address with an account gets one.
 ACCOUNT_EMAIL_UNKNOWN_ACCOUNTS = False
 ACCOUNT_PREVENT_ENUMERATION = True
 ACCOUNT_RATE_LIMITS = {
-    'request_login_code': '20/m/ip,3/m/key,10/h/key',
     'login': '30/m/ip',
     'login_failed': '10/m/ip,5/5m/key',
+    'reset_password': '20/m/ip,3/m/key,10/h/key',
+    'reauthenticate': '10/m/user',
     'signup': '5/m/ip',
-    # Sign-up codes are limited like sign-in codes: the mail must not be a way to flood an address.
-    'signup_code': '20/m/ip,3/m/key,10/h/key',
 }
+
+# NIST SP 800-63B-4 for a password that is the only step: 15 to 64 characters, no composition rules, a refusal list instead.
+# Argon2id is first so every new hash uses it; PBKDF2 stays second so a hash made before the change still verifies.
+PASSWORD_HASHERS = ['django.contrib.auth.hashers.Argon2PasswordHasher', 'django.contrib.auth.hashers.PBKDF2PasswordHasher']
+AUTH_PASSWORD_VALIDATORS = [
+    {'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator', 'OPTIONS': {'min_length': 15}},
+    {'NAME': 'family_site.portal.passwords.MaximumLength'},
+    {'NAME': 'django.contrib.auth.password_validation.CommonPasswordValidator'},
+    {'NAME': 'family_site.portal.passwords.PersonalAndSiteWords'},
+    {'NAME': 'family_site.portal.passwords.NotLeaked'},
+]
+# The letters tool's Have I Been Pwned range check. The demo and the tests name a stand-in, so they send nothing.
+PASSWORD_LEAK_CHECK = os.environ.get('FAMILY_LEAK_CHECK', 'family_site.portal.passwords.times_leaked')
 
 # The longest a session lasts; a sign-in sets its own length (12 hours for the administrator) in portal/security.py.
 SESSION_COOKIE_AGE = 14 * 24 * 3600
@@ -107,4 +128,3 @@ SECURE_CONTENT_TYPE_NOSNIFF = True
 SECURE_REFERRER_POLICY = 'same-origin'
 DATA_UPLOAD_MAX_MEMORY_SIZE = 12 * 1024 * 1024
 FILE_UPLOAD_MAX_MEMORY_SIZE = 2 * 1024 * 1024
-PASSWORD_HASHERS = ['django.contrib.auth.hashers.PBKDF2PasswordHasher']

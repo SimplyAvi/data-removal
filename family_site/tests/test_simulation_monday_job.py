@@ -29,7 +29,7 @@ except ImportError:
     sync_playwright = None
 
 from family.schedule import LABEL
-from family_site.simulate import MAILBOX
+from family_site.simulate import MAILBOX, SITE_PASSWORD
 
 ROOT = Path(__file__).resolve().parents[2]
 # The simulation sets up every made-up household, sending their first letters, before it holds the site.
@@ -112,14 +112,11 @@ class DemoLeavesTheMacsMondayRunTests(unittest.TestCase):
             time.sleep(0.2)
 
     def sign_in(self, base, address):
-        """The operator signs in in Chrome with the code the demo mailed to its stand-in mail server."""
+        """The operator signs in in Chrome with the site password the demo set."""
         page = self.chrome.new_page()
         page.goto(base + '/sign-in/')
-        before = len(self.mail_to(address))
-        page.fill('input[name=email]', address)
-        page.click('button[type=submit]')
-        page.wait_for_selector('input[name=code]')
-        page.fill('input[name=code]', re.search(r'\b(\d{6})\b', self.mail_to(address, before)[-1]['body']).group(1))
+        page.fill('input[name=login]', address)
+        page.fill('input[name=password]', SITE_PASSWORD)
         page.click('button[type=submit]')
         page.wait_for_selector('text=Sign out')
         return page

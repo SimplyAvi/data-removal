@@ -1,12 +1,15 @@
 """People and access: helpers and their approval, removing an account, sharing with the administrator, handing over the
-administrator role, the price, the activity record, a viewer's withdrawal and the fresh mailed code."""
+administrator role, the price, the activity record, a viewer's withdrawal and the password asked again."""
 
+from django import forms as django_forms
 from django.contrib import messages
 from django.db import transaction
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods, require_POST
+
+from allauth.core import ratelimit
 
 from family import household
 
@@ -86,15 +89,17 @@ def invite_helper(request):
         messages.error(request, 'Enter a valid email address.')
         return redirect('team')
     address = accounts.normal(form.cleaned_data['email'])
+    # A helper who never opened their first link is asked for again, so a link that ran out can be replaced.
+    again = accounts.awaiting_invite(address, Profile.HELPER, helps=request.user)
     asked = HelperRequest.objects.filter(member=request.user, state=HelperRequest.PENDING)
     helpers = Profile.objects.filter(helps=request.user)
     if address == accounts.normal(request.user.email):
         messages.error(request, 'That is your own address.')
-    elif helpers.filter(user__email__iexact=address).exists():
+    elif helpers.filter(user__email__iexact=address).exists() and not again:
         messages.error(request, 'That address already helps this household.')
     elif asked.filter(email__iexact=address).exists():
         messages.error(request, 'You already asked for that address. The administrator has not answered yet.')
-    elif asked.count() + helpers.count() >= HELPERS_PER_MEMBER:
+    elif asked.count() + helpers.count() >= HELPERS_PER_MEMBER and not again:
         messages.error(request, 'A household can have up to ' + str(HELPERS_PER_MEMBER) + ' helpers.')
     else:
         HelperRequest.objects.create(member=request.user, email=address)
@@ -114,15 +119,15 @@ def decide_helper(request, request_id, decision):
         asked.state = HelperRequest.DECLINED
         activity.record(request.user, 'helper_declined', household=member.profile.person_slug, detail='Declined a helper for a household')
         messages.success(request, 'Declined. Nobody was mailed.')
-    elif accounts.find(asked.email):
+    elif accounts.find(asked.email) and not accounts.awaiting_invite(asked.email, Profile.HELPER, helps=member):
         messages.error(request, 'That address has an account already, so it cannot be a helper.')
         return redirect('team')
     else:
         name = _member_name(member)
         try:
             with transaction.atomic():
-                accounts.create_helper(asked.email, member, request.user)
-                notify.invite_helper(asked.email, name)
+                helper = accounts.awaiting_invite(asked.email, Profile.HELPER, helps=member) or accounts.create_helper(asked.email, member, request.user)
+                notify.invite_helper(asked.email, name, accounts.password_link(helper))
                 asked.state = HelperRequest.APPROVED
         except mail.MailError as problem:
             messages.error(request, 'The mail did not go out: ' + str(problem))
@@ -293,26 +298,61 @@ def withdraw(request, slug):
 @policy.guard('confirm')
 @require_http_methods(['GET', 'POST'])
 def confirm(request):
-    """Mail a fresh code, and take it. Then go back to the page that asked."""
+    """Ask for the password again, then go back to the page that asked."""
     back = request.session.get('after_confirm') or '/'
-    sent = False
+    wrong = False
     if request.method == 'POST':
-        if request.POST.get('step') == 'send':
-            try:
-                security.send_code(request.user)
-            except (security.ConfirmError, mail.MailError) as problem:
-                messages.error(request, str(problem))
-            else:
-                sent = True
-                messages.success(request, 'A 6-digit code was mailed to ' + request.user.email + '.')
+        if not ratelimit.consume(request, action='reauthenticate', user=request.user):
+            messages.error(request, 'Too many tries. Wait a minute and try again.')
+        elif security.confirm_password(request, request.POST.get('password', '')):
+            request.session.pop('after_confirm', None)
+            messages.success(request, 'Confirmed. Press the button again.')
+            return redirect(back)
         else:
-            try:
-                security.check_code(request, request.POST.get('code', ''))
-            except security.ConfirmError as problem:
-                messages.error(request, str(problem))
-                sent = True
+            wrong = True
+    return render(request, 'portal/confirm.html', {'wrong': wrong, 'email': request.user.email})
+
+
+class FixAddressForm(django_forms.Form):
+    email = django_forms.EmailField(label='The right address')
+    password = django_forms.CharField(label='Your password', strip=False, widget=django_forms.PasswordInput(attrs={'autocomplete': 'current-password'}))
+
+
+@policy.guard('fix_address')
+@require_http_methods(['GET', 'POST'])
+def fix_address(request):
+    """Mail the confirmation link again, or correct a mistyped address. Both end once the address is confirmed."""
+    user = request.user
+    if accounts.is_confirmed(user):
+        return redirect('index')
+    form = FixAddressForm()
+    if request.method == 'POST':
+        if request.POST.get('step') == 'again':
+            if not ratelimit.consume(request, action='confirm_email', key=user.email.lower()):
+                messages.error(request, 'A link was just mailed. Wait a few minutes before asking again.')
             else:
-                request.session.pop('after_confirm', None)
-                messages.success(request, 'Confirmed. Press the button again.')
-                return redirect(back)
-    return render(request, 'portal/confirm.html', {'sent': sent, 'email': request.user.email})
+                try:
+                    accounts.send_confirmation(request, user)
+                except mail.MailError as problem:
+                    messages.error(request, 'The mail did not go out: ' + str(problem))
+                else:
+                    messages.success(request, 'A new link was mailed to ' + user.email + '.')
+            return redirect('fix_address')
+        form = FixAddressForm(request.POST)
+        if not ratelimit.consume(request, action='reauthenticate', user=user):
+            messages.error(request, 'Too many tries. Wait a minute and try again.')
+        elif form.is_valid():
+            address = accounts.normal(form.cleaned_data['email'])
+            if not security.password_is_right(user, form.cleaned_data['password']):
+                form.add_error('password', 'That password is not right.')
+            elif accounts.find(address) and accounts.find(address).pk != user.pk:
+                form.add_error('email', 'That address already has an account.')
+            else:
+                try:
+                    accounts.change_address(request, user, address)
+                except mail.MailError as problem:
+                    messages.error(request, 'The mail did not go out: ' + str(problem))
+                else:
+                    messages.success(request, 'A link was mailed to ' + address + '. Press it once to confirm.')
+                    return redirect('fix_address')
+    return render(request, 'portal/fix_address.html', {'form': form, 'email': user.email})

@@ -42,6 +42,7 @@ class SiteCommandTests(unittest.TestCase):
         self.addCleanup(patch.stop)
         (self.root / 'home' / 'site-venv' / 'bin').mkdir(parents=True)
         (self.root / 'home' / 'site-venv' / 'bin' / 'python').write_text('')
+        site.requirements_stamp().write_text(site.requirements_digest() + '\n')
 
     def test_the_job_runs_waitress_through_the_site_virtualenv_and_keeps_itself_alive(self):
         job = site.job()
@@ -88,9 +89,9 @@ class SiteCommandTests(unittest.TestCase):
             with self.assertRaises(HouseholdError):
                 site.port()
 
-    def test_the_requirements_are_pinned_and_name_only_the_four_packages(self):
+    def test_the_requirements_are_pinned_and_name_only_the_five_packages(self):
         lines = [line for line in site.REQUIREMENTS.read_text().splitlines() if line and not line.startswith('#')]
-        self.assertEqual(sorted(line.split('==')[0] for line in lines), ['Django', 'django-allauth', 'playwright', 'waitress'])
+        self.assertEqual(sorted(line.split('==')[0] for line in lines), ['Django', 'argon2-cffi', 'django-allauth', 'playwright', 'waitress'])
         self.assertTrue(all('==' in line for line in lines))
 
     def test_the_server_refuses_any_address_but_loopback(self):

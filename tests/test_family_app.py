@@ -66,6 +66,7 @@ class AppTests(unittest.TestCase):
         python = self.home / 'site-venv' / 'bin' / 'python'
         python.parent.mkdir(parents=True)
         python.symlink_to(sys.executable)
+        site.requirements_stamp().write_text(site.requirements_digest() + '\n')
 
     def double_click(self, app=LAUNCHER):
         return subprocess.run([str(app)], env=dict(os.environ, **self.env), capture_output=True, text=True, timeout=120)
@@ -100,6 +101,59 @@ class AppTests(unittest.TestCase):
         self.assertEqual([step[0] for step in order], ['say', 'install', 'say', 'start', 'say'])
         self.assertEqual(subprocess.run([order[1][1], '-c', 'import sys; sys.exit(sys.version_info < (3, 10))']).returncode, 0)
         self.assertEqual(link, site.url())
+
+    def test_a_site_installed_before_the_requirements_changed_is_installed_again_before_it_starts(self):
+        self.installed_site()
+        site.requirements_stamp().write_text('digest-of-an-older-requirements-file\n')
+        order = []
+        with mock.patch.object(site, 'install', side_effect=lambda python: order.append('install')), \
+                mock.patch.object(site, 'start', side_effect=lambda: order.append('start')):
+            site.open_setup(say=lambda text: None)
+        self.assertEqual(order, ['install', 'start'])
+
+    def test_a_site_whose_requirements_have_not_changed_is_not_installed_again(self):
+        self.installed_site()
+        order = []
+        with mock.patch.object(site, 'install', side_effect=lambda python: order.append('install')), \
+                mock.patch.object(site, 'start', side_effect=lambda: order.append('start')):
+            site.open_setup(say=lambda text: None)
+        self.assertEqual(order, ['start'])
+
+    def test_site_start_installs_what_changed_first_so_every_start_path_has_the_new_package(self):
+        self.installed_site()
+        site.requirements_stamp().write_text('digest-of-an-older-requirements-file\n')
+        order = []
+        with mock.patch.object(site, 'install', side_effect=lambda python: order.append('install')), \
+                mock.patch.object(site.schedule, 'install', side_effect=lambda job: order.append('launchd')):
+            site.start()
+        self.assertEqual(order, ['install', 'launchd'])
+
+    def test_a_site_restarted_by_launchd_installs_what_changed_before_it_serves(self):
+        self.installed_site()
+        site.requirements_stamp().write_text('digest-of-an-older-requirements-file\n')
+        calls, said = [], []
+        with mock.patch.object(site.sys, 'prefix', str(site.venv_dir())), \
+                mock.patch.object(site, '_run', side_effect=lambda command, problem: calls.append(command)):
+            site.refresh_running_venv(said.append)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0][1:4], ['-m', 'pip', 'install'])
+        self.assertTrue(site.current())
+
+    def test_a_failed_update_is_said_and_the_site_still_starts(self):
+        self.installed_site()
+        site.requirements_stamp().write_text('digest-of-an-older-requirements-file\n')
+        said = []
+        with mock.patch.object(site.sys, 'prefix', str(site.venv_dir())), \
+                mock.patch.object(site, '_run', side_effect=site.HouseholdError('Could not install the site requirements: offline')):
+            site.refresh_running_venv(said.append)
+        self.assertIn('could not be updated', said[-1])
+        self.assertFalse(site.current())
+
+    def test_a_site_run_from_another_python_is_left_alone(self):
+        self.installed_site()
+        site.requirements_stamp().write_text('digest-of-an-older-requirements-file\n')
+        with mock.patch.object(site, '_run', side_effect=AssertionError('installed into the wrong python')):
+            site.refresh_running_venv(lambda text: None)
 
     def test_a_failed_start_says_so_in_the_log_and_the_app_fails(self):
         self.installed_site()

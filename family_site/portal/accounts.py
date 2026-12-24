@@ -1,4 +1,4 @@
-"""Accounts: the administrator, a member (who signed up with a mailed code, or was invited), or a helper the administrator approved."""
+"""Accounts: the administrator, a member (who signed up, or was invited), or a helper the administrator approved."""
 
 from django.contrib.auth import get_user_model
 from django.db import transaction
@@ -7,7 +7,7 @@ from allauth.account.models import EmailAddress
 
 from family import household
 
-from . import hh, policy, security
+from . import choose, hh, policy, security
 from .models import Profile, ViewAccess
 
 User = get_user_model()
@@ -17,16 +17,67 @@ def normal(email):
     return email.strip().lower()
 
 
-def create_account(email, role, invited_by=None, person_slug=''):
-    """A user with no password. The mailed code is the only way in, so owning the mailbox is the proof."""
+def create_account(email, role, invited_by=None, person_slug='', password=None, confirmed=False):
+    """A user. With a password, it is already theirs; without one the account cannot sign in until its owner chooses one.
+
+    An invited account has no password yet and its owner chooses it through a mailed one-time link (portal/choose.py), which also confirms
+    the address. Pass confirmed=True when the address is already proved, as the administrator's own mailbox is.
+    """
     email = normal(email)
     with transaction.atomic():
         user = User(username=email, email=email)
-        user.set_unusable_password()
+        if password is None:
+            user.set_unusable_password()
+        else:
+            user.set_password(password)
         user.save()
-        EmailAddress.objects.create(user=user, email=email, primary=True, verified=False)
+        EmailAddress.objects.create(user=user, email=email, primary=True, verified=confirmed)
         Profile.objects.create(user=user, role=role, invited_by=invited_by, person_slug=person_slug)
     return user
+
+
+def is_confirmed(user):
+    return EmailAddress.objects.filter(user=user, email__iexact=user.email, verified=True).exists()
+
+
+def send_confirmation(request, user):
+    """Mail the one-press link that confirms the account's address. Returns False when there is nothing to confirm."""
+    address = EmailAddress.objects.filter(user=user, email__iexact=user.email, verified=False).first()
+    if address is None:
+        return False
+    address.send_confirmation(request, signup=False)
+    return True
+
+
+def change_address(request, user, address):
+    """Correct the address of an account that never confirmed it, and mail the link to the new one."""
+    with transaction.atomic():
+        user.email = user.username = address
+        user.save(update_fields=['email', 'username'])
+        EmailAddress.objects.filter(user=user).delete()
+        EmailAddress.objects.create(user=user, email=address, primary=True, verified=False)
+        send_confirmation(request, user)
+
+
+def awaiting_invite(address, role, helps=None):
+    """The account an earlier invitation made (a self-signed-up account has no inviter and never matches) that never reached its first password, so a new invitation for the same address and role mails a new link; None otherwise."""
+    user = find(address)
+    if user is None or user.has_usable_password() or is_confirmed(user):
+        return None
+    profile = getattr(user, 'profile', None)
+    if profile is None or profile.invited_by_id is None or profile.role != role or (helps is not None and profile.helps_id != helps.pk):
+        return None
+    return user
+
+
+def password_link(user):
+    """A mailed link to choose a first password, for an invited account that has none and has not confirmed its address; None for any other.
+
+    An account from before passwords has none either, but its address counts as confirmed, so it uses Forgot your password.
+    """
+    if user.has_usable_password() or is_confirmed(user):
+        return None
+    return choose.issue(user)
 
 
 def find(email):
@@ -34,7 +85,7 @@ def find(email):
 
 
 def ensure_operator():
-    """The operator signs in with the mailbox that sends for the household. Returns the addresses made."""
+    """The operator signs in with the mailbox that sends for the household. Returns the addresses made. The account has no password: the setup page or Forgot your password chooses it."""
     try:
         with hh.session() as data:
             captain = household.captain(data)
@@ -46,7 +97,7 @@ def ensure_operator():
     made = []
     # After a handover the captain is a member whose sign-in address may differ from the mailbox, so look for any administrator.
     if administrator() is None and find(address) is None:
-        create_account(address, Profile.ADMINISTRATOR, person_slug=slug)
+        create_account(address, Profile.ADMINISTRATOR, person_slug=slug, confirmed=True)
         made.append(normal(address))
     return made
 

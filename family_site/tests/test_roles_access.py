@@ -24,7 +24,7 @@ from family import household
 from family_site.portal import accounts, policy, removals, security
 from family_site.portal.models import Activity, HelperRequest, Profile, ViewAccess
 
-from .support import OPERATOR_MAILBOX, SiteCase, code_in
+from .support import OPERATOR_MAILBOX, PASSWORD, SiteCase
 
 ADMIN, SAM, DANA, HELPER, VIEWER, NOBODY = 'admin', 'sam', 'dana', 'helper', 'viewer', 'nobody'
 
@@ -544,8 +544,7 @@ class RelativeWithdraws(Households):
         link = re.search(r'/approve/[\w-]+/', mail.outbox[before].body).group(0)
         self.assertEqual(mail.outbox[before].to, ['maria@example.com'])
         client = Client()
-        client.post(link, {'step': 'code'})
-        reply = client.post(link, {'code': code_in(mail.outbox[-1]), 'typed_name': 'Maria Rivera', 'agree': 'on'})
+        reply = client.post(link, {'typed_name': 'Maria Rivera', 'agree': 'on'})
         self.assertEqual(reply.status_code, 200)
         person = household.find(household.load()[0], 'Maria Rivera')
         self.assertTrue(person['signed_on'])
@@ -596,27 +595,28 @@ class ActivityRecordPerRole(Households):
         self.assertTrue({'invited', 'helper_asked', 'helper_approved', 'permission'} <= kinds)
 
 
-class FreshCodeAndSessions(Households):
+class FreshPasswordAndSessions(Households):
     def go_stale(self, client):
         session = client.session
         session[security.SIGNED_IN_KEY] = (timezone.now() - timedelta(minutes=16)).timestamp()
         session.save()
 
-    def test_a_stale_sign_in_must_confirm_with_a_mailed_code_before_a_sensitive_change(self):
+    def test_a_stale_sign_in_must_type_the_password_again_before_a_sensitive_change(self):
         self.go_stale(self.admin)
         reply = self.admin.post('/members/invite/', {'first_name': 'Pat', 'email': 'pat@example.com'})
         self.assertRedirects(reply, '/confirm/', fetch_redirect_response=False)
         self.assertIsNone(accounts.find('pat@example.com'))
         before = len(mail.outbox)
-        self.admin.post('/confirm/', {'step': 'send'})
-        self.assertEqual(len(mail.outbox), before + 1)
-        wrong = self.admin.post('/confirm/', {'code': '000000' if code_in(mail.outbox[-1]) != '000000' else '111111'})
+        wrong = self.admin.post('/confirm/', {'password': 'a-password-that-is-not-mine-at-all'})
         self.assertEqual(wrong.status_code, 200)
-        self.admin.post('/confirm/', {'code': code_in(mail.outbox[-1])})
+        self.assertContains(wrong, 'That password is not right.')
+        self.assertRedirects(self.admin.post('/members/invite/', {'first_name': 'Pat', 'email': 'pat@example.com'}), '/confirm/', fetch_redirect_response=False)
+        self.admin.post('/confirm/', {'password': PASSWORD})
         self.admin.post('/members/invite/', {'first_name': 'Pat', 'email': 'pat@example.com'})
         self.assertIsNotNone(accounts.find('pat@example.com'))
+        self.assertEqual([m.subject for m in mail.outbox[before:]], ['You are invited to the family removal site'], 'no code is mailed to confirm a change')
 
-    def test_each_sensitive_action_asks_for_the_code_when_stale(self):
+    def test_each_sensitive_action_asks_for_the_password_when_stale(self):
         cases = [
             (self.admin, '/members/invite/', {'first_name': 'Pat', 'email': 'pat@example.com'}),
             (self.admin, '/weekly/on/', {}),
@@ -638,7 +638,7 @@ class FreshCodeAndSessions(Households):
         self.assertIsNotNone(accounts.find('dana@example.com'))
         self.assertTrue(self.household()['people'])
 
-    def test_reading_a_page_never_asks_for_a_code(self):
+    def test_reading_a_page_never_asks_for_the_password(self):
         self.go_stale(self.admin)
         self.assertEqual(self.admin.get('/team/').status_code, 200)
 

@@ -1,12 +1,40 @@
 from datetime import date, timedelta
 
 from django import forms
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
 
 from family import contacts, household, stop
+
+from . import passwords
 
 
 def _split(text):
     return [part.strip() for part in text.replace('\n', ',').split(',') if part.strip()]
+
+
+class PasswordForm(forms.Form):
+    """Two typed copies of a new password, checked by the rules in passwords.py. The page runs no script, so there is no show-password button."""
+    password1 = forms.CharField(label='Choose a password', strip=False, widget=forms.PasswordInput(attrs={'autocomplete': 'new-password'}),
+                                help_text='At least ' + str(passwords.MINIMUM) + ' characters. A short sentence, or three or four unrelated words, is easy to remember. Your browser can also make one and keep it.')
+    password2 = forms.CharField(label='Type it again', strip=False, widget=forms.PasswordInput(attrs={'autocomplete': 'new-password'}))
+
+    def person(self):
+        """The account the password is for, so it can refuse the person's own name and address."""
+        return None
+
+    def clean(self):
+        data = super().clean()
+        first, second = data.get('password1'), data.get('password2')
+        if first is None:
+            return data
+        if second is not None and first != second:
+            self.add_error('password2', 'The two passwords are not the same.')
+        try:
+            validate_password(first, self.person())
+        except ValidationError as refused:
+            self.add_error('password1', refused)
+        return data
 
 
 class RelativeForm(forms.Form):
@@ -61,12 +89,11 @@ class ScanForm(forms.Form):
 
 
 class SignForm(forms.Form):
-    code = forms.CharField(label='6-digit code', max_length=12)
     typed_name = forms.CharField(label='Type your full legal name', max_length=120)
     agree = forms.BooleanField(label='I have read this permission and I intend to sign it electronically', required=False)
 
 
-class SetupForm(forms.Form):
+class SetupForm(PasswordForm):
     name = forms.CharField(label='Your full legal name', max_length=120)
     emails = forms.CharField(label='Your email addresses brokers may already know, separated by commas', max_length=300)
     city = forms.CharField(max_length=80)
@@ -79,6 +106,19 @@ class SetupForm(forms.Form):
     privacy_only = forms.BooleanField(label='This mailbox is new and used only for these requests', required=False)
     app_password = forms.CharField(label='App password for the mailbox', widget=forms.PasswordInput(render_value=False), max_length=200,
                                    help_text='Saved in the Keychain by the letters tool. Not kept by this site.')
+
+    field_order = ['name', 'emails', 'city', 'state', 'zip_code', 'phone', 'aliases', 'mailbox', 'smtp_server', 'privacy_only', 'app_password', 'password1', 'password2']
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Two different secrets on one page: the mailbox's app password stays with the letters tool, this one opens the site.
+        self.fields['password1'].label = 'A password for this site'
+        self.fields['password1'].help_text = ('This one signs you in here, apart from the mailbox app password above. At least ' + str(passwords.MINIMUM)
+                                              + ' characters. It is kept only as a scrambled form (Argon2id).')
+
+    def person(self):
+        from django.contrib.auth import get_user_model
+        return get_user_model()(email=self.cleaned_data.get('mailbox', ''), first_name=(self.cleaned_data.get('name') or '').split(' ')[0])
 
 
 class EditForm(forms.Form):

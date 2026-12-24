@@ -17,12 +17,13 @@ from family import household
 from family_site.portal import accounts, setup
 from family_site.portal.models import Job, Profile
 
-from .support import OPERATOR_MAILBOX, SiteCase
+from .support import OPERATOR_MAILBOX, PASSWORD, SiteCase
 
 APP_PASSWORD = 'abcd efgh ijkl mnop'
 DETAILS = {
     'name': 'Avery Example', 'emails': 'avery@example.com, avery.old@example.com', 'city': 'Sampleville', 'state': 'California',
     'mailbox': OPERATOR_MAILBOX, 'app_password': APP_PASSWORD, 'smtp_server': 'smtp.example.com',
+    'password1': PASSWORD, 'password2': PASSWORD,
 }
 
 
@@ -63,6 +64,22 @@ class FirstRunTests(SiteCase):
                     everything += handle.read()
         self.assertNotIn(APP_PASSWORD, everything)
         self.assertEqual(Job.objects.filter(log__contains=APP_PASSWORD).count(), 0)
+
+    def test_the_password_for_the_site_signs_the_operator_in_later_and_is_kept_only_scrambled(self):
+        Client().post('/start/' + setup.token() + '/', DETAILS)
+        user = accounts.find(OPERATOR_MAILBOX)
+        self.assertTrue(user.password.startswith('argon2$argon2id$'), user.password[:20])
+        self.assertNotIn(PASSWORD, user.password)
+        again = Client().post('/sign-in/', {'login': OPERATOR_MAILBOX, 'password': PASSWORD})
+        self.assertEqual(again.status_code, 302)
+        self.assertEqual(Client().post('/sign-in/', {'login': OPERATOR_MAILBOX, 'password': APP_PASSWORD}).status_code, 200)
+
+    def test_the_site_password_is_refused_when_short_or_not_typed_twice_and_nothing_is_set_up(self):
+        link = '/start/' + setup.token() + '/'
+        for fields in ({'password1': 'too short', 'password2': 'too short'}, {'password1': PASSWORD, 'password2': PASSWORD + 'x'}):
+            reply = Client().post(link, dict(DETAILS, **fields))
+            self.assertEqual(reply.status_code, 200)
+        self.assertIsNone(household.captain(household.load()[0]))
 
     def test_an_outlook_mailbox_is_sent_to_terminal_because_it_signs_in_through_microsoft(self):
         reply = Client().post('/start/' + setup.token() + '/', dict(DETAILS, mailbox='avery.mail@' + 'outlook.com'))

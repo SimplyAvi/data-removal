@@ -1,4 +1,4 @@
-"""A new person's whole stay, walked in a real browser against the live site: the front page, Sign up, a plan, the code,
+"""A new person's whole stay, walked in a real browser against the live site: the front page, Sign up, a plan, the password,
 the permission signed, and Stop and delete.
 
 Intent (the sign-up-plans piece of the family site plan, join answer open-signup): from the front page a stranger presses
@@ -21,7 +21,7 @@ import re
 from pathlib import Path
 
 from family import household, paths, ps_config, ps_install, ps_run, ps_state
-from family_site.simulate import MAILBOX
+from family_site.simulate import MAILBOX, SITE_PASSWORD
 
 from . import tool_files
 from .journey import Journey
@@ -54,36 +54,31 @@ class SignUpJourney(Journey):
         self.shot(page, '1-front-page')
         page.click('header.ptop a.button:has-text("Sign up")')
         self.assertIn('/sign-up/', page.url)
-        self.assertIn('Step 1 of 3', page.inner_text('form'))
+        self.assertIn('Step 1 of 2', page.inner_text('form'))
 
-        # The agreement is listed and its box starts unticked; without the tick the site mails nothing.
+        # The agreement is listed and its box starts unticked; without the tick the site makes no account.
         self.assertGreaterEqual(page.locator('ol.agree li').count(), 4)
         self.assertFalse(page.is_checked('input[name=agree]'))
         before = len(self.sim.mail.messages)
         page.fill('#id_first_name', 'Nia')
         page.fill('#id_email', NIA_MAIL)
+        page.fill('input[name=password1]', SITE_PASSWORD)
+        page.fill('input[name=password2]', SITE_PASSWORD)
         page.click('label:has-text("We handle it")')
         self.shot(page, '2-sign-up')
-        page.click('button:has-text("Mail me the code")')
+        page.click('button:has-text("Create my account")')
         self.assertIn('Tick the box', page.inner_text('body'))
         self.assertEqual(self.mail_to(NIA_MAIL, before), [])
         self.assertNotIn(NIA, [person['name'] for person in household.load()[0]['people']])
 
-        # With the tick the code is mailed, and still no account exists until it is typed.
+        # With the tick the account exists at once, and the only mail is one confirm link.
         page.check('input[name=agree]')
-        page.click('button:has-text("Mail me the code")')
-        page.wait_for_selector('input[name=code]')
-        self.assertIn('Step 2 of 3', page.inner_text('form'))
-        self.assertEqual(len(self.mail_to(NIA_MAIL, before)), 1)
-        page.goto(self.sim.base + '/')
-        self.assertIn('/sign-in/', page.url)
-        page.goto(self.sim.base + '/sign-up/code/')
-        self.shot(page, '3-code')
-        page.fill('input[name=code]', '000000')
+        page.fill('input[name=password1]', SITE_PASSWORD)
+        page.fill('input[name=password2]', SITE_PASSWORD)
         page.click('button:has-text("Create my account")')
-        self.assertIn('not right', page.inner_text('body'))
-        page.fill('input[name=code]', self.sim.code_from(NIA_MAIL, before))
-        page.click('button:has-text("Create my account")')
+        sent = self.mail_to(NIA_MAIL, before)
+        self.assertEqual([message['subject'] for message in sent], ['Confirm your email address'])
+        self.assertNotRegex(sent[0]['body'], r'\b\d{6}\b')
 
         # The stand-in checkout charges nothing and says so.
         page.wait_for_selector('text=Nothing is charged')
@@ -138,9 +133,6 @@ class SignUpJourney(Journey):
         link = re.search(r'/approve/[\w-]+/', sent[-1]['body']).group(0)
         signer = self.chrome.new_page()
         signer.goto(self.sim.base + link)
-        before = len(self.sim.mail.messages)
-        signer.click('button:has-text("Mail me a 6-digit code")')
-        signer.fill('input[name=code]', self.sim.code_from(ANA_MAIL, before))
         signer.fill('input[name=typed_name]', ANA)
         signer.check('input[name=agree]')
         self.shot(signer, '6-permission')
@@ -227,10 +219,10 @@ class SignUpJourney(Journey):
             [profiles['Ana B Hart, 78701, sam.rivera@example.com'], profiles['Maria Rivera, 62701, sam.rivera@example.com, 2175550143']]))
         sam.goto(self.sim.base + ana_b_page)
         self.assertIn('Ana B Hart', sam.inner_text('h1'))
-        before = len(self.sim.mail.messages)
         page.goto(self.sim.base + '/sign-in/')
-        page.fill('input[name=email]', NIA_MAIL)
+        page.fill('input[name=login]', NIA_MAIL)
+        page.fill('input[name=password]', SITE_PASSWORD)
         page.click('button[type=submit]')
-        self.assertEqual(self.mail_to(NIA_MAIL, before), [])
+        self.assertIn('That email and password do not match.', page.inner_text('body'))
         page.goto(self.sim.base + '/')
         self.assertIn('/sign-in/', page.url)

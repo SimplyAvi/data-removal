@@ -246,6 +246,7 @@
 <h1>{% block hero_title %}Family removal{% endblock %}</h1>
 <p>{% block hero_text %}{% endblock %}</p>{% block hero_ctas %}{% endblock %}</div>{% block hero_side %}{% endblock %}</div>
 <div class="{% if shell and not public_shell %}body{% else %}pbody{% endif %}">
+{% if address_unconfirmed %}<div class="callout plainbox" role="note"><b>Confirm your address</b><br>Press the link we mailed to {{ user.email }}. One press, nothing to type. Until then, Forgot your password cannot reach you. <a href="{% url 'fix_address' %}">Mail it again or fix the address</a>.</div>{% endif %}
 {% if messages %}<ul class="messages">{% for message in messages %}<li class="{{ message.tags }}">{{ message }}</li>{% endfor %}</ul>{% endif %}
 {% block content %}{% endblock %}
 </div>

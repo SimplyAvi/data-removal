@@ -15,7 +15,7 @@ from django.test import Client
 from family import form, household
 from family_site.portal.models import PhoneLink
 
-from .support import SiteCase, code_in
+from .support import SiteCase
 
 
 class StopPageTests(SiteCase):
@@ -39,8 +39,7 @@ class StopPageTests(SiteCase):
         link = re.search(r'/approve/[\w-]+/', mail.outbox[0].body).group(0)
         mail.outbox.clear()
         client = Client()
-        client.post(link, {'step': 'code'})
-        return client.post(link, {'code': code_in(mail.outbox[-1]), 'typed_name': 'Maria Rivera', 'agree': 'on'})
+        return client.post(link, {'typed_name': 'Maria Rivera', 'agree': 'on'})
 
     def test_the_page_shows_what_each_step_stops_its_price_link_and_who_does_it(self):
         self.sign_by_link()
@@ -99,8 +98,7 @@ class StopPageTests(SiteCase):
         client = Client()
         page = client.get(link).content.decode()
         self.assertIn('stop marketing calls, texts and mail', page)
-        client.post(link, {'step': 'code'})
-        client.post(link, {'code': code_in(mail.outbox[-1]), 'typed_name': 'Maria Rivera', 'agree': 'on'})
+        client.post(link, {'typed_name': 'Maria Rivera', 'agree': 'on'})
         self.assertEqual(self.person('Maria Rivera')['signed_scope'], form.SCOPE)
         self.sam.post(self.page + 'mark/', {'step': 'catalog-choice', 'action': 'done'})
         self.assertEqual(self.person('Maria Rivera')['checklist'], {'catalog-choice': household.today()})
