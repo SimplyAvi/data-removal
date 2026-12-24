@@ -1,8 +1,10 @@
-"""What the people-search tool (auto-identity-remove 2.2.0) left in the folder every pass shared, before each person
-had a folder of their own: its encrypted config and one run journal per pass.
+"""What the people-search tool (auto-identity-remove 2.2.0) leaves in the folder every pass shares: from before each
+person had a folder of their own, its encrypted config and one run journal per pass, and from every pass, a Chromium
+profile for each person.
 
-Both shapes come from the pinned release's own code, run once by hand for made-up people: lib/secrets.js
-encryptConfig for the envelope, and lib/journal.js with lib/logger.js for the journal lines.
+The shapes come from the pinned release's own code, run once by hand for made-up people: lib/secrets.js
+encryptConfig for the envelope, lib/journal.js with lib/logger.js for the journal lines, and lib/browser.js
+profileDirFor for the profile names.
 """
 
 import json
@@ -53,3 +55,17 @@ def leave_shared_pass(folder, journals):
     paths.private_file(folder / 'config.json.enc', json.dumps(ENVELOPE, indent=2))
     for name, text in journals.items():
         paths.private_file(folder / 'logs' / name, text)
+
+
+# The profile profileDirFor opens for a one-person pass, which every pass now is, by the first and last name, ZIP,
+# email and phone the config gives. The email is the mailbox of the member who added the person.
+PROFILES = {
+    'Nia Cole, 94105, nia.cole@example.com': 'person-0-3eb2cfebad',
+    'Ana Cole, 94105, nia.cole@example.com': 'person-0-4767b71989',
+    'Ana Cole, 94105, nia.cole@example.com, 4155550123': 'person-0-ceb4ce324c',
+    'Rosa Diaz, 94110, omar.diaz@example.com, 4155550188': 'person-0-770bda497f',
+    'Nia Hart, 94105, nia.hart@example.com': 'person-0-29822479e2',
+    'Ana Hart, 94105, nia.hart@example.com': 'person-0-4525ea06ab',
+    'Ana B Hart, 78701, sam.rivera@example.com': 'person-0-51d16536c9',
+    'Maria Rivera, 62701, sam.rivera@example.com, 2175550143': 'person-0-9084ca8583',
+}

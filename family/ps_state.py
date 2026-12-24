@@ -54,6 +54,11 @@ def shared_journals():
     return sorted(folder.glob('run-*.jsonl')) if folder.is_dir() else []
 
 
+def browser_folder():
+    """The profileDir every pass gives the tool (ps_config.build), where it keeps a Chromium profile for each person."""
+    return shared_file().with_name('browser')
+
+
 def state_file(slug):
     return ps_install.person_home_path(slug) / 'state.json'
 
@@ -74,6 +79,19 @@ def fingerprint(person):
     fields = [re.sub(r'\s+', ' ', str(entry.get(name) or '').strip().lower()) for name in ('firstName', 'lastName', 'zip', 'email')]
     fields[2] = fields[2][:5]
     return hashlib.sha256('\n'.join(fields).encode('utf-8')).hexdigest()[:16]
+
+
+def profile_hash(person):
+    """The hash in the name of the tool's Chromium profile for this person (lib/browser.js identityHash): sha256 of the
+    first and last name, the ZIP with its spaces dropped and the email the config gives, each trimmed, lower-cased and
+    with spaces collapsed, then the phone's digits; its first 10 hex characters."""
+    entry = ps_config.person_entry(person)
+
+    def norm(value):
+        return re.sub(r'\s+', ' ', str(value or '').strip().lower())
+    fields = [norm(entry['firstName'] + ' ' + entry['lastName']), norm(entry['zip']).replace(' ', ''), norm(entry['email']),
+              re.sub(r'[^0-9]', '', str(entry.get('phone') or entry.get('phoneFormatted') or ''))]
+    return hashlib.sha256('\n'.join(fields).encode('utf-8')).hexdigest()[:10]
 
 
 def _touched(table, record):
@@ -255,3 +273,39 @@ def forget_shared_runs(people, staying):
             file.unlink()
         elif len(kept) != len(lines):
             paths.private_file(file, '\n'.join(kept) + '\n')
+
+
+# The folder lib/browser.js profileDirFor gives persons[index] of a pass's config. Every pass since each person got a
+# folder holds one person, at index 0; a pass before that numbered everyone who could run.
+PROFILE = re.compile(r'person-\d+-([0-9a-f]{10})')
+
+
+def _profile_hashes(people):
+    found = set()
+    for person in people:
+        try:
+            found.add(profile_hash(person))
+        except HouseholdError:
+            continue
+    return found
+
+
+def profiles_to_forget(people, staying):
+    """The Chromium profiles in browser_folder() to remove with these people. Each holds the history of the
+    people-search pages visited for one person, whose addresses often carry their name, and those sites' cookies.
+
+    A profile is named by a hash of the details its pass gave, not by a folder name, so one made before a person's ZIP,
+    phone or mailbox changed carries a hash nobody has today, and no pass opens it again. A profile is therefore kept
+    only when its hash is that of someone in `staying` and of none of these people; every other person-<index>-<hash>
+    folder goes, a deleted person's profile under their older details included. The tool's utility profile, for the
+    pages it renders itself, belongs to no person and stays. A stop that deletes nobody removes nothing."""
+    folder = browser_folder()
+    if not people or folder.is_symlink() or not folder.is_dir():
+        return []
+    keep = _profile_hashes(staying) - _profile_hashes(people)
+    found = []
+    for entry in sorted(folder.iterdir()):
+        match = PROFILE.fullmatch(entry.name)
+        if match and match.group(1) not in keep and entry.is_dir() and not entry.is_symlink():
+            found.append(entry)
+    return found

@@ -10,8 +10,9 @@ words: people-search results were keyed by first and last name, so "Ana Cole and
 share one results entry, and either one's Stop and delete forgets both people's results"; here another household adds
 Ana B Hart, and her results outlast the stop. The stop also takes the deleted people out of what a people-search pass
 from before each person had a folder left in the shared one: its encrypted config goes, and its journal keeps only
-another household's lines. Made-up people only. Set FAMILY_JOURNEY_SHOTS to a folder to keep a
-picture of each page.
+another household's lines. And it removes the Chromium profile every pass keeps for each deleted person, with the
+history of the people-search pages visited for them, while Ana B Hart and Maria Rivera keep theirs. Made-up people
+only. Set FAMILY_JOURNEY_SHOTS to a folder to keep a picture of each page.
 """
 
 import json
@@ -19,7 +20,7 @@ import os
 import re
 from pathlib import Path
 
-from family import household, paths, ps_install, ps_run, ps_state
+from family import household, paths, ps_config, ps_install, ps_run, ps_state
 from family_site.simulate import MAILBOX
 
 from . import tool_files
@@ -36,6 +37,16 @@ class SignUpJourney(Journey):
 
     def mail_to(self, address, before):
         return self.sim.mail.mail_to(address, before)
+
+    def visit_as_a_pass(self, profile, name):
+        """Leave the Chromium profile a pass would: one that has opened a stand-in people-search page for the person."""
+        context = self.playwright.chromium.launch_persistent_context(
+            str(profile), channel='chrome', headless=True, ignore_https_errors=True,
+            args=['--host-resolver-rules=MAP * ' + self.brokers.hostport])
+        try:
+            context.new_page().goto('https://www.fastpeoplesearch.com/name/' + name.lower().replace(' ', '-'))
+        finally:
+            context.close()
 
     def test_from_the_front_page_to_signing_up_to_stopping(self):
         page = self.chrome.new_page(viewport={'width': 1280, 'height': 900})
@@ -87,6 +98,7 @@ class SignUpJourney(Journey):
         page.fill('input[name=name]', NIA)
         page.fill('input[name=city]', 'Sampleville')
         page.fill('input[name=state]', 'California')
+        page.fill('input[name=zip_code]', '94105')
         page.fill('input[name=emails]', 'nia.old@example.com')
         page.fill('input[name=mailbox]', NIA_MAIL)
         page.fill('input[name=smtp_server]', self.sim.mail.hostport)
@@ -97,6 +109,7 @@ class SignUpJourney(Journey):
         page.fill('input[name=name]', ANA)
         page.fill('input[name=city]', 'Sampleville')
         page.fill('input[name=state]', 'California')
+        page.fill('input[name=zip_code]', '94105')
         page.fill('input[name=emails]', 'ana.known@example.com')
         page.fill('input[name=approval_email]', ANA_MAIL)
         page.click('button[type=submit]')
@@ -142,6 +155,7 @@ class SignUpJourney(Journey):
         sam.fill('input[name=name]', 'Ana B Hart')
         sam.fill('input[name=city]', 'Austin')
         sam.fill('input[name=state]', 'Texas')
+        sam.fill('input[name=zip_code]', '78701')
         sam.fill('[name=emails]', 'ana.b.known@example.com')
         sam.fill('input[name=approval_email]', 'ana.b.hart@example.com')
         sam.click('form.card button')
@@ -160,6 +174,13 @@ class SignUpJourney(Journey):
         journal = [tool_files.HEADER, tool_files.result_line(NIA), tool_files.result_line('Maria Rivera'),
                    tool_files.result_line(ANA), tool_files.end_line(3)]
         tool_files.leave_shared_pass(ps_install.home_dir(), {'run-2026-12-01T15-00-00.jsonl': '\n'.join(journal) + '\n'})
+        # And the browser profile each one's passes used, made by Chrome visiting a people-search page for them.
+        browser = Path(ps_config.build([self.person()])['profileDir'])
+        profiles = {key: tool_files.PROFILES[key] for key in (
+            'Nia Hart, 94105, nia.hart@example.com', 'Ana Hart, 94105, nia.hart@example.com',
+            'Ana B Hart, 78701, sam.rivera@example.com', 'Maria Rivera, 62701, sam.rivera@example.com, 2175550143')}
+        for key, name in profiles.items():
+            self.visit_as_a_pass(browser / name, key.split(',')[0])
 
         # Stop and delete is linked from the front page as plainly as Sign up.
         page.goto(self.sim.base + '/about/')
@@ -186,6 +207,8 @@ class SignUpJourney(Journey):
         self.assertEqual(json.loads((ps_install.person_home_path(anas[1]) / 'state.json').read_text()), state)
         self.assertFalse(ps_state.shared_config().exists())
         self.assertEqual(ps_state.shared_journals()[0].read_text().splitlines(), [journal[0], journal[2], journal[4]])
+        self.assertEqual(sorted(path.name for path in browser.iterdir()), sorted(
+            [profiles['Ana B Hart, 78701, sam.rivera@example.com'], profiles['Maria Rivera, 62701, sam.rivera@example.com, 2175550143']]))
         sam.goto(self.sim.base + ana_b_page)
         self.assertIn('Ana B Hart', sam.inner_text('h1'))
         before = len(self.sim.mail.messages)

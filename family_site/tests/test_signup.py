@@ -484,6 +484,31 @@ class StopAndDelete(Joining):
         self.assertEqual([file.name for file in ps_state.shared_journals()], ['run-2026-12-01T15-00-00.jsonl'])
         self.assertEqual(ps_state.shared_journals()[0].read_text().splitlines(), [lines[0], lines[2], lines[4], lines[5]])
 
+    def test_the_browser_profiles_of_the_deleted_people_go_even_from_older_details_and_the_others_stay(self):
+        # A stop removes each deleted person's Chromium profile from the browser folder every pass gives the tool,
+        # which holds the history and cookies of the people-search sites visited for them, and Rosa, who stays, keeps
+        # hers. The tool names a profile by the details its pass gave, so the one Ana's passes used before her phone
+        # was added goes too.
+        from family import ps_config
+        ana = {'name': 'Ana Cole', 'city': 'Sampleville', 'state': 'California', 'emails': 'ana.known@example.com',
+               'approval_email': 'ana@example.com', 'zip_code': '94105'}
+        for client, slug, fields in (
+                (self.nia, self.nia_slug, {'name': 'Nia Cole', 'city': 'Sampleville', 'state': 'California',
+                                           'emails': 'nia.cole.old@example.com', 'zip_code': '94105'}),
+                (self.nia, self.ana_slug, ana), (self.nia, self.ana_slug, dict(ana, phone='4155550123')),
+                (self.omar, self.rosa_slug, {'name': 'Rosa Diaz', 'city': 'Sampleville', 'state': 'California',
+                                             'emails': 'rosa.known@example.com', 'approval_email': 'rosa@example.com',
+                                             'zip_code': '94110', 'phone': '4155550188'})):
+            self.assertEqual(client.post('/people/%s/edit/' % slug, fields).status_code, 302, slug)
+        rosa = household.find(household.load()[0], 'Rosa Diaz')
+        folder = Path(ps_config.build([rosa])['profileDir'])
+        rosas = tool_files.PROFILES['Rosa Diaz, 94110, omar.diaz@example.com, 4155550188']
+        for name in ('Nia Cole, 94105, nia.cole@example.com', 'Ana Cole, 94105, nia.cole@example.com',
+                     'Ana Cole, 94105, nia.cole@example.com, 4155550123', 'Rosa Diaz, 94110, omar.diaz@example.com, 4155550188'):
+            paths.private_dir(folder / tool_files.PROFILES[name] / 'Default')
+        self.nia.post('/leave/', {'confirm': 'on'})
+        self.assertEqual([path.name for path in folder.iterdir()], [rosas])
+
     def test_the_results_are_forgotten_even_when_a_report_cannot_be_rewritten(self):
         ps_run = self._save_results()
         self._printed_files()

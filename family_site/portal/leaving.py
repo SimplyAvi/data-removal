@@ -1,10 +1,11 @@
 """Stop and delete: a member ends every request for their household and its records are removed.
 
 What goes: the household's people in household.json and their folders (signed forms, saved pages, mail settings),
-their search pictures and printed forms, their stored results, every row the site keeps about them (listings,
-removals, contacts, runs, approvals, activity), the accounts that only belong to this household (helpers and viewers
-who see nobody else), and the member's own account. The combined printed forms and the quarterly reports cover every
-household, so they are written again without the deleted people. A request already mailed to a company cannot be called back.
+their search pictures and printed forms, their stored results, the browser profiles the people-search passes kept for
+them, every row the site keeps about them (listings, removals, contacts, runs, approvals, activity), the accounts that
+only belong to this household (helpers and viewers who see nobody else), and the member's own account. The combined
+printed forms and the quarterly reports cover every household, so they are written again without the deleted people. A
+request already mailed to a company cannot be called back.
 
 The order is the safe one for a retry: database rows first, in one transaction, then the household record, then files
 (each failure is reported, never fatal), and the accounts last, so a person who hit a problem can still sign in and press
@@ -108,20 +109,23 @@ def _delete_files(people, root):
     for person in people:
         if person.get('home') and (Path(person['home']) / 'mail.json').is_file():
             notes.append(_forget_mailbox(person))
+    targets = []
     for person in people:
         slug = person['slug']
-        targets = [Path(person['home'])] if person.get('home') and _inside(person['home'], root / 'people') else []
+        targets += [Path(person['home'])] if person.get('home') and _inside(person['home'], root / 'people') else []
         targets += [root / 'broker-search' / slug, root / 'forms' / (slug + '.html')]
-        for target in targets:
-            try:
-                if target.is_symlink():
-                    continue
-                if target.is_dir():
-                    shutil.rmtree(target)
-                elif target.is_file():
-                    target.unlink()
-            except OSError as problem:
-                notes.append('Could not remove ' + target.name + ' (' + str(problem)[:80] + ').')
+    # The household record no longer holds the deleted people here, so it lists exactly the people who stay.
+    targets += ps_state.profiles_to_forget(people, household.load()[0]['people'])
+    for target in targets:
+        try:
+            if target.is_symlink():
+                continue
+            if target.is_dir():
+                shutil.rmtree(target)
+            elif target.is_file():
+                target.unlink()
+        except OSError as problem:
+            notes.append('Could not remove ' + target.name + ' (' + str(problem)[:80] + ').')
     # Results go before the shared files so that a failure while rewriting those cannot leave them naming deleted people.
     try:
         _forget_results(people, root)
