@@ -223,20 +223,23 @@ def split(data):
     return given
 
 
-def forget(people, nobody_left):
-    """Take every record that may be one of these people's out of the copy split() set aside: a "Site|First Last" record
-    under their first and last name, a bare "Site" record, which the tool gave whoever its config listed first, and any
-    record stamped with their fingerprint, unless the stamp names someone else. Each name the household record knows
-    them by counts (_every_name). No pass reads that copy, so a namesake or first person whose copy goes too loses
-    nothing in use. With nobody left, the file goes."""
-    _forget_records(set_aside_file(), people, nobody_left)
+def forget(people, staying):
+    """Take every record that may be one of these people's out of the copy split() set aside: any record stamped with
+    their fingerprint; a "Site|First Last" record under their first and last name, unless its stamp is the fingerprint
+    of someone in `staying` under their details today, as a namesake's is; and an unstamped bare "Site" record, which
+    the tool gave whoever its config listed first. Each name the household record knows them by counts (_every_name).
+    The household record keeps no earlier ZIP or mailbox, so a stamp from before a person's ZIP or mailbox changed is
+    nobody's fingerprint today, and the name the record is filed under is what marks it as theirs. No pass reads that
+    copy, so a namesake or first person whose copy goes too loses nothing in use. With nobody in `staying`, the file
+    goes."""
+    _forget_records(set_aside_file(), people, staying)
 
 
-def _forget_records(source, people, nobody_left):
+def _forget_records(source, people, staying):
     """forget() for one copy of the shared state: its records that may be these people's are taken out, or the copy goes."""
     if not source.is_file() or source.is_symlink():
         return
-    if nobody_left:
+    if not staying:
         source.unlink()
         return
     labels, prints = set(), set()
@@ -246,12 +249,15 @@ def _forget_records(source, people, nobody_left):
             prints.add(fingerprint(person))
         except HouseholdError:
             continue
+    keep = set(_fingerprints(staying).values())
 
     def theirs(key, record):
         stamp = record.get('fp') if isinstance(record, dict) else None
-        if stamp:
-            return stamp in prints
-        return '|' not in key or key.split('|', 1)[1] in labels
+        if stamp in prints:
+            return True
+        if '|' not in key:
+            return not stamp
+        return key.split('|', 1)[1] in labels and stamp not in keep
 
     shared = read_json(source)
     changed = False
@@ -313,7 +319,7 @@ def forget_shared_leftovers(people, staying):
     names = _labels(staying) - deleted
     _unlink(shared_config())
     _unlink(shared_checkpoint())
-    _forget_records(shared_backup(), people, nobody_left=not staying)
+    _forget_records(shared_backup(), people, staying)
     for file in shared_journals() + shared_summaries():
         if file.is_symlink() or not file.is_file():
             continue

@@ -226,5 +226,5 @@ def _forget_results(people, root):
         if _inside(folder, root / 'people-search' / 'people'):
             shutil.rmtree(folder)
     staying = household.load()[0]['people']
-    ps_state.forget(people, nobody_left=not staying)
+    ps_state.forget(people, staying)
     ps_state.forget_shared_leftovers(people, staying)

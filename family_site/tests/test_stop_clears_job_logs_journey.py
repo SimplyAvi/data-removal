@@ -89,8 +89,12 @@ class PassJourney(Journey):
 
     def fix_name(self, page, person, name):
         """The person's Fix details page, with only the full legal name changed."""
+        self.fix_detail(page, person, 'name', name)
+
+    def fix_detail(self, page, person, field, value):
+        """The person's Fix details page, with only the one field changed."""
         page.goto(self.sim.base + '/people/' + person['slug'] + '/edit/')
-        page.fill('input[name=name]', name)
+        page.fill('input[name=' + field + ']', value)
         page.click('button:has-text("Save")')
         page.wait_for_selector('text=Saved.')
         # Someone whose first letters went has the change saved in the letters tool too, on a job page.

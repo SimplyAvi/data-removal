@@ -531,6 +531,24 @@ class StopAndDelete(Joining):
         self.assertEqual(ps_state.shared_journals()[0].read_text().splitlines(), [lines[0], lines[2], lines[3]])
         self.assertEqual(json.loads(ps_state.shared_summaries()[0].read_text())['succeeded'], [json.loads(lines[2])])
 
+    def test_a_shared_record_under_a_deleted_persons_name_stamped_for_a_namesake_who_stays_stays(self):
+        # Intent: the goal that Stop and delete keeps no set-aside record under a deleted person's name whose fingerprint
+        # stamp names nobody who stays, so one stamped for someone who stays is theirs and stays. Omar's household has an
+        # Ana Cole of its own. The tool kept one Spokeo record for both Anas, keyed "Spokeo|Ana Cole", and stamped it for
+        # the one it last wrote for, Omar's Ana, so Nia's stop leaves it in the set-aside copy and the copy from before
+        # the last save.
+        from family import ps_install, ps_state
+        from tests.test_family_people_search import tool_fingerprint
+        self.add_relative(self.omar, 'Ana Cole', 'ana.diaz@example.com', zip_code='94110')
+        omars_ana = {'lastSuccess': '2026-12-01T10:00:00Z', 'fp': tool_fingerprint('Ana', 'Cole', '94110', 'omar.diaz@example.com')}
+        rosa = {'lastSuccess': '2026-12-01T10:01:00Z'}
+        shared = {'optOuts': {'Spokeo|Ana Cole': omars_ana, 'Spokeo|Rosa Diaz': rosa}, 'scans': {}}
+        paths.private_file(ps_install.home_dir() / 'state.json', json.dumps(shared))
+        paths.private_file(ps_install.home_dir() / 'state.json.bak', json.dumps(shared))
+        self.nia.post('/leave/', {'confirm': 'on'})
+        self.assertEqual(json.loads(ps_state.set_aside_file().read_text()), shared)
+        self.assertEqual(json.loads(ps_state.shared_backup().read_text()), shared)
+
     def test_the_browser_profiles_of_the_deleted_people_go_even_from_older_details_and_the_others_stay(self):
         # A stop removes each deleted person's Chromium profile from the browser folder every pass gives the tool,
         # which holds the history and cookies of the people-search sites visited for them, and Rosa, who stays, keeps
