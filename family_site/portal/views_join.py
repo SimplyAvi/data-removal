@@ -85,7 +85,7 @@ def choose_password(request, token):
             return redirect('index')
         return render(request, 'portal/choose_closed.html', {'public_shell': True}, status=404)
     return render(request, 'portal/choose_password.html', {'public_shell': True, 'form': form, 'email': link.user.email, 'minimum': passwords.MINIMUM,
-                                                           'inviter_first': _inviter_first(link.user)})
+                                                           'inviter_first': _inviter_first(link.user), 'role': link.user.profile.role})
 
 
 def _inviter_first(user):

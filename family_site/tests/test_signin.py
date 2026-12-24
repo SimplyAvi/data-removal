@@ -301,6 +301,18 @@ class InviteLinks(SiteCase):
         self.assertFalse(accounts.find('sam.relative@example.com').has_usable_password())
         self.assertEqual(Client().get(link).status_code, 200)
 
+    def test_the_page_says_what_each_role_will_see_and_never_calls_a_manager_a_viewer(self):
+        pages = {}
+        for role, address in ((Profile.VIEWER, 'v@example.com'), (Profile.MEMBER, 'm@example.com'), (Profile.HELPER, 'h@example.com')):
+            accounts.create_account(address, role, invited_by=self.operator)
+            pages[role] = Client().get(self.link_for(address)).content.decode()
+        self.assertIn('Only your own page', pages[Profile.VIEWER])
+        for role in (Profile.MEMBER, Profile.HELPER):
+            self.assertNotIn('Only your own page', pages[role])
+            self.assertNotIn('Nothing to manage', pages[role])
+        self.assertIn('Your own household', pages[Profile.MEMBER])
+        self.assertIn('household you were asked to help', pages[Profile.HELPER])
+
     def test_an_invited_member_viewer_and_helper_are_each_mailed_a_link_that_opens_the_choose_page(self):
         client = self.sign_in(OPERATOR_MAILBOX)
         client.post('/members/invite/', {'first_name': 'Sam', 'email': 'sam.member@example.com'})
