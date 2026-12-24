@@ -60,6 +60,19 @@ def _unlink_if_same(handle, target):
             os.unlink(str(target))
 
 
+def _unlink_once_closed(target):
+    """On Windows, remove a deleted household's hold file after its handle is closed.
+
+    Windows refuses to remove a file that any process has open, so _unlink_if_same never removes it there. Once closed,
+    the removal is still refused while another process has the file open: a run that waited on the stop removes it
+    here once it reads that the household is gone. The same refusal means the file is never replaced under a holder,
+    so no check that it is the same file is needed.
+    """
+    if os.name == 'nt':
+        with contextlib.suppress(OSError):
+            os.unlink(str(target))
+
+
 class Runs:
     """The holds one run keeps. Every hold it took is let go when the `with` block ends."""
 
@@ -123,6 +136,7 @@ class Runs:
             if head and head not in slugs:
                 _unlink_if_same(handle, path(head))
                 self._release(head)
+                _unlink_once_closed(path(head))
 
 
 @contextlib.contextmanager
@@ -149,6 +163,7 @@ def stopping(head):
             locks.unlock(handle)
     finally:
         handle.close()
+    _unlink_once_closed(path(head))
 
 
 def busy(head):
