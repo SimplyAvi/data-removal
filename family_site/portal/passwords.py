@@ -9,6 +9,8 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.utils.module_loading import import_string
 
+from fuck_data_brokers.errors import Oops
+
 MINIMUM = 15
 MAXIMUM = 64
 
@@ -46,12 +48,12 @@ class PersonalAndSiteWords:
 
 
 class NotLeaked:
-    """Refuses a password the Have I Been Pwned list has seen. When the service cannot be asked, the other checks alone decide."""
+    """Refuses a password the Have I Been Pwned list has seen. When the service cannot be asked (the letters tool raises Oops), the other checks alone decide; any other error is a bug and shows."""
 
     def validate(self, password, user=None):
         try:
             count = import_string(settings.PASSWORD_LEAK_CHECK)(password)
-        except Exception:
+        except Oops:
             return
         if count:
             raise ValidationError('That password appears in a list of leaked passwords. Choose another.', code='password_leaked')

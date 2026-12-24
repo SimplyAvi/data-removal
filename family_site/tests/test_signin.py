@@ -385,6 +385,11 @@ class WhatMakesAPasswordAcceptable(SiteCase):
                 self.assertEqual(passwords.problems(PASSWORD), [])
                 self.assertTrue(passwords.problems('short'))
 
+    def test_a_mistyped_leak_check_path_is_a_bug_that_shows_not_a_silent_pass(self):
+        with override_settings(PASSWORD_LEAK_CHECK='family_site.portal.passwords.no_such_function'):
+            with self.assertRaises(ImportError):
+                passwords.problems(PASSWORD)
+
 
 class PasswordAgain(SiteCase):
     def test_the_confirm_page_takes_the_password_and_is_rate_limited(self):

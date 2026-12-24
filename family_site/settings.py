@@ -90,7 +90,6 @@ ACCOUNT_PASSWORD_RESET_BY_CODE_MAX_ATTEMPTS = 3
 ACCOUNT_PASSWORD_RESET_BY_CODE_FORMAT = {'length': 6, 'numeric': True, 'dashed': False}
 # After a reset the person signs in again with the new password, and every session of the account ends (portal/security.py).
 ACCOUNT_LOGIN_ON_PASSWORD_RESET = False
-ACCOUNT_LOGOUT_ON_PASSWORD_CHANGE = True
 ACCOUNT_EMAIL_NOTIFICATIONS = True
 # A sign-up works at once; its address is confirmed by one press of a mailed link (3 days), and a reset code reaches only a confirmed address.
 ACCOUNT_EMAIL_VERIFICATION = 'optional'
@@ -102,7 +101,6 @@ ACCOUNT_RATE_LIMITS = {
     'login': '30/m/ip',
     'login_failed': '10/m/ip,5/5m/key',
     'reset_password': '20/m/ip,3/m/key,10/h/key',
-    'change_password': '5/m/user',
     'reauthenticate': '10/m/user',
     'signup': '5/m/ip',
 }
