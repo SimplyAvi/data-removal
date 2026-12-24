@@ -272,6 +272,7 @@ class PeopleSearchPassTests(Jobs):
         self.assertIn('Avery Example: found', printed)
         self.assertIn('Priya Nair: found', printed)
 
+    @unittest.skipIf(os.name == 'nt', 'the pass notifies through macOS, and the stand-in notifier is a shell script')
     def test_a_household_stopped_as_soon_as_the_pass_lets_it_go_is_left_out_of_the_pass_log(self):
         # Intent (this task's goal), as above. The pass printed each person's counts after letting the households go,
         # and the stop came while its notification that Avery's results need a person was still showing, before it ended.

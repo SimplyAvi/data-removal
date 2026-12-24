@@ -301,12 +301,14 @@ class PassTests(unittest.TestCase):
         self.assertTrue(all(call['passphraseInEnv'] for call in self.calls()))
         self.assertNotIn(passphrase, json.dumps(self.calls()))
 
+    @unittest.skipIf(os.name == 'nt', 'the pass notifies through macOS, and the stand-in notifier is a shell script')
     def test_a_scheduled_pass_before_the_first_pass_is_refused_and_tells_the_person(self):
         with self.assertRaisesRegex(HouseholdError, 'people-search run --first'):
             ps_run.run()
         self.assertEqual(self.calls(), [])
         self.assertEqual(self.notes(), ['Family data removal|' + ps_run.NOTE_FAILED])
 
+    @unittest.skipIf(os.name == 'nt', 'the pass notifies through macOS, and the stand-in notifier is a shell script')
     def test_an_uninstalled_tool_stops_the_pass_with_a_notification(self):
         ps_install.marker().unlink()
         with self.assertRaisesRegex(HouseholdError, 'not installed'):
@@ -321,6 +323,7 @@ class PassTests(unittest.TestCase):
         self.assertNotIn('phoneFormatted', entry)
         self.assertEqual(entry['zip'], '94607')
 
+    @unittest.skipIf(os.name == 'nt', 'the pass notifies through macOS, and the stand-in notifier is a shell script')
     def test_a_failed_pass_tells_the_person_and_exits_with_an_error(self):
         with mock.patch.dict(os.environ, {'STAND_IN_FAIL': 'run'}):
             self.assertEqual(ps_run.run(first=True), 1)
@@ -407,6 +410,7 @@ class PassTests(unittest.TestCase):
         counts = ps_run.load_results()['people']
         self.assertEqual((counts[ana['slug']]['submitted'], counts[ana_b['slug']]['submitted']), (0, 1))
 
+    @unittest.skipIf(os.name == 'nt', 'the pass notifies through macOS, and the stand-in notifier is a shell script')
     def test_a_notification_only_when_something_needs_the_person(self):
         ps_run.run(first=True)
         self.assertEqual(self.notes(), ['Family data removal|' + ps_run.NOTE_NEEDS_YOU])
@@ -427,6 +431,7 @@ class PassTests(unittest.TestCase):
         self.assertFalse(ps_run.verify_due(ps_run.load_results(), date(2027, 5, 29)))
         self.assertTrue(ps_run.verify_due(ps_run.load_results(), date(2027, 5, 30)))
 
+    @unittest.skipIf(os.name == 'nt', 'the monthly pass is a launchd job, and launchd is macOS only')
     def test_the_monthly_job_runs_on_the_first_at_ten_in_the_morning(self):
         ps_run.run(first=True)
         path = ps_schedule.install()

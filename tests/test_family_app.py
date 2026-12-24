@@ -35,6 +35,7 @@ class Health(http.server.BaseHTTPRequestHandler):
         pass
 
 
+@unittest.skipIf(os.name == 'nt', 'Family Removal.app is a macOS app, and its launcher and stand-ins are shell scripts')
 class AppTests(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()

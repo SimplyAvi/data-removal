@@ -59,8 +59,9 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(main(['form', '--all']), 0)
         names = sorted(path.name for path in (self.root / 'home' / 'forms').iterdir())
         self.assertEqual(names, ['all.html', 'avery-example.html', 'casey-example.html'])
-        mode = stat.S_IMODE((self.root / 'home' / 'forms' / 'avery-example.html').stat().st_mode)
-        self.assertEqual(mode, 0o600)
+        if os.name == 'posix':  # file modes are a POSIX thing
+            mode = stat.S_IMODE((self.root / 'home' / 'forms' / 'avery-example.html').stat().st_mode)
+            self.assertEqual(mode, 0o600)
 
     def test_checklist_has_seventeen_free_steps_and_a_priced_option(self):
         self.assertEqual(len(checklist.STEPS), 17)
@@ -76,6 +77,7 @@ class CommandTests(unittest.TestCase):
         data, _ = household.load()
         self.assertEqual(checklist.progress(household.find(data, 'Casey Example'))[0], 0)
 
+    @unittest.skipIf(os.name == 'nt', 'the Monday run is a launchd job, and launchd is macOS only')
     def test_schedule_installs_a_monday_nine_am_job_and_removes_it(self):
         launchctl = self.root / 'launchctl'
         log = self.root / 'launchctl.log'

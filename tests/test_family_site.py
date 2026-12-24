@@ -50,6 +50,7 @@ class SiteCommandTests(unittest.TestCase):
         self.assertTrue(job['KeepAlive'] and job['RunAtLoad'])
         self.assertEqual(job['EnvironmentVariables']['FAMILY_SITE_PORT'], '8799')
 
+    @unittest.skipIf(os.name == 'nt', 'the family site is a launchd job, and launchd is macOS only')
     def test_start_writes_the_plist_and_loads_it_and_stop_unloads_and_removes_it(self):
         self.assertEqual(main(['site', 'start']), 0)
         plist = self.root / 'agents' / (site.LABEL + '.plist')
@@ -59,6 +60,7 @@ class SiteCommandTests(unittest.TestCase):
         self.assertFalse(plist.exists())
         self.assertIn('bootout', self.calls.read_text().splitlines()[-1])
 
+    @unittest.skipIf(os.name == 'nt', 'the family site is a launchd job, and launchd is macOS only')
     def test_status_says_not_running_until_started_and_names_the_local_address(self):
         self.assertEqual(site.status_lines()[1], 'Site job: not running. Run: python3 family.py site start')
         main(['site', 'start'])
@@ -72,6 +74,7 @@ class SiteCommandTests(unittest.TestCase):
         with self.assertRaises(HouseholdError):
             site.job()
 
+    @unittest.skipIf(os.name == 'nt', 'the stand-in older Python is a shell script')
     def test_install_refuses_a_python_older_than_the_site_needs(self):
         old = self.root / 'old-python'
         old.write_text('#!/bin/sh\necho 3 9\n')
