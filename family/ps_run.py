@@ -4,6 +4,8 @@ The tool is driven only through its own command line, once for each person, in t
 (ps_state). What a person reads in the report is counted from their state file and their latest run journal.
 """
 
+import contextlib
+import fcntl
 import json
 import os
 import subprocess
@@ -34,6 +36,42 @@ def load_results():
 
 def save_results(results):
     paths.private_file(results_file(), json.dumps(results, indent=1) + '\n')
+
+
+@contextlib.contextmanager
+def edit_results(say_waiting=False):
+    """The saved results, read again under a lock of their own, changed by the caller and saved only if they changed.
+
+    The pass's final save and Stop and delete both rewrite this file. Reading it again under the lock keeps either from
+    writing back what it read before the other saved: a stop for a household the pass skipped would otherwise put the
+    previous pass's counts back for every household that stays. Taken last, and nothing is taken while it is held, so a
+    wait for it ends once the other has written the file. `say_waiting` prints that wait, for the pass's log.
+    """
+    with open(str(paths.private_dir(results_file().parent) / 'results.lock'), 'a') as handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            if say_waiting:
+                print(holds.WAITING, flush=True)
+            fcntl.flock(handle, fcntl.LOCK_EX)
+        try:
+            results = load_results()
+            before = json.dumps(results, sort_keys=True)
+            yield results
+            if json.dumps(results, sort_keys=True) != before:
+                save_results(results)
+        finally:
+            fcntl.flock(handle, fcntl.LOCK_UN)
+
+
+def forget_counts(slugs):
+    """Take these people's counts out of the saved results, for Stop and delete."""
+    # Without the people-search folder there are no results, and taking the lock would create the folder.
+    if not results_file().parent.is_dir():
+        return
+    with edit_results() as results:
+        if isinstance(results.get('people'), dict):
+            results['people'] = {slug: value for slug, value in results['people'].items() if slug not in slugs}
 
 
 def aidr_script():
@@ -159,7 +197,7 @@ def _run(first, today):
         # --only keeps the pass to the form sites. 2.2.0 can search only 6 of its 48 sites, so a
         # scan-first pass would never ask the others, the caller-ID sites among them.
         plan = [('submit', ['run', '--only', ','.join(sites), '--no-capsolver'])]
-        failures = []
+        failures, verified = [], False
         for name, argv in plan:
             print('Step: ' + name + '.')
             if not each(info['node'], passphrase, people, argv, turn):
@@ -170,7 +208,7 @@ def _run(first, today):
             if not each(info['node'], passphrase, people, ['verify'], turn):
                 failures.append('verify')
             else:
-                results['last_verify_on'] = today.isoformat()
+                verified = True
         ran, counts = [], {}
         for planned in people:
             if planned['slug'] not in written:
@@ -179,13 +217,16 @@ def _run(first, today):
             if person is not None:
                 ran.append(person)
                 counts[person['slug']] = count(ps_state.state_of(person, fresh), latest_journal(person['slug']))
-        results.setdefault('first_run_on', today.isoformat())
-        results['last_run_on'] = today.isoformat()
-        results['people'] = counts
-        results['failed_steps'] = failures
-        if not failures:
-            results.setdefault('first_submit_on', today.isoformat())
-        save_results(results)
+        # Not onto `results`, read as the pass began: Stop and delete may have rewritten the file since.
+        with edit_results(say_waiting=True) as saved:
+            saved.setdefault('first_run_on', today.isoformat())
+            saved['last_run_on'] = today.isoformat()
+            saved['people'] = counts
+            saved['failed_steps'] = failures
+            if verified:
+                saved['last_verify_on'] = today.isoformat()
+            if not failures:
+                saved.setdefault('first_submit_on', today.isoformat())
         for person in ran:
             item = counts[person['slug']]
             print(person['name'] + ': found ' + str(item['found']) + ', submitted ' + str(item['submitted'])

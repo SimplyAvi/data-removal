@@ -28,11 +28,11 @@ COLES = ('Dana Cole', 'Ben Cole', 'Ruth Cole')
 
 
 @unittest.skipUnless(NODE, 'node is needed for the stand-in people-search tool')
-class StopClearsTheJobLogs(Journey):
+class PassJourney(Journey):
+    """The simulation's households with the stand-in people-search tool installed and its first pass behind them."""
+
     def setUp(self):
         super().setUp()
-        data = household.load()[0]
-        self.coles = [household.find(data, name) for name in COLES]
         # The pass needs a ZIP for everyone who may run. Made-up ZIPs in each person's city.
         zips = {'Springfield': '62701', 'Austin': '78701', 'Portland': '97201', 'Sampleville': '94105'}
         with household.edit() as data:
@@ -51,21 +51,40 @@ class StopClearsTheJobLogs(Journey):
         ps_run.save_results({'first_run_on': '2026-12-01', 'first_submit_on': '2026-12-01', 'last_run_on': '2026-12-01',
                              'people': {}, 'failed_steps': []})
 
-    def launchd(self, command, files, **extra):
+    def start(self, command, files, **extra):
         """A job as launchd starts it: in a process of its own, its output appended to the two files its job names."""
         env = dict(os.environ, FAMILY_UPSTREAM_SCRIPT=str(ROOT / 'family_site' / 'standins' / 'letters.py'),
                    FAMILY_SITE_PORT=self.sim.base.rsplit(':', 1)[1], **extra)
         env.pop('FDB_HOME', None)
         job_logs.folder().mkdir(parents=True, exist_ok=True)
         printed, problems = files
-        with open(str(job_logs.folder() / printed), 'a') as out, open(str(job_logs.folder() / problems), 'a') as err:
-            done = subprocess.run([sys.executable, str(ROOT / 'family.py'), *command], cwd=str(ROOT), env=env,
-                                  stdout=out, stderr=err, timeout=300)
-        self.assertEqual(done.returncode, 0, self.logs())
+        out, err = open(str(job_logs.folder() / printed), 'a'), open(str(job_logs.folder() / problems), 'a')
+        self.addCleanup(out.close)
+        self.addCleanup(err.close)
+        job = subprocess.Popen([sys.executable, str(ROOT / 'family.py'), *command], cwd=str(ROOT), env=env,
+                               stdout=out, stderr=err)
+        self.addCleanup(lambda: job.poll() is None and job.kill())
+        return job
+
+    def launchd(self, command, files, **extra):
+        """The job as launchd runs it, to its end."""
+        self.assertEqual(self.start(command, files, **extra).wait(timeout=300), 0, self.logs())
+
+    def pass_tool(self):
+        """What the pass's job is given to reach the stand-in people-search tool."""
+        return {'FAMILY_AIDR_SCRIPT': str(self.out / 'aidr.js'), 'STAND_IN_LOG': str(self.out / 'calls.log'),
+                'STAND_IN_FIXTURES': str(self.out / 'fixtures'), 'FAMILY_KEYSTORE_FILE': str(self.out / 'keys.json')}
 
     def logs(self):
         return {name: (job_logs.folder() / name).read_text() for name in job_logs.WEEKLY + job_logs.PEOPLE_SEARCH
                 if (job_logs.folder() / name).exists()}
+
+
+class StopClearsTheJobLogs(PassJourney):
+    def setUp(self):
+        super().setUp()
+        data = household.load()[0]
+        self.coles = [household.find(data, name) for name in COLES]
 
     def names_a_cole(self, text):
         return [person['name'] for person in self.coles if person['name'] in text or person['slug'] in text]
@@ -89,9 +108,7 @@ class StopClearsTheJobLogs(Journey):
 
         # A Monday, and the 1st of a month.
         self.launchd(['run'], job_logs.WEEKLY)
-        self.launchd(['people-search', 'run'], job_logs.PEOPLE_SEARCH, FAMILY_AIDR_SCRIPT=str(self.out / 'aidr.js'),
-                     STAND_IN_LOG=str(self.out / 'calls.log'), STAND_IN_FIXTURES=str(self.out / 'fixtures'),
-                     FAMILY_KEYSTORE_FILE=str(self.out / 'keys.json'))
+        self.launchd(['people-search', 'run'], job_logs.PEOPLE_SEARCH, **self.pass_tool())
         logs = self.logs()
         self.assertEqual(self.names_a_cole(logs['weekly.log']), list(COLES))
         self.assertEqual(self.names_a_cole(logs['people-search.log']), list(COLES))

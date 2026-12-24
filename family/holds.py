@@ -9,7 +9,8 @@ works from the copies it read before the stop (the household record, the letters
 state, the pass's results) and writes the deleted people back into the folders the stop removed.
 
 Lock order: a hold is taken before household.lock (household.edit) and never while holding it, and a stop never waits
-for a hold. So a run and a stop never wait on each other.
+for a hold. The pass and a stop each take the saved results' lock (ps_run.edit_results) last and take nothing while
+they hold it. So a run and a stop wait on each other only while one of them rewrites results.json.
 """
 
 import contextlib

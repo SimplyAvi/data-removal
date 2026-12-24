@@ -217,10 +217,7 @@ def _forget_results(people, root):
     the split, whatever of theirs the passes left there (ps_state.forget_shared_leftovers lists it).
     Each person's own results sit under their own folder name, so a namesake's are never touched."""
     slugs = {person['slug'] for person in people}
-    results = ps_run.load_results()
-    if isinstance(results.get('people'), dict) and slugs & set(results['people']):
-        results['people'] = {slug: value for slug, value in results['people'].items() if slug not in slugs}
-        ps_run.save_results(results)
+    ps_run.forget_counts(slugs)
     for slug in sorted(slugs):
         folder = ps_install.person_home_path(slug)
         if _inside(folder, root / 'people-search' / 'people'):
