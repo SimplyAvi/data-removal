@@ -43,3 +43,9 @@ def removals_card(context, person, manage):
         'may_search': manage and (person.get('alone') or person.get('signed_on')),
         'max_resends': removals.MAX_RESENDS, 'days': removals.RECHECK_DAYS, 'pass_note': removals.pass_note(),
     }
+
+
+@register.inclusion_tag('portal/_company.html')
+def company(card):
+    """A company's name that opens its card on hover, tap or focus: see companies.card for what the card holds."""
+    return {'company': card}

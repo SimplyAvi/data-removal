@@ -14,7 +14,7 @@ from django.utils.safestring import mark_safe
 from family import report, upstream
 from family.errors import HouseholdError
 
-from . import hh, jobs
+from . import companies, hh, jobs
 
 
 def _state(person):
@@ -59,7 +59,7 @@ def waiting(person):
         url = formcheck.request_form(state, request)
         phone = (state.get('telecom') or {}).get(key, {}).get('phone', '')
         found.append({
-            'ref': request['ref'], 'company': broker.get('name') or key, 'reminder': bool(request.get('reminded')),
+            'ref': request['ref'], 'company': broker.get('name') or key, 'card': companies.for_broker(state, key), 'reminder': bool(request.get('reminded')),
             # A broker's reply can name the form, so only a web address becomes a link.
             'url': url if url.lower().startswith(('https://', 'http://')) else '',
             'needs': telecom.form_needs(key), 'guidance': coverage.instructions(key),

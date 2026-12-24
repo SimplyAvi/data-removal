@@ -5,6 +5,7 @@ from datetime import date
 
 from family import report
 
+from . import chips, companies, hh
 from .plain import day_words
 
 WORDS = {
@@ -25,6 +26,7 @@ def rows(person):
     state = report.load_state(person)
     brokers = state.get('brokers') or {}
     found = []
+    first = hh.first_name(person['name'])
     for request in (state.get('requests') or {}).values():
         if not isinstance(request, dict):
             continue
@@ -34,7 +36,16 @@ def rows(person):
             'broker': broker.get('name') or key, 'status': WORDS.get(request.get('state'), request.get('state', '')),
             'sent': _when(request.get('sent_at')), 'sent_at': request.get('sent_at') or 0,
             'to': broker.get('email', ''), 'subject': request.get('subject', ''), 'letter': request.get('body', ''),
-            'via_form': request.get('via') == 'form',
+            'via_form': request.get('via') == 'form', 'chip': chips.chip(chips.letter_chip(request.get('state', ''), request.get('via', ''))),
+            'sentence': chips.letter_sentence(request, first), 'company': companies.for_broker(state, key),
         })
     found.sort(key=lambda row: (-row['sent_at'], row['broker'].casefold()))
     return found
+
+
+def summary(rows):
+    """How many rows sit on each chip, in the chips' order, and the one line that says how many are deleted."""
+    counts = [{'chip': chips.chip(key), 'count': sum(1 for row in rows if row['chip']['key'] == key)} for key, _, _ in chips.CHIPS]
+    deleted = next(item['count'] for item in counts if item['chip']['key'] == chips.DELETED)
+    return {'counts': counts, 'total': len(rows), 'deleted': deleted,
+            'percent': round(100 * deleted / len(rows)) if rows else 0}

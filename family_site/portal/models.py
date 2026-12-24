@@ -62,6 +62,13 @@ class Job(models.Model):
     person_slug = models.CharField(max_length=60)
     state = models.CharField(max_length=10, default='running')
     log = models.TextField(blank=True, default='')
+    # The step the run is on (1-based), how many steps it has, and their labels as a JSON list, kept as the run goes so
+    # the page names its steps without reading them back out of the printout in `log`.
+    step = models.PositiveSmallIntegerField(default=0)
+    step_count = models.PositiveSmallIntegerField(default=0)
+    step_labels = models.TextField(blank=True, default='[]')
+    # What stopped a failed run, as the letters tool or the site worded it. The page turns it into a plain sentence.
+    reason = models.TextField(blank=True, default='')
     started_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name='+')
     created = models.DateTimeField(auto_now_add=True)
     finished = models.DateTimeField(null=True, blank=True)

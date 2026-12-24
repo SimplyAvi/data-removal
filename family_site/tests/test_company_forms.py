@@ -115,7 +115,7 @@ class RecordAFormJourneyTests(FormsCase):
         page = self.text(self.sam, forms_page)
         tool_page = (Path(self.maria['home']) / 'outbox' / 'forms.html').read_text(encoding='utf-8')
         their_form = re.search(r'<a class="go" href="([^"]+)"[^>]*>Open their form</a>', tool_page).group(1)
-        self.assertIn('<strong>' + CARRIER + '</strong>', page)
+        self.assertIn('class="co-name" aria-label="About ' + CARRIER + '">' + CARRIER + '</button>', page)
         self.assertIn('reference ' + self.form['ref'], page)
         self.assertIn('href="' + their_form + '"', page)
         self.assertIn(html.escape(self.form['body']), page)
@@ -159,8 +159,8 @@ class MarkAFormJourneyTests(FormsCase):
         self.assertIn('No forms wait for Maria.', after)
         self.assertNotIn('form to fill in', self.text(self.sam, '/'))
         history = html.unescape(self.text(self.sam, '/people/%s/history/' % self.maria_slug))
-        self.assertIn('their only form demands ID', history)
-        self.assertIn('on hold, no email follow-up', history)
+        self.assertIn('Its only form asks for an ID document', history)
+        self.assertIn('On hold: its form needs a person', history)
         self.assertEqual(mail.outbox, [])
         self.assertFalse((self.account / '.fuck_data_brokers').exists(), 'the letters tool used its default folder')
 
@@ -191,7 +191,7 @@ class EmailedCompanyFormTests(FormsCase):
         equifax = self.answered_a_letter('Equifax Information', BOUNCE)
         forms_page = re.search(r'<a href="([^"]+)">3 forms to fill in</a>', self.text(self.sam, '/')).group(1)
         opening, *cards = html.unescape(self.text(self.sam, forms_page)).split('<div class="card">')
-        card = {re.search(r'<strong>(.*?)</strong>', each).group(1): each for each in cards}
+        card = {re.search(r'class="co-name"[^>]*>(.*?)</button>', each).group(1): each for each in cards}
         self.assertEqual(sorted(card), ['Acxiom LLC', 'Equifax Information Services LLC', CARRIER])
         self.assertIn('reference ' + acxiom, card['Acxiom LLC'])
         self.assertIn('reference ' + equifax, card['Equifax Information Services LLC'])
@@ -241,7 +241,7 @@ class EmailedCompanyFormTests(FormsCase):
         self.assertEqual([item for item in state.get('mail', []) if item['ref'] == equifax], [])
         self.assertNotIn('reference ' + equifax, after)
         self.assertIn('reference ' + self.form['ref'], after)
-        self.assertIn('their only form demands ID', html.unescape(self.text(self.sam, '/people/%s/history/' % self.maria_slug)))
+        self.assertIn('Its only form asks for an ID document', html.unescape(self.text(self.sam, '/people/%s/history/' % self.maria_slug)))
         self.assertEqual(mail.outbox, [])
 
 

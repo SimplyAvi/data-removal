@@ -1,17 +1,22 @@
 {% extends "base.html" %}
+{% load broker_search %}
 {% block hero_title %}What was sent for {{ person.name }}{% endblock %}
-{% block hero_text %}Every letter sent in this person's name, and what each company answered. Nothing here needs you unless a letter says so.{% endblock %}
+{% block hero_text %}Every company the site wrote to in {{ first }}'s name, and where each request stands. Only rows marked Needs you ask anything of you.{% endblock %}
 {% block content %}
-<p class="muted">Each row is a broker, what the letters tool did and when. Open a row to read the letter that was sent. "They say deleted" is the broker's word, not proof.</p>
-{% for row in rows %}
-<div class="card"><div class="row"><strong>{{ row.broker }}</strong><span class="pill">{{ row.status }}</span></div>
-<p class="muted">{% if row.sent %}Sent {{ row.sent }}{% if row.to %} to {{ row.to }}{% endif %}{% elif row.via_form %}A web form to fill in{% else %}Not sent yet{% endif %}</p>
-{% if row.letter %}<details><summary>{{ row.subject|default:"The letter" }}</summary><pre class="log">{{ row.letter }}</pre></details>{% endif %}</div>
-{% empty %}<p class="muted">Nothing was sent yet.</p>{% endfor %}
+{% if rows %}<div class="card"><p class="headline">{{ summary.deleted }} of {{ summary.total }} say deleted</p>
+<div class="meter" role="img" aria-label="{{ summary.deleted }} of {{ summary.total }} say deleted"><span style="width:{{ summary.percent }}%"></span></div>
+<div class="tally">{% for item in summary.counts %}{% if item.count %}<span class="chip {{ item.chip.tone }}">{{ item.count }} {{ item.chip.words|lower }}</span>{% endif %}{% endfor %}</div>
+<p class="muted">Deleted is the company's own word. Step 4 on {{ first }}'s page checks the people-search sites with a fresh search, for proof.</p></div>
+<div class="card fchips"><input type="radio" name="fc" id="fc-all" checked><div class="row2"><label class="fc" for="fc-all">All {{ summary.total }}</label>
+{% for item in summary.counts %}{% if item.count %}<input type="radio" name="fc" id="fc-{{ item.chip.key }}"><label class="fc" for="fc-{{ item.chip.key }}">{{ item.chip.words }} {{ item.count }}</label>{% endif %}{% endfor %}</div>
+<ul class="cos">{% for row in rows %}<li class="r c-{{ row.chip.key }}"><span class="ini" aria-hidden="true">{{ row.broker|slice:":1" }}</span><div class="who2"><strong>{% company row.company %}</strong><p>{{ row.sentence }}</p></div><span class="chip {{ row.chip.tone }}">{{ row.chip.words }}</span>
+{% if row.letter %}<details class="more"><summary>Read the letter that was sent</summary><div class="paper"><div class="paper-head">{% if row.to %}<span>To: {{ row.to }}</span>{% endif %}{% if row.subject %}<span>Subject: {{ row.subject }}</span>{% endif %}</div>{{ row.letter }}</div></details>{% endif %}
+{% if row.chip.key == 'needs' and row.via_form %}<p class="more"><a href="{% url 'forms' person.slug %}">Open the forms page</a></p>{% endif %}</li>{% endfor %}</ul></div>
+{% else %}<div class="card"><p>Nothing was sent yet.</p></div>{% endif %}
 {% if stops %}<h2>Stop requests to companies that called, texted or mailed</h2>
 {% for item in stops %}<div class="card"><div class="row"><strong>{{ item.company }}</strong><span class="pill">{{ item.outcome_words }}</span></div>{% if item.answer %}<p class="muted">{% if item.answer == "stopped" %}It stopped.{% else %}It is still coming.{% endif %}</p>{% endif %}
 <p class="muted">{% if item.outcome == 'email' %}Emailed {{ item.sent_to }} on {{ item.sent_on|date:"F j, Y" }}{% else %}Letter made on {{ item.sent_on|date:"F j, Y" }}{% endif %} · follow up on {{ item.follow_up_on|date:"F j, Y" }}</p>
-<details><summary>{{ item.subject }}</summary><pre class="log">{{ item.body }}</pre></details>
+<details><summary>{{ item.subject }}</summary><div class="paper">{{ item.body }}</div></details>
 {% if item.outcome == 'letter' %}<p><a href="{% url 'contact_letter' person.slug item.pk %}">Open the letter to print</a></p>{% endif %}</div>{% endfor %}{% endif %}
 <p class="muted">What each broker lists about this person, with where and when it was found: <a href="{% url 'searches' person.slug %}">every broker search</a>.</p>
 {% endblock %}

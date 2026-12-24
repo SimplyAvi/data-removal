@@ -160,7 +160,7 @@ class RoutePerListing(RemovalCase):
     def test_a_site_neither_tool_reaches_shows_its_own_opt_out_link_and_a_form_sheet(self):
         self.found(fastbackgroundcheck='listed')
         page = self.sam.get('/people/%s/' % self.maria_slug).content.decode()
-        for words in ('FastBackgroundCheck', 'A form sheet, filled in by hand', 'https://www.fastbackgroundcheck.com/optout',
+        for words in ('FastBackgroundCheck', 'Not sent yet', 'https://www.fastbackgroundcheck.com/optout',
                       'I submitted it', 'Name: Maria Rivera', 'https://www.fastbackgroundcheck.example/maria-rivera/fastbackgroundcheck'):
             self.assertIn(words, page)
 
@@ -258,7 +258,8 @@ class RecheckAfterThirtyDays(RemovalCase):
             self.later(30 * round_)
             self.found(self.today, round_ + 1, radaris='listed')
         self.assertEqual(self.row('radaris').state, 'needs_person')
-        self.assertContains(self.sam.get('/people/%s/' % self.maria_slug), 'Ask Radaris yourself, on its own opt-out page: <a href="https://radaris.com/control-privacy"')
+        self.assertContains(self.sam.get('/people/%s/' % self.maria_slug), 'Open its opt-out page</a>')
+        self.assertContains(self.sam.get('/people/%s/' % self.maria_slug), '<a href="https://radaris.com/control-privacy"')
         self.found(self.today, 9, radaris='not_listed')
         self.assertEqual(self.row('radaris').state, 'gone')
 

@@ -2,6 +2,7 @@
 
 import contextlib
 import io
+import json
 import threading
 from pathlib import Path
 
@@ -81,7 +82,8 @@ def update_details_steps(person):
 
 def start(kind, person_slug, steps, user, quiet=False):
     """Create the job and run it. In tests it runs inline, so the result is there when this returns."""
-    job = Job.objects.create(kind=kind, person_slug=person_slug, started_by=user)
+    job = Job.objects.create(kind=kind, person_slug=person_slug, started_by=user, step_count=len(steps),
+                             step_labels=json.dumps([label for label, _ in steps]))
     if getattr(settings, 'JOBS_INLINE', False):
         run(job.pk, steps, quiet)
     else:
@@ -117,6 +119,7 @@ def run(job_id, steps, quiet=False):
             _running.job_id = job_id
             failed = ''
             for number, (label, action) in enumerate(steps, 1):
+                Job.objects.filter(pk=job_id).update(step=number)
                 _append(job_id, 'Step ' + str(number) + ' of ' + str(len(steps)) + ': ' + label + '\n')
                 shown = io.StringIO()
                 try:
@@ -130,7 +133,7 @@ def run(job_id, steps, quiet=False):
                 if failed:
                     _append(job_id, 'Stopped: ' + failed + '\n')
                     break
-            Job.objects.filter(pk=job_id).update(state='failed' if failed else 'done', finished=timezone.now())
+            Job.objects.filter(pk=job_id).update(state='failed' if failed else 'done', finished=timezone.now(), reason=failed)
     finally:
         _running.job_id = None
         if not getattr(settings, 'JOBS_INLINE', False):

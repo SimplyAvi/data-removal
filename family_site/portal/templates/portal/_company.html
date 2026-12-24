@@ -1,0 +1,10 @@
+{% if company.website or company.privacy or company.registry or company.based or company.others %}<span class="co"><button type="button" class="co-name" aria-label="About {{ company.name }}">{{ company.name }}</button><span class="co-card" role="note">
+<strong class="co-title">{{ company.name }}</strong>
+{% if company.based %}<span class="co-line">Based in {{ company.based }}</span>{% endif %}
+{% if company.others %}<span class="co-line">Also called {{ company.others|join:", " }}</span>{% endif %}
+{% if company.website or company.privacy %}<span class="co-links">{% if company.website %}<a href="{{ company.website }}" target="_blank" rel="noopener noreferrer">Website: {{ company.host }}</a>{% endif %}{% if company.privacy %}<a href="{{ company.privacy }}" target="_blank" rel="noopener noreferrer">Privacy and opt-out page</a>{% endif %}</span>{% endif %}
+{% if company.registry %}<span class="co-reg"><em>What California's data broker registry says</em>
+<span class="co-line">{% if company.registry.collects %}Collects {{ company.registry.collects|join:", " }}.{% else %}Lists no sensitive data it collects.{% endif %}</span>
+<span class="co-line">{% if company.registry.shared %}Shared data in the past year with {{ company.registry.shared|join:", " }}.{% else %}Lists no sharing with governments, law enforcement or AI makers in the past year.{% endif %}</span>
+<span class="co-line">{% if company.registry.asked %}In 2024 it got {{ company.registry.asked }} deletion request{{ company.registry.asked|pluralize }}: {{ company.registry.whole }} done in full, {{ company.registry.part }} in part, {{ company.registry.denied }} denied{% if company.registry.median_days is not None %}. It took a median of {{ company.registry.median_days }} day{{ company.registry.median_days|pluralize }}{% endif %}.{% else %}It reports no deletion requests for 2024.{% endif %}</span></span>{% else %}<span class="co-line muted">Not on California's registry, so the state has nothing more on it.</span>{% endif %}
+</span></span>{% else %}{{ company.name }}{% endif %}

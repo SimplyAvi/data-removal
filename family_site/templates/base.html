@@ -6,18 +6,24 @@
 <title>{% block title %}Family removal{% endblock %}</title>
 {% block head %}{% endblock %}
 <style>
+  /* The headings and big numbers use Nunito, which the site serves itself (portal/fonts, SIL Open Font License); everything
+     else is the device's own type. The page loads no script and nothing from another site. */
+  @font-face { font-family: "Nunito"; src: url("/fonts/nunito.ttf") format("truetype"); font-weight: 200 1000; font-display: swap; }
   /* Harbor: a navy side menu, a sea-blue welcome band, white cards with coloured icon bubbles and an orange next-step box.
      The page loads no script, image or font, so the icons are inline and every press is a link, a form or a fold-out. */
   :root { color-scheme: light dark; --ink:#13202d; --muted:#5b6b7b; --line:#e3e9f0; --bg:#eef3f8; --card:#ffffff; --soft:#f4f7fb; --accent:#1d6fa5; --ok:#138a5e; --bad:#c2333d; --warn:#b26a00;
     --accent-bg:#e0effa; --ok-bg:#dcf5ea; --warn-bg:#fff0d6; --bad-bg:#fde4e6; --track:#e6ecf2; --chip:#eef2f6; --chip-ink:#3b4a59; --btn:#1d6fa5; --field:#ffffff;
-    --shadow:0 1px 2px rgba(16,32,48,.06), 0 8px 24px rgba(16,32,48,.06); --hero-muted:#d6e7f5; --shot-top:#4f8fc0; --shot-bot:#2c6c9c; --ptop:#ffffff; }
+    --shadow:0 1px 2px rgba(16,32,48,.06), 0 8px 24px rgba(16,32,48,.06); --hero-muted:#d6e7f5; --shot-top:#4f8fc0; --shot-bot:#2c6c9c; --ptop:#ffffff; --head:Nunito, system-ui, -apple-system, "Segoe UI", sans-serif; --paper:#fffdf8; --paper-ink:#2a2620; --paper-line:#e9e1cf; }
   @media (prefers-color-scheme: dark) { :root { --ink:#e6eef6; --muted:#9db0c2; --line:#223548; --bg:#0b1622; --card:#12212f; --soft:#172a3b; --accent:#6db6e8; --ok:#5fd3a2; --bad:#f2878e; --warn:#f2b45a;
     --accent-bg:#17324a; --ok-bg:#12332a; --warn-bg:#3a2d12; --bad-bg:#3b1f24; --track:#223548; --chip:#1c3043; --chip-ink:#c4d3e0; --btn:#2a7db3; --field:#0e1b28;
-    --shadow:0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.25); --shot-top:#2c5f88; --shot-bot:#1c4568; --ptop:#0f1d2b; } }
+    --shadow:0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.25); --shot-top:#2c5f88; --shot-bot:#1c4568; --ptop:#0f1d2b; --paper:#f4efe3; --paper-ink:#2a2620; --paper-line:#d8cfba; } }
   * { box-sizing: border-box; }
-  body { font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); margin: 0; }
+  body { font: 16.5px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); margin: 0; }
   a { color: var(--accent); }
-  h1 { font-size: 1.9rem; line-height: 1.15; margin: 0 0 .4rem; letter-spacing: -.01em; } h2 { font-size: 1.15rem; margin: 1.6rem 0 .5rem; }
+  h1, h2, h3 { font-family: var(--head); }
+  h1 { font-size: 1.9rem; line-height: 1.15; margin: 0 0 .4rem; letter-spacing: -.01em; } h2 { font-size: 1.2rem; margin: 1.6rem 0 .5rem; }
+  /* About 70 characters a line: long prose never runs the width of a wide screen. */
+  .card p, .callout p, .next p, .body > p { max-width: 70ch; }
   .ico { width: 1.25rem; height: 1.25rem; flex: none; }
   .frame { display: grid; grid-template-columns: 250px minmax(0, 1fr); min-height: 100vh; }
   .frame > main { min-width: 0; padding: 0 0 2.5rem; }
@@ -212,6 +218,58 @@
   .trust { display: grid; grid-template-columns: 3.8rem minmax(0, 1fr); gap: 1.1rem; align-items: start; } .trust .bub { width: 3.8rem; height: 3.8rem; border-radius: 18px; }
   .trust ul { margin: .4rem 0 0; padding-left: 1.2rem; color: var(--muted); } .trust li { margin: .2rem 0; }
   .code6 input { font-size: 1.6rem; letter-spacing: .5rem; text-align: center; font-weight: 800; }
+
+
+  /* Status chips: one set of five for the whole site (portal/chips.py). Words only, never colour alone. */
+  .chip { font-size: .85rem; } .chip.idle { background: var(--chip); color: var(--chip-ink); }
+  .chip::before { content: ""; width: .55rem; height: .55rem; border-radius: 50%; background: currentColor; flex: none; }
+  .chip.ok::before { content: "\2713"; width: auto; height: auto; background: none; font-size: .8em; line-height: 1; }
+  .chip.bad::before { content: "!"; width: auto; height: auto; background: none; font-weight: 900; line-height: 1; }
+  .chip.idle::before { background: none; border: 2px solid currentColor; width: .5rem; height: .5rem; }
+
+  /* The progress box on the sending page: a big count, a meter, then the steps in the order they happen. */
+  .progress { display: grid; gap: 1rem; }
+  .progress .count { display: flex; align-items: baseline; justify-content: space-between; gap: .8rem 1.2rem; flex-wrap: wrap; }
+  .progress .count b { font: 800 3rem/1 var(--head); font-variant-numeric: tabular-nums; letter-spacing: -.02em; } .progress .count span.unit { font-size: 1.15rem; margin-left: .4rem; color: var(--muted); }
+  .meter { height: .9rem; border-radius: 999px; background: var(--track); overflow: hidden; } .meter span { display: block; height: 100%; border-radius: 999px; background: var(--ok); }
+  .meter.stopped span { background: var(--warn); }
+  ol.stages { list-style: none; margin: 0; padding: 0; display: grid; gap: .1rem; }
+  ol.stages li { display: grid; grid-template-columns: 2.2rem minmax(0, 1fr); gap: .8rem; padding: .55rem 0; position: relative; }
+  ol.stages li + li::before { content: ""; position: absolute; left: 1.05rem; top: -.5rem; height: 1rem; width: 2px; background: var(--line); }
+  ol.stages .n { width: 2.2rem; height: 2.2rem; border-radius: 50%; display: flex; align-items: center; justify-content: center; font: 800 1rem var(--head); background: var(--chip); color: var(--chip-ink); }
+  ol.stages li.done .n { background: var(--ok); color: #fff; } ol.stages li.current .n { background: var(--warn); color: #fff; box-shadow: 0 0 0 5px var(--warn-bg); } ol.stages li.stopped .n { background: var(--bad); color: #fff; box-shadow: 0 0 0 5px var(--bad-bg); }
+  ol.stages b { display: block; } ol.stages small { color: var(--muted); font-size: .9rem; display: block; }
+  ol.stages li.waiting b { color: var(--muted); font-weight: 600; }
+
+  /* One row per company: initial, name, the dated sentence, and the chip. */
+  ul.cos { list-style: none; margin: 0; padding: 0; } ul.cos > li { display: grid; grid-template-columns: 2.4rem minmax(0, 1fr) auto; gap: .2rem .9rem; align-items: start; padding: .8rem 0; border-top: 1px solid var(--line); }
+  ul.cos > li:first-child { border-top: 0; }
+  .ini { width: 2.4rem; height: 2.4rem; border-radius: 12px; background: var(--accent-bg); color: var(--accent); display: flex; align-items: center; justify-content: center; font: 800 1.05rem var(--head); }
+  ul.cos .who2 { min-width: 0; } ul.cos .who2 p { margin: .1rem 0 0; color: var(--muted); }
+  ul.cos .more { grid-column: 2 / -1; }
+  ul.cos li.hide { display: none; }
+  /* Filter chips: one radio each; :has() hides the rows that are on another chip. */
+  .fchips input { position: absolute; opacity: 0; pointer-events: none; } .fchips .row2 { display: flex; gap: .5rem; flex-wrap: wrap; margin: .6rem 0 .4rem; }
+  .fchips label.fc { margin: 0; cursor: pointer; border: 1.5px solid var(--line); border-radius: 999px; padding: .15rem .9rem; font-weight: 700; background: var(--card); font-size: .9rem; }
+  .fchips:has(input:focus-visible) .row2 { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 18px; }
+  .fchips:has(#fc-all:checked) label[for=fc-all], .fchips:has(#fc-not_sent:checked) label[for=fc-not_sent], .fchips:has(#fc-requested:checked) label[for=fc-requested], .fchips:has(#fc-progress:checked) label[for=fc-progress], .fchips:has(#fc-deleted:checked) label[for=fc-deleted], .fchips:has(#fc-needs:checked) label[for=fc-needs] { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); }
+  .fchips:has(#fc-not_sent:checked) li.r:not(.c-not_sent), .fchips:has(#fc-requested:checked) li.r:not(.c-requested), .fchips:has(#fc-progress:checked) li.r:not(.c-progress), .fchips:has(#fc-deleted:checked) li.r:not(.c-deleted), .fchips:has(#fc-needs:checked) li.r:not(.c-needs) { display: none; }
+  .tally { display: flex; gap: .5rem 1rem; flex-wrap: wrap; align-items: center; margin: .2rem 0; }
+  .headline { font: 800 1.6rem/1.2 var(--head); margin: 0; }
+
+  /* The letter that was sent, on paper. */
+  .paper { background: var(--paper); color: var(--paper-ink); border: 1px solid var(--paper-line); border-radius: 6px; padding: 1.2rem 1.5rem; margin: .6rem 0; font: 1.05rem/1.7 Georgia, "Times New Roman", serif; white-space: pre-wrap; overflow-wrap: anywhere; max-width: 42rem; box-shadow: 0 2px 10px rgba(60,40,0,.08); }
+
+  /* A company's name opens its card on hover, tap or keyboard focus: no script, only :hover and :focus-within. */
+  .co { position: relative; display: inline-block; } .co-name { all: unset; cursor: pointer; font-weight: 700; border-bottom: 2px dotted var(--accent); }
+  .co-name:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+  .co-card { display: none; position: absolute; z-index: 20; left: 0; top: 100%; width: min(24rem, 80vw); padding: .9rem 1rem; margin-top: .35rem; background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 12px 34px rgba(16,32,48,.22); font-weight: 400; font-size: .92rem; line-height: 1.5; text-align: left; white-space: normal; }
+  .co:hover .co-card, .co:focus-within .co-card { display: grid; gap: .45rem; }
+  .co-card::before { content: ""; position: absolute; left: 0; right: 0; top: -.5rem; height: .5rem; }
+  .co-title { font: 800 1.05rem var(--head); } .co-line { display: block; } .co-links { display: flex; gap: .4rem 1rem; flex-wrap: wrap; } .co-links a { font-weight: 700; }
+  .co-reg { display: grid; gap: .25rem; border-top: 1px solid var(--line); padding-top: .5rem; } .co-reg em { font-style: normal; font-weight: 800; font-size: .78rem; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+  .paper-head { display: grid; gap: .1rem; padding-bottom: .6rem; margin-bottom: .8rem; border-bottom: 1px solid var(--paper-line); font: .9rem system-ui, sans-serif; color: #6b6354; white-space: normal; }
+  details.tech { margin-top: .4rem; } details.tech > summary { color: var(--muted); font-size: .9rem; } details.tech pre.log { font-size: .8rem; max-height: 24rem; }
 
   @media (max-width: 62rem) { .stats, .grid4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cols, .pub .hero.big, .grid3 { grid-template-columns: minmax(0, 1fr); } .how .tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 46rem) {

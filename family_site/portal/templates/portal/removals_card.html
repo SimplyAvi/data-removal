@@ -1,23 +1,21 @@
-{% load broker_search %}{% if rows %}<style>#removals .listing { border-left: 3px solid var(--accent); padding-left: 0.8rem; margin: 0.8rem 0; } #removals .url { overflow-wrap: anywhere; }</style>
+{% load broker_search %}{% if rows %}
 <div class="card" id="removals">
 <p style="margin-top:0"><strong>{{ counts.gone }} of {{ counts.found }} gone.</strong> {{ counts.found }} listing{{ counts.found|pluralize }} found, {{ counts.sent }} removal{{ counts.sent|pluralize }} sent, {{ counts.still }} still listed.</p>
 <div class="bar2" role="img" aria-label="{{ counts.gone }} of {{ counts.found }} listings gone"><span class="seg-ok" style="width:{% widthratio counts.gone counts.found 100 %}%"></span><span class="seg-bad" style="width:{% widthratio counts.still counts.found 100 %}%"></span></div>
 <p class="muted">Each site the search found them on gets a removal. {{ days }} days after it goes out, the site is searched again. A listing no longer shown is gone, with a saved page as proof. One still shown has its removal sent again, up to {{ max_resends }} more times, and then needs a person.{% if counts.needs_person %} <strong class="bad">{{ counts.needs_person }} of the still listed need{{ counts.needs_person|pluralize:"s," }} a person.</strong>{% endif %}</p>
 {% if due and may_search %}<form method="post" action="{% url 'removal_recheck' person.slug %}">{% csrf_token %}<button>Search again the {{ due|length }} listing{{ due|length|pluralize }} due now</button></form>{% endif %}
-{% for item in rows %}<div class="listing" id="removal-{{ item.row.site_key }}">
-<div class="row"><strong>{{ item.row.site_name }}</strong><span class="pill {% if item.row.state == 'gone' %}ok{% elif item.row.state == 'still_listed' or item.row.state == 'needs_person' %}bad{% endif %}">{{ item.state }}</span></div>
-<p>Route: {{ item.route }}.{% if item.row.sent_on %} Removal sent {{ item.row.sent_on|date:"F j" }}{% if item.row.sends > 1 %} ({{ item.row.sends }} times){% endif %}.{% endif %}{% if item.row.recheck_on %} Searched again on {{ item.row.recheck_on|date:"F j" }}.{% endif %}</p>
-{% if item.row.state == 'gone' %}<p><strong class="ok">Gone on {{ item.row.gone_on|date:"F j" }}.</strong> {{ item.row.detail }}
-{% if item.snapshot %}<a href="{% url 'search' person.slug item.snapshot.0 %}">The search that proved it</a>{% if item.snapshot.1 %} · <a href="{% url 'search_copy' person.slug item.snapshot.0 item.snapshot.1 %}">Picture of the page</a>{% endif %}{% if item.snapshot.2 %} · <a href="{% url 'search_copy' person.slug item.snapshot.0 item.snapshot.2 %}">Saved copy of the page</a>{% endif %}{% endif %}</p>
-{% elif item.row.detail %}<p class="muted">{{ item.row.detail }}</p>{% endif %}
-{% if item.row.listing_url and item.row.state != 'gone' %}<p class="url muted">Listing: <a href="{{ item.row.listing_url }}" rel="noopener noreferrer" target="_blank">{{ item.row.listing_url }}</a></p>{% endif %}
+<ul class="cos">{% for item in rows %}<li id="removal-{{ item.row.site_key }}"><span class="ini" aria-hidden="true">{{ item.row.site_name|slice:":1" }}</span><div class="who2"><strong>{% company item.company %}</strong><p>{{ item.sentence }}{% if item.tries %} This is try {{ item.tries }}.{% endif %}</p></div><span class="chip {{ item.chip.tone }}">{{ item.chip.words }}</span>
+<div class="more">
+{% if item.row.state == 'gone' %}{% if item.snapshot %}<p><a href="{% url 'search' person.slug item.snapshot.0 %}">See the proof</a>{% if item.snapshot.1 %} · <a href="{% url 'search_copy' person.slug item.snapshot.0 item.snapshot.1 %}">Picture of the page</a>{% endif %}{% if item.snapshot.2 %} · <a href="{% url 'search_copy' person.slug item.snapshot.0 item.snapshot.2 %}">Saved copy of the page</a>{% endif %}</p>{% endif %}
+{% elif item.row.detail and item.row.state != 'needs_person' %}<p class="muted">{{ item.row.detail }}</p>{% endif %}
+{% if item.row.listing_url and item.row.state != 'gone' %}<p><a href="{{ item.row.listing_url }}" rel="noopener noreferrer" target="_blank">See the listing</a></p>{% endif %}
 {% if item.row.route == 'pass' and item.waiting_pass %}<p class="muted">{% if pass_note == 'ready' %}The people-search pass fills in {{ item.row.site_name }}'s form. It sends this removal in its next run, or now with the button below.{% elif pass_note == 'first_run' %}The people-search pass fills in {{ item.row.site_name }}'s form, but its first run is done by hand, in a terminal, so any CAPTCHA can be solved. It sends this removal after that.{% else %}The people-search pass is not installed on this computer, so nothing sends this removal yet.{% endif %}</p>
 {% if manage and may_search and pass_note != 'not_installed' %}<form method="post" action="{% url 'removal_pass' person.slug %}">{% csrf_token %}<input type="hidden" name="removal" value="{{ item.row.pk }}"><button class="plain">Send it through the pass now</button></form>{% endif %}{% endif %}
-{% if item.row.state == 'needs_person' %}<p>Ask {{ item.row.site_name }} yourself, on its own opt-out page: <a href="{{ item.site.optout }}" rel="noopener noreferrer" target="_blank">{{ item.site.optout }}</a></p>{% endif %}
+{% if item.row.state == 'needs_person' %}<p><a href="{{ item.site.optout }}" rel="noopener noreferrer" target="_blank">Open its opt-out page</a></p>{% endif %}
 {% if item.waiting_form %}<details{% if item.row.state == 'still_listed' %} open{% endif %}><summary>The form sheet for {{ item.row.site_name }}</summary>
 <p>Neither tool reaches this site, so its own form takes the request. Open it, fill it in with the details below, then press I submitted it.</p>
-<p><a href="{{ item.site.optout }}" rel="noopener noreferrer" target="_blank">{{ item.site.optout }}</a></p>
-<ul><li>Name: {{ person.name }}</li><li>Place: {{ person.city }}, {{ person.state }}</li>{% if item.row.listing_url %}<li>The listing to remove: {{ item.row.listing_url }}</li>{% endif %}</ul>
+<p><a href="{{ item.site.optout }}" rel="noopener noreferrer" target="_blank">Open its opt-out page</a></p>
+<ul><li>Name: {{ person.name }}</li><li>Place: {{ person.city }}, {{ person.state }}</li>{% if item.row.listing_url %}<li>The listing to remove: <a href="{{ item.row.listing_url }}" rel="noopener noreferrer" target="_blank">See the listing</a></li>{% endif %}</ul>
 {% if manage and may_search %}<form method="post" action="{% url 'removal_submitted' person.slug %}">{% csrf_token %}<input type="hidden" name="removal" value="{{ item.row.pk }}"><button>I submitted it</button></form>{% endif %}</details>{% endif %}
-</div>{% endfor %}
+</div></li>{% endfor %}</ul>
 </div>{% endif %}
