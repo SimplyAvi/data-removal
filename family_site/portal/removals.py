@@ -397,7 +397,7 @@ def _origin(address):
 
 
 def rows(person):
-    """What the person's page shows for each listing: its chip, dated sentence, route and what happens next."""
+    """What the person's page shows for each listing: its chip, dated sentence and what happens next."""
     refresh(person)
     first = hh.first_name(person['name'])
     shown = []

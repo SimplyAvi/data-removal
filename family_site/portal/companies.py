@@ -2,7 +2,8 @@
 called, and what the California data broker registry says it reports.
 
 The registry facts are the company's own answers to the state (data/ca_registry.json, made by data/make_ca_registry.py);
-a company the registry does not list shows only its website and opt-out page. Nothing is guessed from a name.
+a company the registry does not list shows its website, its opt-out page and a line on what kind of company it is, taken from
+the letters tool's own record of where it came from. Nothing is guessed from a name.
 """
 
 import functools
@@ -18,8 +19,9 @@ SUFFIXES = {'inc', 'llc', 'lp', 'llp', 'ltd', 'corp', 'corporation', 'co', 'comp
 
 
 # One plain line on what each company does, written from what the company says about itself, for the companies this site is
-# most likely to name. Any other company the letters tool or the registry lists gets the general line below, which is true of
-# every data broker; a company in neither list gets no line, because nothing is guessed from a name.
+# most likely to name. Any other company gets the line for its kind, chosen from the letters tool's
+# source field (registry and reported brokers, platforms, phone companies); one added by hand gets none, because nothing is
+# guessed from a name.
 DOES = {
     'fastpeoplesearch': 'A free people-search website that lists names, ages, addresses and phone numbers.',
     'truepeoplesearch': 'A free people-search website that lists names, ages, addresses and phone numbers.',
