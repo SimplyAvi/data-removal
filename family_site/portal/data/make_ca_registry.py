@@ -32,7 +32,7 @@ def main(path):
                 return index
         raise SystemExit('The registry changed its columns: ' + ' '.join(words))
 
-    id_, name, dba, site = 0, find('data broker name'), find('doing business as'), find('primary website', after=3)
+    id_, name, dba, site = find('broker id'), find('data broker name'), find('doing business as'), find('primary website', after=3)
     privacy, city, state, country = find('how consumers can exercise'), find('city'), find('data broker state'), find('country')
     collects = [(find('collects', word), label) for word, label in COLLECTS]
     shared = [(find('shared or sold', word), label) for word, label in SHARED]
