@@ -212,8 +212,7 @@ def _stop_and_delete(user):
 def _forget_results(people, root):
     """Remove the deleted people's people-search results: their counts in results.json, their own people-search folder
     (the tool's state, journals and encrypted config, for them alone), and from the folder every pass shared before
-    the split, any record set aside that may be theirs, the encrypted config of everyone who could run and each journal
-    line that may be theirs.
+    the split, whatever of theirs the passes left there (ps_state.forget_shared_leftovers lists it).
     Each person's own results sit under their own folder name, so a namesake's are never touched."""
     slugs = {person['slug'] for person in people}
     results = ps_run.load_results()
@@ -226,4 +225,4 @@ def _forget_results(people, root):
             shutil.rmtree(folder)
     staying = household.load()[0]['people']
     ps_state.forget(people, nobody_left=not staying)
-    ps_state.forget_shared_runs(people, staying)
+    ps_state.forget_shared_leftovers(people, staying)

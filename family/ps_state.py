@@ -14,6 +14,7 @@ for certain is left behind, and the tool then treats that site as never asked fo
 import hashlib
 import json
 import re
+import shutil
 from datetime import datetime
 
 from . import household, paths, ps_config, ps_install
@@ -48,10 +49,42 @@ def shared_config():
     return shared_file().with_name('config.json.enc')
 
 
+def shared_backup():
+    """The copy of the shared state the tool keeps beside it, from before its last save."""
+    return shared_file().with_name('state.json.bak')
+
+
+def shared_checkpoint():
+    """The resume checkpoint the tool keeps beside the shared state: a pass's phase, person index, broker key and the
+    rows it finished. It names no one."""
+    return shared_file().with_name('state.json.checkpoint')
+
+
+def shared_logs():
+    return shared_file().parent / 'logs'
+
+
 def shared_journals():
     """The run journals the tool wrote in the shared folder before the split, one logs/run-<time>.jsonl per pass."""
-    folder = shared_file().parent / 'logs'
+    folder = shared_logs()
     return sorted(folder.glob('run-*.jsonl')) if folder.is_dir() else []
+
+
+def shared_summaries():
+    """The run summary the tool wrote beside each journal, logs/run-<time>.json, with the same result entries."""
+    folder = shared_logs()
+    return sorted(folder.glob('run-*.json')) if folder.is_dir() else []
+
+
+def shared_audits():
+    """The opt-out audit reports the tool wrote in the shared folder, logs/audit-<time>.md."""
+    folder = shared_logs()
+    return sorted(folder.glob('audit-*.md')) if folder.is_dir() else []
+
+
+def shared_snapshots():
+    """The pre-submit page pictures of the tool's submissions, logs/snapshots. Named by site and time, not by person."""
+    return shared_logs() / 'snapshots'
 
 
 def browser_folder():
@@ -195,8 +228,12 @@ def forget(people, nobody_left):
     under their first and last name, a bare "Site" record, which the tool gave whoever its config listed first, and any
     record stamped with their fingerprint, unless the stamp names someone else. No pass reads that copy, so a namesake
     or first person whose copy goes too loses nothing in use. With nobody left, the file goes."""
-    source = set_aside_file()
-    if not source.is_file():
+    _forget_records(set_aside_file(), people, nobody_left)
+
+
+def _forget_records(source, people, nobody_left):
+    """forget() for one copy of the shared state: its records that may be these people's are taken out, or the copy goes."""
+    if not source.is_file() or source.is_symlink():
         return
     if nobody_left:
         source.unlink()
@@ -231,48 +268,106 @@ def _labels(people):
     found = set()
     for person in people:
         try:
-            found.add(label(person))
+            name = label(person).strip()
         except HouseholdError:
             continue
+        # A blank name would match every line of an audit report, so it never counts as anyone's.
+        if name:
+            found.add(name)
     return found
 
 
-def forget_shared_runs(people, staying):
-    """Take these people out of what the passes left in the shared folder before the split. No pass reads it any more:
-    each runs with a config and journals of its own, in its own folder.
+def _mentions(text, name):
+    return re.search(r'(?<!\w)' + re.escape(name) + r'(?!\w)', text, re.IGNORECASE) is not None
 
-    The config goes whole: it is encrypted, so it cannot be cut down to the people in `staying`. A journal keeps its
-    header and end lines, the only ones the tool gives a "type", and each result line whose "person" (lib/logger.js
-    personLabel: first and last name) names someone in `staying` and none of these people. Every other line goes: one
-    naming a deleted person or their namesake, someone no longer in the household record or nobody, and a line a crash
-    cut short. A journal left with no result line goes. A stop that deletes nobody leaves both files as they are."""
+
+def _unlink(file):
+    if file.is_file() and not file.is_symlink():
+        file.unlink()
+
+
+def forget_shared_leftovers(people, staying):
+    """Take these people out of what the passes left in the shared folder before the split. No pass reads any of it
+    any more: each person runs with a config, journals and state of their own, in their own folder.
+
+    The encrypted config goes whole, since it cannot be cut down to the people in `staying`. Each run journal and its
+    run summary keep their header and end lines, and each result line whose "person" (lib/logger.js personLabel: first
+    and last name) names someone in `staying` and none of these people. Every other line goes: one naming a deleted
+    person or their namesake, someone no longer in the household record or nobody, and a line a crash cut short. A
+    journal or summary left with no result line goes. An audit report naming any of these people goes whole. The
+    pre-submit snapshots go whole, as their names carry no person and a page may show one. The resume checkpoint names
+    no one and goes with them. The copy of the state the tool kept before its last save takes the same cut as the set-
+    aside copy. A stop that deletes nobody leaves every file as it is."""
     if not people:
         return
-    config = shared_config()
-    if config.is_file() and not config.is_symlink():
-        config.unlink()
     names = _labels(staying) - _labels(people)
-    for file in shared_journals():
+    deleted = _labels(people)
+    _unlink(shared_config())
+    _unlink(shared_checkpoint())
+    _forget_records(shared_backup(), people, nobody_left=not staying)
+    for file in shared_journals() + shared_summaries():
         if file.is_symlink() or not file.is_file():
             continue
-        lines = file.read_text(encoding='utf-8', errors='replace').splitlines()
-        kept, results = [], 0
-        for text in lines:
-            try:
-                entry = json.loads(text)
-            except ValueError:
-                continue
-            if not isinstance(entry, dict):
-                continue
-            if entry.get('type') in ('run', 'end'):
-                kept.append(text)
-            elif isinstance(entry.get('person'), str) and entry['person'] in names:
-                kept.append(text)
-                results += 1
-        if not results:
-            file.unlink()
-        elif len(kept) != len(lines):
-            paths.private_file(file, '\n'.join(kept) + '\n')
+        if file.suffix == '.json':
+            _cut_summary(file, names)
+        else:
+            _cut_journal(file, names)
+    for file in shared_audits():
+        if file.is_file() and not file.is_symlink():
+            text = file.read_text(encoding='utf-8', errors='replace')
+            if any(_mentions(text, name) for name in deleted):
+                file.unlink()
+    folder = shared_snapshots()
+    if folder.is_dir() and not folder.is_symlink():
+        shutil.rmtree(folder)
+
+
+def _result_kept(entry, names):
+    return isinstance(entry, dict) and isinstance(entry.get('person'), str) and entry['person'] in names
+
+
+def _cut_journal(file, names):
+    lines = file.read_text(encoding='utf-8', errors='replace').splitlines()
+    kept, results = [], 0
+    for text in lines:
+        try:
+            entry = json.loads(text)
+        except ValueError:
+            continue
+        if not isinstance(entry, dict):
+            continue
+        if entry.get('type') in ('run', 'end'):
+            kept.append(text)
+        elif _result_kept(entry, names):
+            kept.append(text)
+            results += 1
+    if not results:
+        file.unlink()
+    elif len(kept) != len(lines):
+        paths.private_file(file, '\n'.join(kept) + '\n')
+
+
+def _cut_summary(file, names):
+    """A run summary is one JSON object: its result buckets are lists of entries, the other fields hold no person."""
+    try:
+        summary = json.loads(file.read_text(encoding='utf-8', errors='replace'))
+    except ValueError:
+        summary = None
+    if not isinstance(summary, dict):
+        file.unlink()
+        return
+    results, kept = 0, {}
+    for bucket, value in summary.items():
+        if isinstance(value, list):
+            entries = [entry for entry in value if _result_kept(entry, names)]
+            results += len(entries)
+            kept[bucket] = entries
+        else:
+            kept[bucket] = value
+    if not results:
+        file.unlink()
+    elif kept != summary:
+        paths.private_file(file, json.dumps(kept, indent=2) + '\n')
 
 
 # The folder lib/browser.js profileDirFor gives persons[index] of a pass's config. Every pass since each person got a

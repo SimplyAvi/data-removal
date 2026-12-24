@@ -174,6 +174,17 @@ class SignUpJourney(Journey):
         journal = [tool_files.HEADER, tool_files.result_line(NIA), tool_files.result_line('Maria Rivera'),
                    tool_files.result_line(ANA), tool_files.end_line(3)]
         tool_files.leave_shared_pass(ps_install.home_dir(), {'run-2026-12-01T15-00-00.jsonl': '\n'.join(journal) + '\n'})
+        # The rest of what that pass left beside them: its run summary, an audit report, a page snapshot, the resume
+        # checkpoint and the copy of the state kept before its last save.
+        logs = ps_install.home_dir() / 'logs'
+        paths.private_file(logs / 'run-2026-12-01T15-00-00.json', tool_files.run_summary(
+            [tool_files.result_line(NIA), tool_files.result_line('Maria Rivera'), tool_files.result_line(ANA)]))
+        paths.private_file(logs / 'audit-2026-12-01T15-00-00.md', tool_files.audit_report([NIA, 'Maria Rivera']))
+        paths.private_file(logs / 'snapshots' / 'Spokeo-2026-12-01T15-00-01-000Z.png', 'a picture of a page')
+        paths.private_file(ps_install.home_dir() / 'state.json.checkpoint', '{"phase":"generic","personIndex":0,"key":"Spokeo","index":3}\n')
+        paths.private_file(ps_install.home_dir() / 'state.json.bak', json.dumps({
+            'optOuts': {'Spokeo|' + NIA: {'lastSuccess': '2026-12-01T10:00:00Z'}, 'Spokeo|Maria Rivera': {'lastSuccess': '2026-12-01T10:00:00Z'}},
+            'scans': {}}))
         # And the browser profile each one's passes used, made by Chrome visiting a people-search page for them.
         browser = Path(ps_config.build([self.person()])['profileDir'])
         profiles = {key: tool_files.PROFILES[key] for key in (
@@ -207,6 +218,11 @@ class SignUpJourney(Journey):
         self.assertEqual(json.loads((ps_install.person_home_path(anas[1]) / 'state.json').read_text()), state)
         self.assertFalse(ps_state.shared_config().exists())
         self.assertEqual(ps_state.shared_journals()[0].read_text().splitlines(), [journal[0], journal[2], journal[4]])
+        self.assertEqual(json.loads(ps_state.shared_summaries()[0].read_text())['succeeded'], [json.loads(tool_files.result_line('Maria Rivera'))])
+        self.assertFalse((logs / 'audit-2026-12-01T15-00-00.md').exists())
+        self.assertFalse(ps_state.shared_snapshots().exists())
+        self.assertFalse(ps_state.shared_checkpoint().exists())
+        self.assertEqual(json.loads(ps_state.shared_backup().read_text())['optOuts'], {'Spokeo|Maria Rivera': {'lastSuccess': '2026-12-01T10:00:00Z'}})
         self.assertEqual(sorted(path.name for path in browser.iterdir()), sorted(
             [profiles['Ana B Hart, 78701, sam.rivera@example.com'], profiles['Maria Rivera, 62701, sam.rivera@example.com, 2175550143']]))
         sam.goto(self.sim.base + ana_b_page)

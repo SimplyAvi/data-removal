@@ -484,6 +484,32 @@ class StopAndDelete(Joining):
         self.assertEqual([file.name for file in ps_state.shared_journals()], ['run-2026-12-01T15-00-00.jsonl'])
         self.assertEqual(ps_state.shared_journals()[0].read_text().splitlines(), [lines[0], lines[2], lines[4], lines[5]])
 
+    def test_the_shared_summaries_audits_snapshots_checkpoint_and_state_copy_keep_only_what_names_the_people_who_stay(self):
+        # Intent (this task's goal): after Stop and delete, the shared folder holds nothing naming the deleted people, so
+        # the run summaries, audit reports, page snapshots, resume checkpoint and state.json.bak a pass left there go or
+        # are cut. Rosa stays and Nia is deleted. A summary naming only Nia goes, one naming Rosa keeps just her entry, an
+        # audit naming Nia goes whole while one naming only Rosa stays, and the snapshots and checkpoint go. The copy of
+        # the state keeps only Rosa's record.
+        from family import ps_install, ps_state
+        rosa_line, nia_line = tool_files.result_line('Rosa Diaz'), tool_files.result_line('Nia Cole')
+        logs = ps_install.home_dir() / 'logs'
+        paths.private_file(logs / 'run-2026-12-01T15-00-00.json', tool_files.run_summary([nia_line, rosa_line]))
+        paths.private_file(logs / 'run-2026-11-01T15-00-00.json', tool_files.run_summary([nia_line]))
+        paths.private_file(logs / 'audit-2026-12-01T15-00-00.md', tool_files.audit_report(['Nia Cole (nia.cole@example.com)', 'Rosa Diaz (omar.diaz@example.com)']))
+        paths.private_file(logs / 'audit-2026-10-01T15-00-00.md', tool_files.audit_report(['Rosa Diaz (omar.diaz@example.com)']))
+        paths.private_file(logs / 'snapshots' / 'Spokeo-2026-12-01T15-00-01-000Z.png', 'a picture of a page naming Nia Cole')
+        paths.private_file(ps_install.home_dir() / 'state.json.checkpoint', '{"phase":"generic","personIndex":0,"key":"Spokeo","index":3}\n')
+        entry = {'lastSuccess': '2026-12-01T10:00:00Z'}
+        paths.private_file(ps_install.home_dir() / 'state.json.bak', json.dumps({
+            'optOuts': {'Spokeo|Nia Cole': entry, 'Spokeo|Rosa Diaz': entry}, 'scans': {}}))
+        self.nia.post('/leave/', {'confirm': 'on'})
+        self.assertEqual([file.name for file in ps_state.shared_summaries()], ['run-2026-12-01T15-00-00.json'])
+        self.assertEqual(json.loads(ps_state.shared_summaries()[0].read_text())['succeeded'], [json.loads(rosa_line)])
+        self.assertEqual([file.name for file in ps_state.shared_audits()], ['audit-2026-10-01T15-00-00.md'])
+        self.assertFalse(ps_state.shared_snapshots().exists())
+        self.assertFalse(ps_state.shared_checkpoint().exists())
+        self.assertEqual(json.loads(ps_state.shared_backup().read_text()), {'optOuts': {'Spokeo|Rosa Diaz': entry}, 'scans': {}})
+
     def test_the_browser_profiles_of_the_deleted_people_go_even_from_older_details_and_the_others_stay(self):
         # A stop removes each deleted person's Chromium profile from the browser folder every pass gives the tool,
         # which holds the history and cookies of the people-search sites visited for them, and Rosa, who stays, keeps

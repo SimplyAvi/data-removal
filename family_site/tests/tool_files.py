@@ -50,6 +50,21 @@ def end_line(succeeded):
                                   'errors': 0, 'dead': 0, 'pendingConfirm': 0, 'unverified': 0}}, separators=(',', ':'))
 
 
+def run_summary(result_lines):
+    """The run summary beside a journal (watcher.js writes it once, after the last broker): the same result entries,
+    in their buckets, with the run's counts and stats. Each entry is a result line's JSON."""
+    entries = [json.loads(line) for line in result_lines]
+    return json.dumps({'runAt': '2026-12-01T15:00:00.000Z', 'succeeded': entries, 'skipped': [], 'notFound': [],
+                       'captchaFailed': [], 'manual': [], 'errors': [], 'dead': [], 'pendingConfirm': [], 'unverified': [],
+                       'genericStats': {'attempted': 4, 'submitted': 1, 'no_form_found': 3, 'error': 0}}, indent=2)
+
+
+def audit_report(people):
+    """An opt-out audit report (lib/audit.js): the people the run was for, on its "Requested by" line."""
+    return '\n'.join(['# Opt-out audit - 2026-12-01', '', '**Requested by:** ' + '; '.join(people),
+                      '**Timestamp:** 2026-12-01T15:04:00.000Z', '', '## Submitted', '', '- Radaris: form submitted'])
+
+
 def leave_shared_pass(folder, journals):
     """Write the config and the journals, {file name: text}, in the shared people-search folder."""
     paths.private_file(folder / 'config.json.enc', json.dumps(ENVELOPE, indent=2))
