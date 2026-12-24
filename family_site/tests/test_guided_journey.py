@@ -148,12 +148,12 @@ class SendingJourney(Journey):
         with contextlib.closing(sqlite3.connect(str(self.sim.home / 'site' / 'db.sqlite3'))) as connection, connection:
             yield connection
 
-    def make_job(self, state, step, reason='', log='Step 3 of 3: Writing and sending the first letters\nSent 2 letters.\n'):
+    def make_job(self, state, step, reason='', log='Step 3 of 3: Writing and sending the first letters\nSent 2 letters.\n', kind='first_letters'):
         labels = json.dumps(['Saving the details in the letters tool', 'Saving the mailbox password in the Keychain', 'Writing and sending the first letters'])
         started = (datetime.utcnow() - timedelta(minutes=10)).strftime('%Y-%m-%d %H:%M:%S')
         with self.database() as db:
             cursor = db.execute('insert into portal_job (kind, person_slug, state, log, step, step_count, step_labels, reason, created) '
-                                'values (?, ?, ?, ?, ?, ?, ?, ?, ?)', ('first_letters', self.maria_slug, state, log, step, 3, labels, reason, started))
+                                'values (?, ?, ?, ?, ?, ?, ?, ?, ?)', (kind, self.maria_slug, state, log, step, 3, labels, reason, started))
             return cursor.lastrowid
 
     def finish_job(self, job, state, reason=''):
@@ -207,6 +207,36 @@ class SendingJourney(Journey):
         self.assertEqual(self.code_boxes_outside_technical_details(sam), 0)
         sam.click('details.tech summary')
         self.assertIn('Sent 2 letters.', sam.inner_text('details.tech pre'))
+
+    def test_a_finished_send_with_a_letter_still_waiting_does_not_say_all_sent(self):
+        sam = self.sign_in('sam.rivera@example.com')
+        self.write_state(request('r1', 'ca-1001', 'sent', 0), request('r2', 'b-zed', 'draft'))
+        job = self.make_job('done', 3)
+        self.finish_job(job, 'done')
+        sam.goto(self.sim.base + '/jobs/%d/' % job)
+        self.assertEqual(sam.inner_text('.progress .count b'), '1 of 2')
+        self.assertIn('Finished', sam.inner_text('.progress .count .chip'))
+        self.assertNotIn('All sent', sam.inner_text('body'))
+        self.assertIn('1 more letter waits for the weekly run', sam.inner_text('.progress'))
+        self.assertIn('1 company now has Maria\'s request in writing. 1 more waits', sam.inner_text('.hero'))
+        self.assertEqual(sam.locator('ul.tiles > li.stop').inner_text().splitlines()[-1], 'Not sent')
+
+    def test_a_send_that_stopped_before_writing_any_letter_says_no_letters_were_sent(self):
+        sam = self.sign_in('sam.rivera@example.com')
+        self.write_state()
+        job = self.make_job('failed', 1, reason='Could not start the letters tool: no such file', log='')
+        self.finish_job(job, 'failed', 'Could not start the letters tool: no such file')
+        sam.goto(self.sim.base + '/jobs/%d/' % job)
+        self.assertEqual(sam.inner_text('.progress .count b'), 'No letters sent')
+        self.assertNotIn('Getting ready', sam.inner_text('body'))
+
+    def test_a_search_that_stopped_points_at_the_reason_shown_below_it(self):
+        sam = self.sign_in('sam.rivera@example.com')
+        job = self.make_job('failed', 1, reason='Chrome would not start', log='', kind='broker_search')
+        self.finish_job(job, 'failed', 'Chrome would not start')
+        sam.goto(self.sim.base + '/jobs/%d/' % job)
+        self.assertIn('Fix what the reason below says, then search again.', sam.inner_text('.stateline'))
+        self.assertIn('Chrome would not start', sam.inner_text('.plainbox'))
 
     def test_a_send_the_mailbox_refused_says_why_beside_the_fix_and_try_again(self):
         sam = self.sign_in('sam.rivera@example.com')

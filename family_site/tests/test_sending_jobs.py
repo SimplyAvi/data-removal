@@ -82,12 +82,13 @@ class JobFieldsTests(SiteCase):
         self.assertIn('SMTP username', job.reason)
         self.assertEqual(sending.stop_words(job), ('The letters tool stopped before it finished.', False))
 
-    def test_a_step_that_raises_stores_the_reason_the_page_shows(self):
+    def test_a_step_that_raises_stores_its_reason_and_the_page_gives_the_general_stop_line(self):
         def fail():
             raise HouseholdError('Could not start the letters tool: no such file')
         job = self.run_job([('Saving the details in the letters tool', fail)])
         job.refresh_from_db()
         self.assertEqual((job.state, job.reason), ('failed', 'Could not start the letters tool: no such file'))
+        self.assertEqual(sending.stop_words(job), ('The letters tool stopped before it finished.', False))
 
 
 class LetterCountTests(SiteCase):
@@ -97,7 +98,7 @@ class LetterCountTests(SiteCase):
         with mock.patch('family_site.portal.sending.report.load_state', return_value={'brokers': {}, 'requests': requests}):
             return sending.letters(person, job, 'Maria')
 
-    def test_a_send_counts_only_the_letters_that_went_out_during_its_own_run_and_names_the_ones_still_waiting(self):
+    def test_a_send_counts_only_the_letters_that_went_out_during_its_own_run_and_lists_the_one_still_waiting(self):
         start = datetime(2026, 12, 10, 9, 0, tzinfo=timezone.utc)
         end = start + timedelta(minutes=5)
         requests = {
@@ -108,6 +109,8 @@ class LetterCountTests(SiteCase):
         }
         found = self.count(requests, start, end)
         self.assertEqual((found['sent'], found['total'], found['waiting']), (2, 3, 1))
+        held = [row for row in found['rows'] if not row['sent']]
+        self.assertEqual([(row['company']['name'], row['note']) for row in held], [('b-held', 'Not sent')])
 
     def test_a_send_with_nothing_to_send_counts_zero(self):
         start = datetime(2026, 12, 10, 9, 0, tzinfo=timezone.utc)

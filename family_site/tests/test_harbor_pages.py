@@ -31,7 +31,7 @@ class PublicPages(SiteCase):
             for link in ('What this is', 'How it works', 'Plans and prices', 'Privacy'):
                 self.assertIn(link, page, path)
             self.assertIn('Sign in', page)
-            self.assertNotIn('<nav class="side"', page, 'a visitor has no side menu')
+            self.assertNotIn('<nav class="side"', page, 'a visitor has no top bar')
 
     def test_what_this_is_says_the_numbers_the_project_holds(self):
         page = self.client.get('/about/').content.decode()
