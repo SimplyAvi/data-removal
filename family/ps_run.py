@@ -5,13 +5,12 @@ The tool is driven only through its own command line, once for each person, in t
 """
 
 import contextlib
-import fcntl
 import json
 import os
 import subprocess
 from datetime import date, timedelta
 
-from . import holds, household, paths, ps_config, ps_install, ps_state
+from . import holds, household, locks, paths, ps_config, ps_install, ps_state
 from .errors import HouseholdError
 
 VERIFY_EVERY_DAYS = 90
@@ -49,11 +48,11 @@ def edit_results(say_waiting=False):
     """
     with open(str(paths.private_dir(results_file().parent) / 'results.lock'), 'a') as handle:
         try:
-            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            locks.exclusive(handle, wait=False)
         except BlockingIOError:
             if say_waiting:
                 print(holds.WAITING, flush=True)
-            fcntl.flock(handle, fcntl.LOCK_EX)
+            locks.exclusive(handle)
         try:
             results = load_results()
             before = json.dumps(results, sort_keys=True)
@@ -61,7 +60,7 @@ def edit_results(say_waiting=False):
             if json.dumps(results, sort_keys=True) != before:
                 save_results(results)
         finally:
-            fcntl.flock(handle, fcntl.LOCK_UN)
+            locks.unlock(handle)
 
 
 def forget_counts(slugs):

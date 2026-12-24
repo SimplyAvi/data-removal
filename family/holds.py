@@ -14,12 +14,11 @@ they hold it. So a run and a stop wait on each other only while one of them rewr
 """
 
 import contextlib
-import fcntl
 import os
 import re
 import sys
 
-from . import household, paths
+from . import household, locks, paths
 from .errors import HouseholdError
 
 SLUG = re.compile(r'^[a-z0-9-]+$')
@@ -61,6 +60,19 @@ def _unlink_if_same(handle, target):
             os.unlink(str(target))
 
 
+def _unlink_once_closed(target):
+    """On Windows, remove a deleted household's hold file after its handle is closed.
+
+    Windows refuses to remove a file that any process has open, so _unlink_if_same never removes it there. Once closed,
+    the removal is still refused while another process has the file open: a run that waited on the stop removes it
+    here once it reads that the household is gone. The same refusal means the file is never replaced under a holder,
+    so no check that it is the same file is needed.
+    """
+    if os.name == 'nt':
+        with contextlib.suppress(OSError):
+            os.unlink(str(target))
+
+
 class Runs:
     """The holds one run keeps. Every hold it took is let go when the `with` block ends."""
 
@@ -84,10 +96,10 @@ class Runs:
     def _take(self, head):
         handle = _open(head)
         try:
-            fcntl.flock(handle, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            locks.shared(handle, wait=False)
         except BlockingIOError:
             print(WAITING, flush=True)
-            fcntl.flock(handle, fcntl.LOCK_SH)
+            locks.shared(handle)
         except BaseException:
             handle.close()
             raise
@@ -96,7 +108,7 @@ class Runs:
     def _release(self, head):
         handle = self._held.pop(head)
         try:
-            fcntl.flock(handle, fcntl.LOCK_UN)
+            locks.unlock(handle)
         finally:
             handle.close()
 
@@ -124,6 +136,7 @@ class Runs:
             if head and head not in slugs:
                 _unlink_if_same(handle, path(head))
                 self._release(head)
+                _unlink_once_closed(path(head))
 
 
 @contextlib.contextmanager
@@ -140,16 +153,17 @@ def stopping(head):
     handle = _open(head)
     try:
         try:
-            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            locks.exclusive(handle, wait=False)
         except BlockingIOError:
             raise Busy(BUSY) from None
         try:
             yield
             _unlink_if_same(handle, path(head))
         finally:
-            fcntl.flock(handle, fcntl.LOCK_UN)
+            locks.unlock(handle)
     finally:
         handle.close()
+    _unlink_once_closed(path(head))
 
 
 def busy(head):
@@ -165,8 +179,8 @@ def busy(head):
         return False
     with handle:
         try:
-            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            locks.exclusive(handle, wait=False)
         except BlockingIOError:
             return True
-        fcntl.flock(handle, fcntl.LOCK_UN)
+        locks.unlock(handle)
         return False

@@ -39,6 +39,7 @@ class HouseholdTests(unittest.TestCase):
         self.addCleanup(patch.stop)
         os.environ.pop('FAMILY_UPSTREAM_SCRIPT', None)
 
+    @unittest.skipUnless(os.name == 'posix', 'file modes are a POSIX thing')
     def test_the_household_folder_stays_out_of_the_project_and_is_private(self):
         # Spec: household.json and each FDB_HOME live in ~/FamilyDataRemoval, mode 0700, never in the repository.
         data, file = household.load()
@@ -92,7 +93,8 @@ class HouseholdTests(unittest.TestCase):
         self.assertEqual(len(homes), 1)
         home = Path(next(iter(homes)))
         self.assertTrue(str(home).startswith(env['FAMILY_DATA_HOME']))
-        self.assertEqual(stat.S_IMODE(home.stat().st_mode), 0o700)
+        if os.name == 'posix':  # file modes are a POSIX thing
+            self.assertEqual(stat.S_IMODE(home.stat().st_mode), 0o700)
 
     def test_profile_answers_match_the_letters_tool_setup(self):
         # The answer list is what setup sends. The letters tool must store those fields, not a password.
@@ -132,7 +134,8 @@ class HouseholdTests(unittest.TestCase):
         self.assertEqual(target.read_bytes(), b'%PDF-1.4 stand-in signed form')
         self.assertTrue(str(target).startswith(member['home']))
         self.assertEqual(scan.read_bytes(), b'%PDF-1.4 stand-in signed form')
-        self.assertEqual(stat.S_IMODE(target.stat().st_mode), 0o600)
+        if os.name == 'posix':  # file modes are a POSIX thing
+            self.assertEqual(stat.S_IMODE(target.stat().st_mode), 0o600)
 
     def test_run_includes_the_operator_and_signed_people_only(self):
         script, log = recorder(self.root)
