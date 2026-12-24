@@ -1,7 +1,6 @@
 """The household record: who may be written for, and where their folder is."""
 
 import contextlib
-import fcntl
 import json
 import re
 import secrets
@@ -9,7 +8,7 @@ import shutil
 from datetime import date
 from pathlib import Path
 
-from . import paths
+from . import locks, paths
 from .errors import HouseholdError
 
 EMAIL = re.compile(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
@@ -46,7 +45,7 @@ def edit():
     signature or relative saved by one from being overwritten by the other, which loaded before it.
     """
     with open(str(paths.private_dir(paths.data_root()) / 'household.lock'), 'a') as handle:
-        fcntl.flock(handle, fcntl.LOCK_EX)
+        locks.exclusive(handle)
         try:
             data, file = load()
             before = json.dumps(data, sort_keys=True)
@@ -54,7 +53,7 @@ def edit():
             if json.dumps(data, sort_keys=True) != before:
                 save(data, file)
         finally:
-            fcntl.flock(handle, fcntl.LOCK_UN)
+            locks.unlock(handle)
 
 
 def captain(data):

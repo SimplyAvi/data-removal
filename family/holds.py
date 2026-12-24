@@ -14,12 +14,11 @@ they hold it. So a run and a stop wait on each other only while one of them rewr
 """
 
 import contextlib
-import fcntl
 import os
 import re
 import sys
 
-from . import household, paths
+from . import household, locks, paths
 from .errors import HouseholdError
 
 SLUG = re.compile(r'^[a-z0-9-]+$')
@@ -84,10 +83,10 @@ class Runs:
     def _take(self, head):
         handle = _open(head)
         try:
-            fcntl.flock(handle, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            locks.shared(handle, wait=False)
         except BlockingIOError:
             print(WAITING, flush=True)
-            fcntl.flock(handle, fcntl.LOCK_SH)
+            locks.shared(handle)
         except BaseException:
             handle.close()
             raise
@@ -96,7 +95,7 @@ class Runs:
     def _release(self, head):
         handle = self._held.pop(head)
         try:
-            fcntl.flock(handle, fcntl.LOCK_UN)
+            locks.unlock(handle)
         finally:
             handle.close()
 
@@ -140,14 +139,14 @@ def stopping(head):
     handle = _open(head)
     try:
         try:
-            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            locks.exclusive(handle, wait=False)
         except BlockingIOError:
             raise Busy(BUSY) from None
         try:
             yield
             _unlink_if_same(handle, path(head))
         finally:
-            fcntl.flock(handle, fcntl.LOCK_UN)
+            locks.unlock(handle)
     finally:
         handle.close()
 
@@ -165,8 +164,8 @@ def busy(head):
         return False
     with handle:
         try:
-            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            locks.exclusive(handle, wait=False)
         except BlockingIOError:
             return True
-        fcntl.flock(handle, fcntl.LOCK_UN)
+        locks.unlock(handle)
         return False
