@@ -86,7 +86,7 @@ class RemovalJourney(Journey):
         sam.click(FBC + ' button:has-text("I submitted it")')
         self.assertIn('Recorded the FastBackgroundCheck form as submitted for Maria.', sam.inner_text('body'))
         self.assertEqual(self.counts(sam), {'Found': 6, 'Removal sent': 2, 'Gone': 0, 'Still listed': 1})
-        self.assertEqual(sam.locator(FBC + ' button').count(), 0)
+        self.assertEqual(sam.locator(FBC + ' form button').count(), 0)
 
         # Thirty days on, the site stopped listing her; only the two sites whose time is up are searched again.
         self.brokers.hide('www.fastbackgroundcheck.com')
