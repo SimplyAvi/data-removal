@@ -36,6 +36,18 @@ def start_session(sender, request, user, **kwargs):
     Profile.objects.filter(user=user, failed_in_a_row__gt=0).update(failed_in_a_row=0)
 
 
+def count_failure(profile):
+    """One more wrong password in a row; the hundredth turns the password off, ends the sessions and mails a notice."""
+    Profile.objects.filter(pk=profile.pk).update(failed_in_a_row=F('failed_in_a_row') + 1)
+    profile.refresh_from_db()
+    if profile.failed_in_a_row >= LOCK_AT:
+        profile.user.set_unusable_password()
+        profile.user.save(update_fields=['password'])
+        end_sessions(profile.user)
+        send_mail('Your password was turned off', 'There were ' + str(LOCK_AT) + ' wrong passwords in a row for ' + profile.user.email + ', so the password was turned off.\n\n'
+                  'Press Forgot your password on the sign-in page to choose a new one.\n', None, [profile.user.email], fail_silently=True)
+
+
 @receiver(user_login_failed)
 def count_wrong_password(sender, credentials, **kwargs):
     """The 100th wrong password in a row turns the account's password off, and a mail says so. Only Forgot your password turns it back on.
@@ -47,14 +59,7 @@ def count_wrong_password(sender, credentials, **kwargs):
     profile = Profile.objects.filter(user__email__iexact=address).select_related('user').first() if address else None
     if profile is None or not profile.user.has_usable_password():
         return
-    Profile.objects.filter(pk=profile.pk).update(failed_in_a_row=F('failed_in_a_row') + 1)
-    profile.refresh_from_db()
-    if profile.failed_in_a_row >= LOCK_AT:
-        profile.user.set_unusable_password()
-        profile.user.save(update_fields=['password'])
-        end_sessions(profile.user)
-        send_mail('Your password was turned off', 'There were ' + str(LOCK_AT) + ' wrong passwords in a row for ' + profile.user.email + ', so the password was turned off.\n\n'
-                  'Press Forgot your password on the sign-in page to choose a new one.\n', None, [profile.user.email], fail_silently=True)
+    count_failure(profile)
 
 
 @receiver(password_reset)
@@ -66,10 +71,21 @@ def after_reset(sender, request, user, **kwargs):
 
 def confirm_password(request, typed):
     """Whether the typed password is this account's. A right one makes this sign-in fresh again, for another 15 minutes."""
-    if not request.user.check_password(typed or ''):
+    if not password_is_right(request.user, typed):
         return False
     request.session[SIGNED_IN_KEY] = timezone.now().timestamp()
     return True
+
+
+def password_is_right(user, typed):
+    """Every place the site asks for the password counts a wrong one toward the lock, so a stolen session cannot guess it without end."""
+    if user.check_password(typed or ''):
+        Profile.objects.filter(user=user, failed_in_a_row__gt=0).update(failed_in_a_row=0)
+        return True
+    profile = Profile.objects.filter(user=user).select_related('user').first()
+    if profile is not None and user.has_usable_password():
+        count_failure(profile)
+    return False
 
 
 def is_fresh(request):

@@ -13,6 +13,7 @@ from datetime import timedelta
 from unittest import mock
 from urllib.error import URLError
 
+from allauth.account.models import EmailAddress
 from django.contrib.auth import get_user_model
 from django.contrib.auth.hashers import make_password
 from django.core import mail
@@ -125,6 +126,25 @@ class TheLockAfterManyFailures(SiteCase):
         self.assertEqual(signed_in.get('/').status_code, 302)
         self.assertEqual([m.to for m in mail.outbox], [[OPERATOR_MAILBOX]])
         self.assertEqual(Client().post('/sign-in/', {'login': OPERATOR_MAILBOX, 'password': PASSWORD}).status_code, 200)
+
+    def test_wrong_passwords_typed_to_confirm_a_big_change_or_fix_an_address_count_too(self):
+        accounts.create_account('sam.relative@example.com', Profile.MEMBER, invited_by=self.operator)
+        for page, fields in (('/confirm/', {}), ('/me/address/', {'step': 'change', 'email': 'sam.fixed@example.com'})):
+            user = self.choose_password('sam.relative@example.com', confirmed=page == '/confirm/')
+            user.set_password(PASSWORD)
+            user.save()
+            EmailAddress.objects.filter(user=user).update(verified=page == '/confirm/')
+            client = self.sign_in('sam.relative@example.com')
+            Profile.objects.filter(user=user).update(failed_in_a_row=99)
+            client.post(page, dict(fields, password='not-the-right-one-at-all'))
+            self.assertFalse(User.objects.get(pk=user.pk).has_usable_password(), page)
+            self.assertEqual(client.get('/me/').status_code, 302, page)
+
+    def test_a_right_password_typed_again_breaks_the_row(self):
+        client = self.sign_in(OPERATOR_MAILBOX)
+        Profile.objects.filter(user=self.operator).update(failed_in_a_row=60)
+        client.post('/confirm/', {'password': PASSWORD})
+        self.assertEqual(Profile.objects.get(user=self.operator).failed_in_a_row, 0)
 
     def test_a_reset_lifts_the_lock_and_a_good_sign_in_clears_the_count(self):
         self.choose_password(OPERATOR_MAILBOX)

@@ -343,7 +343,7 @@ def fix_address(request):
             messages.error(request, 'Too many tries. Wait a minute and try again.')
         elif form.is_valid():
             address = accounts.normal(form.cleaned_data['email'])
-            if not user.check_password(form.cleaned_data['password']):
+            if not security.password_is_right(user, form.cleaned_data['password']):
                 form.add_error('password', 'That password is not right.')
             elif accounts.find(address) and accounts.find(address).pk != user.pk:
                 form.add_error('email', 'That address already has an account.')
