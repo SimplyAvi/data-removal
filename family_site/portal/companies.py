@@ -42,7 +42,22 @@ DOES = {
     'equifax': 'A credit reporting company that also sells marketing data.',
     'transunion': 'A credit reporting company that also sells marketing data.',
 }
+# The letters tool's own `source` for a company says what kind it is. Registries and evidence-backed reports list data brokers;
+# platforms and phone companies are where a person holds an account, which the tool says are not data brokers.
 GENERAL = 'A data broker: it collects personal information and sells or shares it.'
+PLATFORM = 'A company whose service you may have an account with. It is not a data broker.'
+PHONE = 'A phone company.'
+
+
+def _kind_line(source, registered):
+    source = (source or '').casefold()
+    if source.endswith(' registry') or source == 'reported, with evidence' or (registered and not source):
+        return GENERAL
+    if source.startswith('platform'):
+        return PLATFORM
+    if source.startswith('phone company'):
+        return PHONE
+    return ''
 
 
 @functools.cache
@@ -62,16 +77,12 @@ def _plain(name):
 
 
 def web_address(text):
-    """An address that is safe to link: http or https only, with https assumed when none is written."""
-    text = (text or '').strip()
-    if not text:
-        return ''
-    if '://' not in text:
-        if re.match(r'[a-z][a-z0-9+.-]*:(?!\d)', text, re.I):  # javascript:, data:, mailto: and the like are not web pages
-            return ''
-        text = 'https://' + text
-    parts = urlparse(text)
-    return text if parts.scheme in ('http', 'https') and parts.netloc else ''
+    """The first web address in a registry cell, as the letters tool reads one (a cell may list several, separated by semicolons).
+
+    Anything that is not http or https, such as javascript: or data:, is no address."""
+    from fuck_data_brokers import addresses
+    parts = re.split(r'[;\s]+', (text or '').strip())
+    return addresses.web_address(parts[0]) if parts and parts[0] else ''
 
 
 def host_of(address):
@@ -92,7 +103,7 @@ def _based(row):
     return place
 
 
-def card(name, key='', website='', optout=''):
+def card(name, key='', website='', optout='', source=''):
     """The facts for one company's card. `website` and `optout` come from the letters tool's own record of the company."""
     row = registry_row(name, key)
     site = web_address(website) or (web_address(row['website']) if row else '')
@@ -107,7 +118,7 @@ def card(name, key='', website='', optout=''):
             'collects': row['collects'], 'shared': row['shared'], 'asked': asked['received'], 'whole': asked['whole'],
             'part': asked['part'], 'denied': asked['denied'], 'median_days': asked['median_days'],
         }
-    does = DOES.get(_plain(name)) or (GENERAL if row or key else '')
+    does = DOES.get(_plain(name)) or _kind_line(source, bool(row))
     return {'name': name, 'does': does, 'website': site, 'host': host_of(site), 'privacy': privacy, 'based': _based(row) if row else '',
             'others': others, 'registry': facts}
 
@@ -115,4 +126,4 @@ def card(name, key='', website='', optout=''):
 def for_broker(state, key):
     """The card for one company in a person's letters-tool state."""
     broker = (state.get('brokers') or {}).get(key) or {}
-    return card(broker.get('name') or key, key, broker.get('website', ''), broker.get('rights_url', ''))
+    return card(broker.get('name') or key, key, broker.get('website', ''), broker.get('rights_url', ''), broker.get('source', ''))

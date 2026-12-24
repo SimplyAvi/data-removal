@@ -10,7 +10,7 @@
 <div class="card fchips"><input type="radio" name="fc" id="fc-all" checked><div class="row2"><label class="fc" for="fc-all">All {{ summary.total }}</label>
 {% for item in summary.counts %}{% if item.count %}<input type="radio" name="fc" id="fc-{{ item.chip.key }}"><label class="fc" for="fc-{{ item.chip.key }}">{{ item.chip.words }} {{ item.count }}</label>{% endif %}{% endfor %}</div>
 <ul class="cos">{% for row in rows %}<li class="r c-{{ row.chip.key }}"><span class="ini" aria-hidden="true">{{ row.broker|slice:":1" }}</span><div class="who2"><strong>{% company row.company %}</strong><p>{{ row.sentence }}</p></div>{% include "portal/_track.html" with chip=row.chip when=row.when %}
-{% if row.letter %}<details class="more"><summary>Read the letter that was sent</summary><div class="paper"><div class="paper-head">{% if row.to %}<span>To: {{ row.to }}</span>{% endif %}{% if row.subject %}<span>Subject: {{ row.subject }}</span>{% endif %}</div>{{ row.letter }}</div></details>{% endif %}
+{% if row.letter %}<details class="more"><summary>{% if row.chip.key == 'not_sent' %}Read the letter that is written, not sent yet{% elif row.via_form %}Read the form text{% else %}Read the letter that was sent{% endif %}</summary><div class="paper"><div class="paper-head">{% if row.to %}<span>To: {{ row.to }}</span>{% endif %}{% if row.subject %}<span>Subject: {{ row.subject }}</span>{% endif %}</div>{{ row.letter }}</div></details>{% endif %}
 {% if row.chip.key == 'needs' and row.via_form %}<p class="more"><a href="{% url 'forms' person.slug %}">Open the forms page</a></p>{% endif %}</li>{% endfor %}</ul></div>
 {% else %}<div class="card"><p>Nothing was sent yet.</p></div>{% endif %}
 {% if stops %}<h2>Stop requests to companies that called, texted or mailed</h2>

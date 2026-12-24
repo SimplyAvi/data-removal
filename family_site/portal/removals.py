@@ -397,7 +397,7 @@ def _origin(address):
 
 
 def rows(person):
-    """What the person's page shows for each listing: its route, state, and what happens next."""
+    """What the person's page shows for each listing: its chip, dated sentence, route and what happens next."""
     refresh(person)
     first = hh.first_name(person['name'])
     shown = []
@@ -407,7 +407,7 @@ def rows(person):
         shown.append({'row': row, 'site': site, 'route': route_words(row), 'state': STATE_WORDS[row.state], 'snapshot': snapshot(row),
                       'chip': chip, 'when': chips.listing_due(row, chip['key']), 'sentence': chips.listing_sentence(row, first),
                       'company': companies.card(row.site_name, website=_origin(site.optout), optout=site.optout),
-                      'tries': str(row.sends) + ' of ' + str(MAX_RESENDS + 1) if row.sends else '',
+                      'tries': str(row.sends) + ' of ' + str(MAX_RESENDS + 1) if row.sends and row.state in (Removal.SENT, Removal.STILL) else '',
                       'waiting_form': row.route == Removal.FORM and waiting(row),
                       'waiting_pass': row.route == Removal.PASS and waiting(row),
                       'due': row in due(person['slug'])})

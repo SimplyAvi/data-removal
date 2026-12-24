@@ -31,7 +31,10 @@ PLAIN_STEPS = {
     'Saving the changed details in the letters tool': ('Saving the changed details', 'Saved the changed details', ''),
 }
 DAYS_FALLBACK = 45
-AUTH_WORDS = re.compile(r'535|authenticat|password|credential|sign.?in|username|app password|not accepted', re.I)
+# outbound.explain's sentence for a refused password; the tool prints it at the end of the failed step's output, long after the
+# company list that fills the first 400 characters job.reason keeps.
+REFUSED_PASSWORD = re.compile(r'email provider refused that password', re.I)
+STEP_LINE = re.compile(r'^Step \d+ of \d+:.*$', re.M)
 
 
 def steps(job):
@@ -67,11 +70,13 @@ def letters(person, job, first):
     A request written as a form sheet is not a letter, so it is not counted. Returns the count and one row per company."""
     state = report.load_state(person)
     started = _started(job)
+    ended = int(job.finished.timestamp()) if job.finished else None
     rows = []
     for request in (state.get('requests') or {}).values():
         if not isinstance(request, dict):
             continue
-        sent_now = (request.get('sent_at') or 0) >= started
+        sent_at = request.get('sent_at') or 0
+        sent_now = sent_at >= started and (ended is None or sent_at <= ended)
         waiting = request.get('state') == 'draft' and request.get('via') != 'form'
         if not (sent_now or waiting):
             continue
@@ -96,7 +101,7 @@ def letters(person, job, first):
         else:
             row['tile'], row['note'] = 'wait', 'Waiting'
     sent = sum(1 for row in rows if row['sent'])
-    return {'sent': sent, 'total': len(rows), 'percent': round(100 * sent / len(rows)) if rows else 0, 'rows': rows}
+    return {'sent': sent, 'total': len(rows), 'waiting': len(rows) - sent, 'percent': round(100 * sent / len(rows)) if rows else 0, 'rows': rows}
 
 
 def deadline(job, rows):
@@ -115,7 +120,8 @@ def stop_words(job):
     reason = job.reason or ''
     if job.kind in QUIET_KINDS:
         return reason or 'It stopped before it finished.', False
-    if AUTH_WORDS.search(reason):
+    failed_step = STEP_LINE.split(job.log or '')[-1]
+    if REFUSED_PASSWORD.search(failed_step) or REFUSED_PASSWORD.search(reason):
         return 'The mailbox turned the password down.', True
     return 'The letters tool stopped before it finished.', False
 

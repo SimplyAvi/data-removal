@@ -1,7 +1,7 @@
-"""Each role's home and a person's page in the Harbor look, walked in a real browser.
+"""Each role's home and a person's page in the Tracker look, walked in a real browser.
 
 Intent (the family site redesign, new-look piece): the administrator, a member and a relative each sign in and reach a
-home that opens with a welcome band, one next step and their own side menu; a person's page shows the five stages
+home that opens with a page heading, one next step and their own top bar; a person's page shows the five stages
 Signed, Letters, Search, Removing, Watching; the public pages carry the top bar; at phone width nothing runs off the
 side, and the dark theme changes the colours. Made-up people only.
 """
@@ -56,7 +56,7 @@ class HarborJourney(Journey):
         maria.click('nav.side a:has-text("My permission")')
         self.assertIn(self.path(), maria.url)
 
-        # Dark theme: the page ground changes while the navy menu stays.
+        # Dark theme: the page ground changes.
         light = sam.evaluate('getComputedStyle(document.body).backgroundColor')
         sam.emulate_media(color_scheme='dark')
         self.assertNotEqual(sam.evaluate('getComputedStyle(document.body).backgroundColor'), light)

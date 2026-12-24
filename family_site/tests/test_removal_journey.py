@@ -80,6 +80,14 @@ class RemovalJourney(Journey):
         self.assertIn('Not sent yet', sam.locator(FBC).inner_text())
         self.assertEqual(card.locator('li[id^=removal-]').count(), 6)
 
+        # Step 4 names each company on a card that opens on hover with its website and its opt-out page.
+        sam.locator(WHITEPAGES + ' .co-name').hover()
+        co_card = sam.locator(WHITEPAGES + ' .co-card')
+        self.assertTrue(co_card.is_visible())
+        self.assertEqual(co_card.locator('a').evaluate_all('(links) => links.map(a => a.href)'),
+                         ['https://www.whitepages.com/', 'https://www.whitepages.com/suppression-requests'])
+        sam.mouse.move(0, 0)
+
         # The form sheet names the site's own opt-out link, and a member records the form as submitted.
         sam.click(FBC + ' summary')
         self.assertEqual(sam.get_attribute(FBC + ' details a', 'href'), 'https://www.fastbackgroundcheck.com/optout')

@@ -93,6 +93,19 @@ class CompanyCardTests(unittest.TestCase):
         self.assertEqual(companies.card('Radaris')['does'], 'A people-search website with profiles built from public records.')
         self.assertEqual(companies.card('Nobody Ever Heard Of Ltd')['does'], '')
 
+    def test_a_registry_cell_that_lists_several_addresses_links_the_first_one(self):
+        # Registry rows 1009 (privacy) and 1020 (website) list several addresses in one cell.
+        self.assertEqual(companies.web_address('https://privacy.deepsync.com; https://deepsync.com/privacy-policy/'), 'https://privacy.deepsync.com')
+        self.assertEqual(companies.web_address('infopay.com; infotracer.com'), 'https://infopay.com')
+
+    def test_a_platform_or_phone_company_is_not_called_a_data_broker(self):
+        # roster.APP_PLATFORMS says platforms "are not data brokers"; the letters tool marks each company's kind in its source.
+        self.assertEqual(companies.card('Verizon', 'tel-verizon', source='phone company, read on its own pages')['does'], 'A phone company.')
+        self.assertEqual(companies.card('Airbnb', 'app-airbnb', source='platform, read on its own pages')['does'],
+                         'A company whose service you may have an account with. It is not a data broker.')
+        self.assertIn('data broker', companies.card('Example Data Co', 'more-example', source='reported, with evidence')['does'])
+        self.assertEqual(companies.card('Added By Hand', 'x-added', source='added by you')['does'], '')
+
     def test_a_link_that_is_not_http_is_never_offered(self):
         card = companies.card('Example Data Co', '', 'javascript:alert(1)', 'data:text/html,x')
         self.assertEqual((card['website'], card['privacy']), ('', ''))

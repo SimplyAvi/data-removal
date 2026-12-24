@@ -211,7 +211,8 @@ class SendingJourney(Journey):
     def test_a_send_the_mailbox_refused_says_why_beside_the_fix_and_try_again(self):
         sam = self.sign_in('sam.rivera@example.com')
         self.write_state(request('r1', 'ca-1001', 'sent', 0), request('r2', 'b-acme', 'draft'), request('r3', 'b-zed', 'draft'))
-        job = self.make_job('failed', 3, reason='The letters tool failed (exit 1): 535 5.7.8 Username and Password not accepted')
+        refusal = 'Your email provider refused that password. It wants an app password, not your normal one.'
+        job = self.make_job('failed', 3, reason='The letters tool failed (send): Company list: 60 companies', log='Step 3 of 3: Writing and sending the first letters\nSent 1 letter.\n' + refusal + '\n')
         sam.goto(self.sim.base + '/jobs/%d/' % job)
         self.assertIn("Maria's letters paused part way", sam.inner_text('h1'))
         self.assertEqual(sam.inner_text('.progress .count b'), '1 of 3')
@@ -252,8 +253,8 @@ class SendingJourney(Journey):
         self.write_state(request('r1', 'ca-1001', 'sent', 0), request('r2', 'b-form', 'form', via='form'))
         job = self.make_job('done', 3)
         self.finish_job(job, 'done')
-        pages = ['/jobs/%d/' % job, self.path('history/'), self.path('forms/'), self.path()]
-        for address in pages[:3]:
+        pages = ['/jobs/%d/' % job, self.path('history/'), self.path('forms/')]
+        for address in pages:
             sam.goto(self.sim.base + address)
             self.assertGreater(sam.locator('.co-name').count(), 0, address + ' names no company: ' + sam.inner_text('.body')[:400])
             card = sam.locator('.co-card').first
