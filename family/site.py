@@ -5,6 +5,7 @@ rest of the family layer, so the letters tool and family.py stay free of third-p
 Nothing here publishes the site to the internet.
 """
 
+import hashlib
 import os
 import shutil
 import subprocess
@@ -54,6 +55,22 @@ def installed():
     return venv_python().is_file()
 
 
+def requirements_stamp():
+    return venv_dir() / 'requirements.sha256'
+
+
+def requirements_digest():
+    return hashlib.sha256(REQUIREMENTS.read_bytes()).hexdigest()
+
+
+def current():
+    """True when the virtualenv holds what requirements.txt pins now. A venv made before the stamp existed reads as out of date, so the first open after an update installs what is new."""
+    try:
+        return installed() and requirements_stamp().read_text().strip() == requirements_digest()
+    except OSError:
+        return False
+
+
 def install(python=None):
     """Create the virtualenv and install the pinned requirements, then prepare the database."""
     python = python or sys.executable
@@ -71,6 +88,7 @@ def install(python=None):
         _run([python, '-m', 'venv', str(target)], 'Could not create the site virtualenv')
     _run([str(venv_python()), '-m', 'pip', 'install', '--disable-pip-version-check', '-r', str(REQUIREMENTS)],
          'Could not install the site requirements')
+    requirements_stamp().write_text(requirements_digest() + '\n')
     _run([str(venv_python()), '-m', 'family_site.serve', '--prepare'], 'Could not prepare the site database')
 
 
@@ -110,6 +128,9 @@ def open_setup(say=print, wait=60):
     """
     if not installed():
         say('Installing the site software. This takes a few minutes the first time.')
+        install(find_python())
+    elif not current():
+        say('Updating the site software. This takes a minute.')
         install(find_python())
     say('Starting the site on this Mac.')
     start()

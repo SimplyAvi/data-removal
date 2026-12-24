@@ -66,6 +66,7 @@ class AppTests(unittest.TestCase):
         python = self.home / 'site-venv' / 'bin' / 'python'
         python.parent.mkdir(parents=True)
         python.symlink_to(sys.executable)
+        site.requirements_stamp().write_text(site.requirements_digest() + '\n')
 
     def double_click(self, app=LAUNCHER):
         return subprocess.run([str(app)], env=dict(os.environ, **self.env), capture_output=True, text=True, timeout=120)
@@ -100,6 +101,23 @@ class AppTests(unittest.TestCase):
         self.assertEqual([step[0] for step in order], ['say', 'install', 'say', 'start', 'say'])
         self.assertEqual(subprocess.run([order[1][1], '-c', 'import sys; sys.exit(sys.version_info < (3, 10))']).returncode, 0)
         self.assertEqual(link, site.url())
+
+    def test_a_site_installed_before_the_requirements_changed_is_installed_again_before_it_starts(self):
+        self.installed_site()
+        site.requirements_stamp().write_text('digest-of-an-older-requirements-file\n')
+        order = []
+        with mock.patch.object(site, 'install', side_effect=lambda python: order.append('install')), \
+                mock.patch.object(site, 'start', side_effect=lambda: order.append('start')):
+            site.open_setup(say=lambda text: None)
+        self.assertEqual(order, ['install', 'start'])
+
+    def test_a_site_whose_requirements_have_not_changed_is_not_installed_again(self):
+        self.installed_site()
+        order = []
+        with mock.patch.object(site, 'install', side_effect=lambda python: order.append('install')), \
+                mock.patch.object(site, 'start', side_effect=lambda: order.append('start')):
+            site.open_setup(say=lambda text: None)
+        self.assertEqual(order, ['start'])
 
     def test_a_failed_start_says_so_in_the_log_and_the_app_fails(self):
         self.installed_site()
