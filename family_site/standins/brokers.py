@@ -9,7 +9,8 @@ labels and "no results" page), so the same reader runs on both.
 What each stand-in site does for Maria Rivera of Springfield, IL, phone number 2175550143:
   FastPeopleSearch   lists her (and another Maria Rivera in Chicago) by name and by phone; her listing page
                      writes her street addresses without commas, as the real one does
-  TruePeopleSearch   asks to confirm a person is visiting until answer_check() is called, then lists her
+  TruePeopleSearch   asks to confirm a person is visiting until answer_check() is called, then lists her;
+                     ask_again() makes it ask once more
   Spokeo             lists her by name; the phone search finds nothing
   411.com            sends the name search on to Whitepages, which lists her; the phone search finds nothing
   SearchPeopleFree   lists her by name and by phone
@@ -226,6 +227,10 @@ class StandInBrokers:
     def answer_check(self):
         """What the person does in the Chrome window: answer TruePeopleSearch's check."""
         self.answered = True
+
+    def ask_again(self):
+        """TruePeopleSearch asks for its check again, as a real site does once an earlier answer has worn off."""
+        self.answered = False
 
     def close(self):
         self.server.shutdown()

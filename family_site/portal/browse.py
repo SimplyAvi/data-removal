@@ -4,12 +4,15 @@ The window is visible because some sites first ask the visitor to confirm they a
 never answers or gets around such a check: it says so on the job page and in a notification, and waits
 while the person answers it in the window. A site that refuses the visit outright is reported as such.
 The browser keeps its own profile in the household folder, so a check answered once is not asked again
-for a while, and nothing touches the person's everyday Chrome profile.
+for a while, and nothing touches the person's everyday Chrome profile. Every household's searches share that
+profile, so Stop and delete clears it whole (clear_profile).
 """
 
+import fcntl
 import os
 import queue
 import re
+import shutil
 import threading
 import time
 
@@ -87,6 +90,79 @@ def settle_ms():
     return int(value) if value.isdigit() else 2500
 
 
+def profile_dir():
+    """The Chrome profile every broker search opens. Read without creating it."""
+    return paths.data_root() / 'broker-search' / 'browser'
+
+
+def _clear_asked():
+    return paths.data_root() / 'broker-search' / 'browser.clear'
+
+
+def _hold_profile(wait=True):
+    """Lock the profile: a search holds it while its Chrome runs, and a stop holds it while it clears the profile.
+    Returns the open lock file, or None when `wait` is false and someone else holds it."""
+    target = paths.private_dir(paths.data_root() / 'broker-search') / 'browser.lock'
+    if target.is_symlink():
+        raise HouseholdError('Refusing a link at ' + str(target) + '.')
+    handle = open(str(target), 'a')
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX if wait else fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        handle.close()
+        return None
+    except BaseException:
+        handle.close()
+        raise
+    return handle
+
+
+def _let_go(handle):
+    try:
+        fcntl.flock(handle, fcntl.LOCK_UN)
+    finally:
+        handle.close()
+
+
+def _clear_if_asked():
+    """Remove the profile when a stop asked for it. Only while holding the profile's lock, with no Chrome open on it.
+    The request goes last, so a removal that fails part way is tried again."""
+    asked = _clear_asked()
+    if not os.path.lexists(str(asked)):
+        return
+    folder = profile_dir()
+    # A link is never followed: private_dir refuses to open Chrome on one, so it holds no search.
+    if folder.is_dir() and not folder.is_symlink():
+        shutil.rmtree(folder)
+    asked.unlink()
+
+
+def clear_profile():
+    """Stop and delete: remove the Chrome profile every broker search shares. Returns the sentences about what could not be removed.
+
+    Its history, cache and cookies keep the addresses each search visited, which carry the searched person's name, and
+    one profile serves every household, so it cannot be cut by person: it goes whole. The people who stay keep their
+    searches and results; only the sites' checks they answered are asked again. A search running now keeps its Chrome,
+    and the request below makes it clear the profile as that Chrome closes, or the next search before its Chrome opens.
+    """
+    if not os.path.lexists(str(profile_dir())):
+        return []
+    try:
+        # The request is written before the lock is tried: a search that closes between a refused try and a later
+        # write would leave the profile until the next search.
+        paths.private_file(_clear_asked(), '')
+        handle = _hold_profile(wait=False)
+        if handle is None:
+            return []
+        try:
+            _clear_if_asked()
+        finally:
+            _let_go(handle)
+    except (OSError, HouseholdError) as problem:
+        return ["Could not remove the broker search's Chrome profile, broker-search/browser in the household folder (" + str(problem)[:80] + ').']
+    return []
+
+
 class Visit:
     """What one page showed: 'read', 'check' (not answered), 'blocked' or 'error', with its text, listings and copies."""
 
@@ -107,6 +183,7 @@ class Session:
     def __init__(self, note=print, alert=None):
         self.note, self.alert = note, alert
         self.playwright = self.context = None
+        self._hold = None
         self.status = None
         self._calls, self._notes = queue.Queue(), queue.Queue()
         self._thread = None
@@ -178,7 +255,23 @@ class Session:
             # Tests point every site name at the stand-in brokers on this Mac, so nothing leaves it.
             options['args'].append('--host-resolver-rules=MAP * ' + standin)
             options['ignore_https_errors'] = True
-        profile = paths.private_dir(paths.data_root() / 'broker-search' / 'browser')
+        # Waits only while a stop clears the profile: the site runs one search at a time.
+        self._hold = _hold_profile()
+        try:
+            self._open_chrome(Error, sync_playwright, options)
+        except BaseException:
+            self._close()
+            raise
+
+    def _open_chrome(self, Error, sync_playwright, options):
+        try:
+            # A stop that asked while an earlier search had Chrome open, should that search have ended without clearing the
+            # profile (the site was restarted, or the removal failed), is honoured before Chrome reads the profile.
+            _clear_if_asked()
+        except OSError as problem:
+            raise HouseholdError("The broker search's Chrome profile could not be cleared (" + str(problem)[:80] + '). Nothing was searched. '
+                                 'Remove the folder broker-search/browser in the household folder, then search again.') from problem
+        profile = paths.private_dir(profile_dir())
         self.playwright = sync_playwright().start()
         for channel in ('chrome', None):
             try:
@@ -188,7 +281,6 @@ class Session:
             except Error:
                 continue
         if self.context is None:
-            self._close()
             raise HouseholdError('Chrome could not be started. Install Google Chrome (free, from google.com/chrome) on this Mac, then search again.')
 
     def _close(self):
@@ -201,6 +293,17 @@ class Session:
             except Exception:  # a browser the person already closed must not stop the record being saved
                 pass
         self.context = self.playwright = None
+        if self._hold is None:
+            return
+        try:
+            # Chrome has closed, so a profile a stop asked to clear while this search ran goes now. A failure leaves the
+            # request, and the next search clears the profile before its Chrome opens or stops and says why.
+            _clear_if_asked()
+        except OSError:
+            pass
+        finally:
+            _let_go(self._hold)
+            self._hold = None
 
     def _watch(self, page):
         def seen(response):
