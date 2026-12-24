@@ -12,7 +12,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import ROOT, paths
+from . import ROOT, job_logs, paths
 from .errors import HouseholdError
 
 LABEL = 'com.familydataremoval.weekly'
@@ -42,14 +42,15 @@ def launchctl():
 
 def job():
     root = paths.data_root()
-    logs = paths.private_dir(root / 'logs')
+    logs = paths.private_dir(job_logs.folder())
+    printed, problems = job_logs.WEEKLY
     plan = {
         'Label': LABEL,
         'ProgramArguments': [sys.executable, str(ROOT / 'family.py'), 'run'],
         'WorkingDirectory': str(ROOT),
         'StartCalendarInterval': dict(WHEN),
-        'StandardOutPath': str(logs / 'weekly.log'),
-        'StandardErrorPath': str(logs / 'weekly.err'),
+        'StandardOutPath': str(logs / printed),
+        'StandardErrorPath': str(logs / problems),
         'RunAtLoad': False,
     }
     # launchd starts the run without the environment of whoever turned it on. Without FAMILY_DATA_HOME it would

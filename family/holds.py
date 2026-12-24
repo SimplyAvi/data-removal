@@ -16,6 +16,7 @@ import contextlib
 import fcntl
 import os
 import re
+import sys
 
 from . import household, paths
 from .errors import HouseholdError
@@ -69,8 +70,15 @@ class Runs:
         return self
 
     def __exit__(self, *_problem):
-        for head in list(self._held):
-            self._release(head)
+        # A run names a person only while it holds their household, and what it printed reaches its log before the
+        # hold goes: Stop and delete takes the lines naming its people out of the log once it holds the household, so a
+        # line still in this process's buffer would land after that, for good.
+        try:
+            sys.stdout.flush()
+            sys.stderr.flush()
+        finally:
+            for head in list(self._held):
+                self._release(head)
 
     def _take(self, head):
         handle = _open(head)

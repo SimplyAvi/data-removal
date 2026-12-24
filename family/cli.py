@@ -4,7 +4,7 @@ import argparse
 import getpass
 import sys
 
-from . import checklist, form, holds, household, people_search, priority, ps_config, ps_install, report, schedule, site, upstream
+from . import checklist, form, holds, household, job_logs, people_search, priority, ps_config, ps_install, report, schedule, site, upstream
 from .errors import HouseholdError
 
 
@@ -284,9 +284,15 @@ def cmd_run(args):
         raise HouseholdError('No one can run yet. Set yourself up, and record a signed form for each relative.')
     failed = 0
     ran = {person['slug'] for person in chosen}
-    for person in data['people']:
-        if person['slug'] not in ran:
-            print('Skipped ' + person['name'] + ': ' + household.skip_reason(person) + '.')
+    for planned in data['people']:
+        if planned['slug'] in ran:
+            continue
+        # Named under the household's hold, as in a turn: Stop and delete takes the lines naming its people out of this
+        # run's log once it holds the household, so a line printed from the record read above could land after that.
+        with holds.Runs() as held:
+            person, _data = held.current(planned['slug'])
+            if person is not None:
+                print(job_logs.SKIPPED + person['name'] + ': ' + household.skip_reason(person) + '.')
     for planned in chosen:
         # Each turn holds the person's household, so Stop and delete cannot remove it while the letters tool works for
         # them, and reads the record again: one stopped since the run began is gone and gets nothing.
@@ -296,7 +302,7 @@ def cmd_run(args):
                 print('Skipped one person who is no longer in the household record.')
                 continue
             if not household.may_act(person):
-                print('Skipped ' + person['name'] + ': ' + household.skip_reason(person) + '.')
+                print(job_logs.SKIPPED + person['name'] + ': ' + household.skip_reason(person) + '.')
                 continue
             failed += _run_for(person, data)
     return 1 if failed else 0
@@ -305,7 +311,7 @@ def cmd_run(args):
 def _run_for(person, data):
     """One person's weekly turn. Returns how many of its steps failed."""
     failed = 0
-    print('Running for ' + person['name'] + '.')
+    print(job_logs.TURN + person['name'] + '.')
     if person.get('first_batch_held'):
         try:
             _send_held_batch(person)

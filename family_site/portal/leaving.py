@@ -2,10 +2,11 @@
 
 What goes: the household's people in household.json and their folders (signed forms, saved pages, mail settings),
 their search pictures and printed forms, their stored results, the browser profiles the people-search passes kept for
-them, every row the site keeps about them (listings, removals, contacts, runs, approvals, activity), the accounts that
-only belong to this household (helpers and viewers who see nobody else), and the member's own account. The combined
-printed forms and the quarterly reports cover every household, so they are written again without the deleted people. A
-request already mailed to a company cannot be called back.
+them, the lines naming them in the logs of the Monday run and the people-search pass (family/job_logs.py), every row the
+site keeps about them (listings, removals, contacts, runs, approvals, activity), the accounts that only belong to this
+household (helpers and viewers who see nobody else), and the member's own account. The combined printed forms and the
+quarterly reports cover every household, so they are written again without the deleted people. A request already mailed
+to a company cannot be called back.
 
 The order is the safe one for a retry: database rows first, in one transaction, then the household record, then files
 (each failure is reported, never fatal), and the accounts last, so a person who hit a problem can still sign in and press
@@ -24,7 +25,7 @@ from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.utils import timezone
 
-from family import form as family_form, holds, household, paths, ps_install, ps_run, ps_state, report, upstream
+from family import form as family_form, holds, household, job_logs, paths, ps_install, ps_run, ps_state, report, upstream
 
 from . import accounts, hh, policy, security
 from .models import Activity, Approval, Contact, HelperRequest, Job, PhoneLink, Profile, Removal, ViewAccess
@@ -131,6 +132,7 @@ def _delete_files(people, root):
         _forget_results(people, root)
     except Exception as problem:
         notes.append('The saved people-search results could not be cleaned (' + str(problem)[:80] + ').')
+    notes += job_logs.forget(people)
     notes += _rewrite_shared_files(root) if people else []
     return notes
 

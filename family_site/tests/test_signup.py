@@ -10,7 +10,10 @@ household's records from a page linked as plainly as Sign up. A new household is
 Made-up people only.
 """
 
+import os
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 from django.contrib.auth import get_user_model
@@ -18,7 +21,7 @@ from django.core import mail
 from django.test import Client
 
 import json
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from unittest import mock
 
 from django.utils import timezone
@@ -31,6 +34,7 @@ from . import tool_files
 from .support import OPERATOR_MAILBOX, SiteCase, code_in
 
 User = get_user_model()
+ROOT = Path(__file__).resolve().parents[2]
 DETAILS = {'city': 'Sampleville', 'state': 'California', 'smtp_server': 'smtp.example.com', 'app_password': 'stand-in-app-password-1'}
 
 
@@ -609,6 +613,66 @@ class StopAndDelete(Joining):
         self.assertEqual(Removal.objects.filter(person_slug=self.ana_slug).count(), 0)
         self.assertFalse(self.folder.exists())
         self.assertFalse(User.objects.filter(email='nia.cole@example.com').exists())
+
+    def _monday_run(self):
+        """The Monday run as launchd starts it: `family.py run` in a process of its own, its output appended to the two
+        logs its job names. The letters tool is the stand-in the site's tests use."""
+        from family import job_logs
+        logs = paths.private_dir(job_logs.folder())
+        printed, problems = job_logs.WEEKLY
+        with open(str(logs / printed), 'a') as out, open(str(logs / problems), 'a') as err:
+            subprocess.run([sys.executable, str(ROOT / 'family.py'), 'run'], cwd=str(ROOT), env=dict(os.environ),
+                           stdout=out, stderr=err, check=True)
+        return logs
+
+    def test_the_jobs_logs_lose_every_line_naming_the_deleted_people_and_their_monday_turns(self):
+        # Intent (this task's goal): after Stop and delete, the logs launchd keeps for the Monday run and the monthly
+        # people-search pass no longer name the deleted people, Nia and Ana, and Omar's and Rosa's lines stay. The
+        # Monday run is the real one. The other lines are as the jobs print them: a letters tool failure that gives
+        # Nia's folder, another for Omar that names no one, the pass's opening line as it named everyone before this
+        # change and as it reads now, its lines for each person, and the people-search tool's errors with each folder.
+        logs = self._monday_run()
+        data = household.load()[0]
+        nia_home, root = household.find(data, 'Nia Cole')['home'], paths.data_root()
+        with open(str(logs / 'weekly.err'), 'a') as err:
+            err.write("The letters tool failed (auto --send --inbox --limit 20): PermissionError: [Errno 13] Permission denied: '"
+                      + nia_home + "/state.json'\n"
+                      'The letters tool failed (auto --send --inbox --limit 20): Your mailbox said no (timed out). It wants an '
+                      'app password, and mail-app access (IMAP) switched on in your email settings.\n')
+        (logs / 'people-search.log').write_text(
+            'People-search pass for Avery Example, Nia Cole, Omar Diaz.\nStep: submit.\n  Avery Example.\n  Nia Cole.\n'
+            '  Omar Diaz.\nAvery Example: found 1, submitted 1, confirmed 0, needs you 0.\n'
+            'Nia Cole: found 2, submitted 1, confirmed 0, needs you 0.\nOmar Diaz: found 0, submitted 0, confirmed 0, needs you 0.\n'
+            'People-search pass for 3 people.\nStep: submit.\n  Avery Example.\n  Nia Cole.\n  Omar Diaz.\n')
+        tool_error = "Error: EACCES: permission denied, open '" + str(root / 'people-search' / 'people') + "/%s/state.json'\n"
+        (logs / 'people-search.err').write_text(tool_error % self.nia_slug + tool_error % self.omar_slug)
+        monday = datetime(2026, 12, 21, 9, 0, 41).timestamp()
+        os.utime(str(logs / 'weekly.log'), (monday, monday))
+        self.nia.post('/leave/', {'confirm': 'on'})
+        self.assertEqual((logs / 'weekly.log').read_text().splitlines(), [
+            'Skipped Rosa Diaz: no signed form.', 'Running for Avery Example.', 'Read the replies. No new letters.',
+            'Running for Omar Diaz.', 'Read the replies. No new letters.'])
+        self.assertEqual((logs / 'weekly.err').read_text().splitlines(), [
+            'The letters tool failed (auto --send --inbox --limit 20): Your mailbox said no (timed out). It wants an '
+            'app password, and mail-app access (IMAP) switched on in your email settings.'])
+        self.assertEqual((logs / 'people-search.log').read_text().splitlines(), [
+            'Step: submit.', '  Avery Example.', '  Omar Diaz.', 'Avery Example: found 1, submitted 1, confirmed 0, needs you 0.',
+            'Omar Diaz: found 0, submitted 0, confirmed 0, needs you 0.', 'People-search pass for 3 people.', 'Step: submit.',
+            '  Avery Example.', '  Omar Diaz.'])
+        self.assertEqual((logs / 'people-search.err').read_text(), tool_error % self.omar_slug)
+        # The administrator's home page says when the Monday run last ran from this file's time.
+        self.assertEqual((logs / 'weekly.log').stat().st_mtime, monday)
+
+    def test_a_log_that_cannot_be_cleaned_is_a_note_and_the_rest_of_the_stop_still_finishes(self):
+        # Intent: Stop and delete's own rule (family_site/portal/leaving.py) that each file it cannot remove or clean
+        # is reported and never stops the rest, so the member can still be deleted and press the button again.
+        logs = self._monday_run()
+        (logs / 'weekly.log').chmod(0o200)
+        self.addCleanup((logs / 'weekly.log').chmod, 0o600)
+        reply = self.nia.post('/leave/', {'confirm': 'on'}, follow=True)
+        self.assertIn('The log weekly.log could not be cleaned', reply.content.decode())
+        self.assertFalse(User.objects.filter(email='nia.cole@example.com').exists())
+        self.assertNotIn('Nia Cole', [person['name'] for person in household.load()[0]['people']])
 
     def test_a_viewer_who_also_views_another_household_keeps_that_access(self):
         ana = User.objects.get(email='ana.view@example.com')

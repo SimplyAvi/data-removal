@@ -138,7 +138,9 @@ def _run(first, today):
         ps_state.split(fresh)
     people, _built = ps_config.configs(data)
     passphrase = ps_config.passphrase()
-    print('People-search pass for ' + ', '.join(person['name'] for person in people) + '.')
+    # No names before a household is held (holds.Runs): a household stopped before the pass reaches it is taken out of
+    # the pass's log by the stop, and a line naming it from the record read above could land there after that.
+    print('People-search pass for ' + str(len(people)) + (' person.' if len(people) == 1 else ' people.'))
     # Each household is held from the pass's first step for it until the results are saved, since every step and the
     # results cover it: Stop and delete is refused meanwhile. A household stopped before the pass reached it is gone
     # from the record the pass then reads, and gets no config, run or count.
@@ -184,11 +186,11 @@ def _run(first, today):
         if not failures:
             results.setdefault('first_submit_on', today.isoformat())
         save_results(results)
+        for person in ran:
+            item = counts[person['slug']]
+            print(person['name'] + ': found ' + str(item['found']) + ', submitted ' + str(item['submitted'])
+                  + ', confirmed ' + str(item['confirmed']) + ', needs you ' + str(item['needs_you']) + '.')
     needs = sum(item['needs_you'] for item in counts.values())
-    for person in ran:
-        item = counts[person['slug']]
-        print(person['name'] + ': found ' + str(item['found']) + ', submitted ' + str(item['submitted'])
-              + ', confirmed ' + str(item['confirmed']) + ', needs you ' + str(item['needs_you']) + '.')
     if failures:
         notify(NOTE_FAILED)
         print('Stopped at: ' + ', '.join(failures) + '.')

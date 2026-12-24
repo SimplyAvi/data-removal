@@ -7,9 +7,10 @@ and counted them again. Now each job skips or waits for a household while its st
 while either job works for that household.
 
 Each job is started here as launchd starts it, with `family.py run` or `family.py people-search run` in a process of
-its own. The site's stop is stood in by holds.stopping, the call it makes, followed by the removals it makes. The
-letters tool is the site's stand-in (family_site/standins/letters.py) and the people-search tool the stand-in from
-test_family_people_search; each can be held in one person's turn. Made-up people only.
+its own and its output appended to the two log files its launchd job names. The site's stop is stood in by
+holds.stopping, the call it makes, followed by the removals it makes, the lines naming the people in those logs among
+them. The letters tool is the site's stand-in (family_site/standins/letters.py) and the people-search tool the stand-in
+from test_family_people_search; each can be held in one person's turn. Made-up people only.
 """
 
 import json
@@ -24,8 +25,8 @@ from pathlib import Path
 from unittest import mock
 
 import tests.test_family_support as support
-from family import holds, household, ps_install, ps_run
-from tests.test_family_people_search import AIDR, BROKERS, NODE, WATCHER
+from family import holds, household, job_logs, ps_install, ps_run
+from tests.test_family_people_search import AIDR, BROKERS, JOURNALS, NODE, STATES, WATCHER
 
 STAND_IN_LETTERS = support.ROOT / 'family_site' / 'standins' / 'letters.py'
 SKIPPED_GONE = 'Skipped one person who is no longer in the household record.'
@@ -72,16 +73,26 @@ class Jobs(unittest.TestCase):
                                      mailbox=mailbox, you=you, own=own, sender=sender, child=False, guardian='', **extra)
 
     def start(self, *command):
-        """A job as launchd starts it: the command in a process of its own, its output to a log file."""
-        log = open(str(self.root / 'job.log'), 'w')
-        self.addCleanup(log.close)
+        """A job as launchd starts it: the command in a process of its own, its output appended to the job's two logs."""
+        printed, problems = job_logs.WEEKLY if command[0] == 'run' else job_logs.PEOPLE_SEARCH
+        job_logs.folder().mkdir(parents=True, exist_ok=True)
+        out, err = open(str(job_logs.folder() / printed), 'a'), open(str(job_logs.folder() / problems), 'a')
+        self.addCleanup(out.close)
+        self.addCleanup(err.close)
         job = subprocess.Popen([sys.executable, str(support.ROOT / 'family.py'), *command], cwd=str(support.ROOT),
-                               env=dict(os.environ), stdout=log, stderr=subprocess.STDOUT)
+                               env=dict(os.environ), stdout=out, stderr=err)
         self.addCleanup(lambda: job.poll() is None and job.kill())
         return job
 
     def printed(self):
-        return (self.root / 'job.log').read_text(encoding='utf-8')
+        """Everything in both jobs' logs."""
+        files = [job_logs.folder() / name for name in job_logs.WEEKLY + job_logs.PEOPLE_SEARCH]
+        return ''.join(file.read_text(encoding='utf-8') for file in files if file.exists())
+
+    def assert_names_none_of(self, printed, *people):
+        for person in people:
+            self.assertNotIn(person['name'], printed)
+            self.assertNotIn(person['slug'], printed)
 
     def until(self, done, job, what, seconds=60):
         deadline = time.monotonic() + seconds
@@ -103,7 +114,8 @@ class Jobs(unittest.TestCase):
         (self.hold / person['slug']).unlink()
 
     def remove_household(self, *people):
-        """What Stop and delete removes of these people: their entries in the household record and their folders."""
+        """What Stop and delete removes of these people: their entries in the household record, their folders and the
+        lines naming them in the jobs' logs."""
         slugs = {person['slug'] for person in people}
         with household.edit() as data:
             data['people'] = [person for person in data['people'] if person['slug'] not in slugs]
@@ -111,6 +123,7 @@ class Jobs(unittest.TestCase):
             for folder in (Path(person['home']), ps_install.person_home_path(person['slug'])):
                 if folder.exists():
                     shutil.rmtree(folder)
+        self.assertEqual(job_logs.forget(people), [])
 
     def finished(self, job):
         self.assertIsNotNone(job.wait(timeout=120))
@@ -158,6 +171,25 @@ class WeeklyRunTests(Jobs):
         with holds.stopping(self.dana['slug']):
             pass
 
+    def test_a_household_stopped_while_the_run_works_for_another_is_left_out_of_the_runs_log(self):
+        # Intent (this task's goal): after Stop and delete, the Monday run's logs no longer name the deleted people. The
+        # run skips Ruth, who has not signed, and names her as it begins, from the record it read then. The stop came
+        # while it worked for Avery, and that line, still in the run's buffer, reached the log after the stop.
+        data, file = household.load()
+        ruth = self.add(data, 'Ruth Cole', sender=self.dana, zip_code='78703')
+        ruth.update(added_by=self.dana['slug'])
+        household.save(data, file)
+        self.hold_turn(self.avery)
+        job = self.start('run')
+        self.until(lambda: self.held_in_turn(self.avery), job, 'Avery Example\'s turn')
+        with holds.stopping(self.dana['slug']):
+            self.remove_household(self.dana, self.ben, ruth)
+        self.let_go(self.avery)
+        printed = self.finished(job)
+        self.assert_names_none_of(printed, self.dana, self.ben, ruth)
+        self.assertIn('Running for Avery Example.', printed)
+        self.assertIn('Running for Priya Nair.', printed)
+
 
 @unittest.skipUnless(NODE, 'node is needed for the stand-in people-search tool')
 class PeopleSearchPassTests(Jobs):
@@ -178,6 +210,12 @@ class PeopleSearchPassTests(Jobs):
         # The monthly job runs without --first, once the operator has run the first pass at the terminal.
         ps_run.save_results({'first_run_on': '2026-12-01', 'first_submit_on': '2026-12-01', 'last_run_on': '2026-12-01',
                              'people': {}, 'failed_steps': []})
+
+    def tool_leaves(self, person, state, journal):
+        """What the stand-in tool's run leaves in this person's people-search folder."""
+        fixtures = Path(os.environ['STAND_IN_FIXTURES'])
+        (fixtures / (person['slug'] + '.state.json')).write_text(json.dumps(state))
+        (fixtures / (person['slug'] + '.journal.jsonl')).write_text(''.join(json.dumps(line) + '\n' for line in journal))
 
     def asked(self):
         """The people the stand-in tool ran for, in order."""
@@ -218,6 +256,40 @@ class PeopleSearchPassTests(Jobs):
                          sorted(person['slug'] for person in (self.avery, self.dana, self.ben, self.priya)))
         with holds.stopping(self.dana['slug']):
             pass
+
+    def test_a_household_stopped_before_the_pass_reaches_it_is_left_out_of_the_pass_log(self):
+        # Intent (this task's goal): after Stop and delete, the pass's logs no longer name the deleted people. The pass
+        # opened with a line naming everyone in the record, and the stop came while it worked for Avery, before it
+        # held Dana's household. That line reached the log only as the pass ended, after the stop.
+        self.hold_turn(self.avery)
+        job = self.start('people-search', 'run')
+        self.until(lambda: self.held_in_turn(self.avery), job, 'Avery Example\'s turn')
+        with holds.stopping(self.dana['slug']):
+            self.remove_household(self.dana, self.ben)
+        self.let_go(self.avery)
+        printed = self.finished(job)
+        self.assert_names_none_of(printed, self.dana, self.ben)
+        self.assertIn('Avery Example: found', printed)
+        self.assertIn('Priya Nair: found', printed)
+
+    def test_a_household_stopped_as_soon_as_the_pass_lets_it_go_is_left_out_of_the_pass_log(self):
+        # Intent (this task's goal), as above. The pass printed each person's counts after letting the households go,
+        # and the stop came while its notification that Avery's results need a person was still showing, before it ended.
+        self.tool_leaves(self.avery, STATES['avery-example'], JOURNALS['avery-example'])
+        notifier = self.root / 'notify.sh'
+        notifier.write_text('#!/bin/sh\ntouch "$STAND_IN_HOLD/notify.waiting"\n'
+                            'while [ -e "$STAND_IN_HOLD/notify" ]; do sleep 0.1; done\n')
+        notifier.chmod(0o755)
+        os.environ['FAMILY_NOTIFIER'] = str(notifier)
+        (self.hold / 'notify').write_text('')
+        job = self.start('people-search', 'run')
+        self.until(lambda: (self.hold / 'notify.waiting').exists(), job, 'its notification')
+        with holds.stopping(self.dana['slug']):
+            self.remove_household(self.dana, self.ben)
+        (self.hold / 'notify').unlink()
+        printed = self.finished(job)
+        self.assert_names_none_of(printed, self.dana, self.ben)
+        self.assertIn('Avery Example: found 2, submitted 2, confirmed 1, needs you 1.', printed)
 
 
 if __name__ == '__main__':

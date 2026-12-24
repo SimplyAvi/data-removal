@@ -7,22 +7,23 @@ visible browser for CAPTCHAs, so it runs in the signed-in user's own session.
 import sys
 from pathlib import Path
 
-from . import ROOT, paths, ps_install, schedule
+from . import ROOT, job_logs, paths, ps_install, schedule
 from .errors import HouseholdError
 
 LABEL = 'com.familydataremoval.people-search'
 
 
 def job():
-    logs = paths.private_dir(paths.data_root() / 'logs')
+    logs = paths.private_dir(job_logs.folder())
+    printed, problems = job_logs.PEOPLE_SEARCH
     info = ps_install.require()
     return {
         'Label': LABEL,
         'ProgramArguments': [sys.executable, str(ROOT / 'family.py'), 'people-search', 'run'],
         'WorkingDirectory': str(ROOT),
         'StartCalendarInterval': {'Day': 1, 'Hour': 10, 'Minute': 0},
-        'StandardOutPath': str(logs / 'people-search.log'),
-        'StandardErrorPath': str(logs / 'people-search.err'),
+        'StandardOutPath': str(logs / printed),
+        'StandardErrorPath': str(logs / problems),
         'RunAtLoad': False,
         'EnvironmentVariables': {'PATH': '/usr/bin:/bin:/usr/sbin:/sbin:' + str(Path(info['node']).parent)},
     }
