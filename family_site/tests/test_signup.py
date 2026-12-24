@@ -1,9 +1,10 @@
 """Sign up with plans, the stand-in checkout and Stop and delete.
 
 Intent: the captain's brief for the sign-up-plans piece of the family site plan, with the join answer open-signup.
-Anyone signs up from the Sign up page with a first name, an email and a plan, lists what they agree to behind an
-unticked box they must tick, and confirms the email with a 6-digit code before any account or household exists.
-Sign-up sends are rate-limited like sign-in. Plans are Do it yourself (free) and We handle it (a monthly price the
+Anyone signs up from the Sign up page with a first name, an email, a password they type twice and a plan, lists what
+they agree to behind an unticked box they must tick, and the account works at once; the address is confirmed afterwards
+by one press of a mailed link. The password follows the approved plan's rules (15 to 64 characters, a refusal list, no
+composition rules) and sign-ups are rate-limited. Plans are Do it yourself (free) and We handle it (a monthly price the
 administrator sets on a settings page); We handle it shares the household with the administrator and the family's
 activity says so. Checkout is a stand-in that charges nothing and says so. Stopping ends every request and deletes the
 household's records from a page linked as plainly as Sign up. A new household is sealed to its own member.
@@ -14,6 +15,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from django.contrib.auth import get_user_model
@@ -28,10 +30,10 @@ from django.utils import timezone
 
 from family import form as family_form, household, paths, report
 from family_site.portal import accounts, policy
-from family_site.portal.models import Activity, Contact, HelperRequest, Job, PendingSignup, Profile, Removal, ViewAccess
+from family_site.portal.models import Activity, Contact, HelperRequest, Job, Profile, Removal, ViewAccess
 
 from . import tool_files
-from .support import OPERATOR_MAILBOX, SiteCase, code_in
+from .support import OPERATOR_MAILBOX, PASSWORD, SiteCase
 
 User = get_user_model()
 ROOT = Path(__file__).resolve().parents[2]
@@ -39,20 +41,17 @@ DETAILS = {'city': 'Sampleville', 'state': 'California', 'smtp_server': 'smtp.ex
 
 
 class Joining(SiteCase):
-    def ask(self, client, address, first='Nia', plan='diy', agree=True):
-        fields = {'first_name': first, 'email': address, 'plan': plan}
+    def ask(self, client, address, first='Nia', plan='diy', agree=True, password=PASSWORD, again=None):
+        fields = {'first_name': first, 'email': address, 'plan': plan, 'password1': password, 'password2': password if again is None else again}
         if agree:
             fields['agree'] = 'on'
         return client.post('/sign-up/', fields)
 
     def sign_up(self, address='nia.cole@example.com', first='Nia', plan='diy'):
-        """Fill in the form, read the code from the mail, type it. Returns a signed-in client."""
+        """Fill in the form with a password and press Create my account. Returns the client, signed in at once."""
         client = Client()
-        before = len(mail.outbox)
-        self.assertEqual(self.ask(client, address, first, plan).status_code, 302)
-        self.assertEqual(len(mail.outbox) - before, 1)
-        reply = client.post('/sign-up/code/', {'code': code_in(mail.outbox[-1])})
-        self.assertEqual(reply.status_code, 302)
+        reply = self.ask(client, address, first, plan)
+        self.assertEqual(reply.status_code, 302, getattr(reply, 'context', None) and reply.context['form'].errors)
         return client
 
     def details(self, client, name, address):
@@ -96,71 +95,133 @@ class SignUpPage(Joining):
         self.assertEqual(mail.outbox, [])
 
 
-class NothingExistsUntilTheCode(Joining):
-    def test_the_form_alone_makes_no_account_and_no_household(self):
-        people_before = household.load()[0]['people']
-        client = Client()
-        self.ask(client, 'nia.cole@example.com')
-        self.assertEqual(len(mail.outbox), 1)
-        self.assertFalse(User.objects.filter(email='nia.cole@example.com').exists())
-        self.assertEqual(household.load()[0]['people'], people_before)
-        self.assertEqual(client.get('/').status_code, 302)
-
+class CreatingTheAccount(Joining):
     def test_the_box_must_be_ticked(self):
         reply = self.ask(Client(), 'nia.cole@example.com', agree=False)
         self.assertEqual(reply.status_code, 200)
         self.assertIn('Tick the box', reply.content.decode())
-        self.assertEqual(mail.outbox, [])
-        self.assertEqual(PendingSignup.objects.count(), 0)
+        self.assertFalse(User.objects.filter(email='nia.cole@example.com').exists())
 
     def test_a_plan_must_be_chosen(self):
-        reply = Client().post('/sign-up/', {'first_name': 'Nia', 'email': 'nia.cole@example.com', 'agree': 'on'})
+        reply = Client().post('/sign-up/', {'first_name': 'Nia', 'email': 'nia.cole@example.com', 'agree': 'on', 'password1': PASSWORD, 'password2': PASSWORD})
         self.assertEqual(reply.status_code, 200)
-        self.assertEqual(mail.outbox, [])
-
-    def test_three_wrong_codes_end_the_attempt_even_for_the_right_code(self):
-        client = Client()
-        self.ask(client, 'nia.cole@example.com')
-        right = code_in(mail.outbox[0])
-        wrong = '000000' if right != '000000' else '111111'
-        for _ in range(3):
-            client.post('/sign-up/code/', {'code': wrong})
-        client.post('/sign-up/code/', {'code': right})
         self.assertFalse(User.objects.filter(email='nia.cole@example.com').exists())
-        self.assertEqual(PendingSignup.objects.count(), 0)
 
-    def test_the_right_code_makes_the_account_with_the_chosen_plan_and_the_agreement_time(self):
+    def test_the_account_works_at_once_with_the_chosen_plan_the_agreement_time_and_no_sign_up_code(self):
         client = self.sign_up(plan='we_handle')
         user = User.objects.get(email='nia.cole@example.com')
         self.assertEqual((user.profile.role, user.profile.plan, user.first_name), (Profile.MEMBER, Profile.WE_HANDLE, 'Nia'))
         self.assertIsNotNone(user.profile.agreed_at)
         self.assertEqual(user.profile.person_slug, '')
-        self.assertEqual(PendingSignup.objects.count(), 0)
         self.assertEqual(client.get('/me/').status_code, 200)
-
-    def test_a_code_is_stored_only_as_a_digest(self):
-        self.ask(Client(), 'nia.cole@example.com')
-        self.assertNotIn(code_in(mail.outbox[0]), PendingSignup.objects.get().code_digest)
-
-    def test_an_address_that_has_an_account_gets_a_note_and_no_second_account(self):
-        self.ask(Client(), OPERATOR_MAILBOX)
-        self.assertEqual(len(mail.outbox), 1)
-        self.assertIn('already have an account', mail.outbox[0].subject.lower())
+        self.assertEqual([m.subject for m in mail.outbox], ['Confirm your email address'])
         self.assertNotRegex(mail.outbox[0].body, r'\b\d{6}\b')
+
+    def test_the_password_signs_them_in_later_and_is_kept_only_as_argon2id(self):
+        self.sign_up()
+        user = User.objects.get(email='nia.cole@example.com')
+        self.assertTrue(user.password.startswith('argon2$argon2id$'))
+        self.assertNotIn(PASSWORD, user.password)
+        self.assertEqual(Client().post('/sign-in/', {'login': 'nia.cole@example.com', 'password': PASSWORD}).status_code, 302)
+
+    def test_the_two_passwords_must_match(self):
+        reply = self.ask(Client(), 'nia.cole@example.com', again=PASSWORD + 'x')
+        self.assertContains(reply, 'The two passwords are not the same.')
+        self.assertFalse(User.objects.filter(email='nia.cole@example.com').exists())
+
+    def test_a_password_of_fourteen_characters_is_refused_and_fifteen_is_taken(self):
+        short = self.ask(Client(), 'nia.cole@example.com', password='orchard-lamp-x')
+        self.assertContains(short, 'at least 15 characters')
+        self.assertFalse(User.objects.filter(email='nia.cole@example.com').exists())
+        self.assertEqual(self.ask(Client(), 'nia.cole@example.com', password='orchard-lamp-xy').status_code, 302)
+
+    def test_a_password_of_sixty_four_characters_is_taken_and_sixty_five_refused_with_no_other_rule(self):
+        long_enough = 'orchard' * 9 + 'x'
+        self.assertEqual(len(long_enough), 64)
+        self.assertEqual(self.ask(Client(), 'a.b@example.com', password=long_enough).status_code, 302)
+        self.assertContains(self.ask(Client(), 'c.d@example.com', password=long_enough + 'x'), 'at most 64 characters')
+        # All lower case letters, no digit and no symbol: no composition rule applies.
+        self.assertEqual(self.ask(Client(), 'e.f@example.com', password='orchardlampwindowriver').status_code, 302)
+
+    def test_a_common_password_is_refused(self):
+        reply = self.ask(Client(), 'nia.cole@example.com', password='1q2w3e4r5t' + '6y7u8i9o0p')
+        self.assertContains(reply, 'too common')
+
+    def test_a_password_with_the_persons_own_name_or_address_or_a_word_of_the_site_is_refused(self):
+        for password in ('willa-and-the-orchard-lamp', 'nia.cole-lamp-window', 'the-family-orchard-window'):
+            reply = self.ask(Client(), 'nia.cole@example.com', first='Willa', password=password)
+            self.assertContains(reply, 'contains your name, your email address or a word of this site', msg_prefix=password)
+        self.assertFalse(User.objects.filter(email='nia.cole@example.com').exists())
+
+    def test_a_password_found_in_a_leak_is_refused_and_one_that_is_not_is_taken(self):
+        self.assertContains(self.ask(Client(), 'nia.cole@example.com', password='made-up-leaked-password-1'), 'leaked passwords')
+        self.assertEqual(self.ask(Client(), 'nia.cole@example.com').status_code, 302)
+
+    def test_an_address_that_has_an_account_is_told_so_and_gets_no_second_account_or_mail(self):
+        reply = self.ask(Client(), OPERATOR_MAILBOX)
+        self.assertContains(reply, 'That address already has an account. Sign in, or press Forgot your password.')
         self.assertEqual(User.objects.filter(email=OPERATOR_MAILBOX).count(), 1)
-        self.assertEqual(PendingSignup.objects.count(), 0)
+        self.assertEqual(mail.outbox, [])
+
+    def test_signing_up_makes_no_household_record_until_their_own_details_are_entered(self):
+        people_before = household.load()[0]['people']
+        self.sign_up()
+        self.assertEqual(household.load()[0]['people'], people_before)
 
 
 class RateLimited(Joining):
-    def test_one_address_gets_three_codes_a_minute(self):
-        for _ in range(6):
-            self.ask(Client(), 'nia.cole@example.com')
-        self.assertEqual(len(mail.outbox), 3)
-
-    def test_one_computer_asking_for_many_addresses_is_stopped_after_twenty_a_minute(self):
-        for number in range(24):
+    def test_one_computer_signing_up_is_stopped_after_five_a_minute(self):
+        for number in range(8):
             self.ask(Client(), 'guest%d@example.com' % number)
-        self.assertEqual(len(mail.outbox), 20)
+        self.assertEqual(User.objects.filter(email__startswith='guest').count(), 5)
+
+
+class TheAddressIsConfirmedByOnePress(Joining):
+    def confirm_link(self):
+        return re.search(r'/confirm-email/[\w:-]+/', mail.outbox[-1].body).group(0)
+
+    def test_the_mail_carries_one_link_and_pressing_it_confirms_the_address(self):
+        client = self.sign_up()
+        user = User.objects.get(email='nia.cole@example.com')
+        self.assertFalse(accounts.is_confirmed(user))
+        link = self.confirm_link()
+        page = client.get(link)
+        self.assertContains(page, 'Yes, confirm it')
+        self.assertFalse(accounts.is_confirmed(user), 'opening the link alone confirms nothing; the press does')
+        client.post(link)
+        self.assertTrue(accounts.is_confirmed(user))
+
+    def test_a_reminder_with_a_fix_it_link_shows_on_the_members_pages_until_confirmed(self):
+        client = self.sign_up()
+        self.assertContains(client.get('/me/'), 'Confirm your address')
+        self.assertContains(client.get('/me/'), '/me/address/')
+        client.post(self.confirm_link())
+        self.assertNotContains(client.get('/me/'), 'Confirm your address')
+
+    def test_the_link_stops_working_after_three_days(self):
+        client = self.sign_up()
+        link = self.confirm_link()
+        # allauth's signed link counts its age with time.time(), not Django's clock.
+        with mock.patch('time.time', return_value=time.time() + 3 * 86400 + 60):
+            client.post(link)
+        self.assertFalse(accounts.is_confirmed(User.objects.get(email='nia.cole@example.com')))
+
+    def test_a_mistyped_address_can_be_fixed_with_the_password_and_the_link_goes_to_the_new_one(self):
+        client = self.sign_up('nia.colle@example.com')
+        mail.outbox.clear()
+        wrong = client.post('/me/address/', {'step': 'change', 'email': 'nia.cole@example.com', 'password': 'not-the-password-at-all'})
+        self.assertContains(wrong, 'That password is not right.')
+        client.post('/me/address/', {'step': 'change', 'email': 'nia.cole@example.com', 'password': PASSWORD})
+        self.assertEqual([m.to for m in mail.outbox], [['nia.cole@example.com']])
+        user = User.objects.get(email='nia.cole@example.com')
+        self.assertEqual(user.username, 'nia.cole@example.com')
+        self.assertFalse(accounts.is_confirmed(user))
+
+    def test_an_address_already_confirmed_cannot_be_changed_here(self):
+        client = self.sign_up()
+        client.post(self.confirm_link())
+        self.assertEqual(client.post('/me/address/', {'step': 'change', 'email': 'other@example.com', 'password': PASSWORD}).status_code, 302)
+        self.assertEqual(User.objects.get(pk=User.objects.get(email='nia.cole@example.com').pk).email, 'nia.cole@example.com')
 
 
 class PlansAndCheckout(Joining):
@@ -317,7 +378,7 @@ class StopAndDelete(Joining):
             self.assertEqual(client.post('/leave/', {'confirm': 'on'}).status_code, 404)
         self.assertIn('Nia Cole', [person['name'] for person in household.load()[0]['people']])
 
-    def test_an_old_sign_in_asks_for_a_fresh_code_before_anything_is_deleted(self):
+    def test_an_old_sign_in_asks_for_the_password_again_before_anything_is_deleted(self):
         session = self.nia.session
         session['signed_in_at'] = 1.0
         session.save()
@@ -778,61 +839,6 @@ class StopAndDelete(Joining):
         self.nia.post('/leave/', {'confirm': 'on'})
         self.assertTrue(User.objects.filter(email='ana.view@example.com').exists())
         self.assertEqual(list(ViewAccess.objects.filter(user=ana).values_list('person_slug', flat=True)), [self.rosa_slug])
-
-
-class TheCodePageDoesNotRevealWhoHasAnAccount(Joining):
-    def page_after(self, address, wrong='000000'):
-        client = Client()
-        self.ask(client, address)
-        shown = client.get('/sign-up/code/').content.decode()
-        wrong_reply = client.post('/sign-up/code/', {'code': wrong}, follow=True).content.decode()
-        return client, re.sub(r'name="csrfmiddlewaretoken" value="[^"]+"', '', shown), wrong_reply
-
-    def test_a_new_address_and_one_with_an_account_get_the_same_page_and_the_same_refusal(self):
-        _, new_page, new_wrong = self.page_after('nia.cole@example.com')
-        _, old_page, old_wrong = self.page_after(OPERATOR_MAILBOX)
-        self.assertEqual(new_page.replace('nia.cole@example.com', 'X'), old_page.replace(OPERATOR_MAILBOX, 'X'))
-        self.assertIn('That code is not right.', new_wrong)
-        self.assertIn('That code is not right.', old_wrong)
-
-    def test_an_address_with_an_account_is_sent_back_to_sign_up_after_three_wrong_tries_like_a_new_one(self):
-        for address in ('nia.cole@example.com', OPERATOR_MAILBOX):
-            client = Client()
-            self.ask(client, address)
-            replies = [client.post('/sign-up/code/', {'code': '000000'}) for _ in range(3)]
-            self.assertEqual(replies[-1].status_code, 302, address)
-            self.assertIn('/sign-up/', replies[-1]['Location'], address)
-
-    def test_mail_a_new_code_works_and_the_old_code_stops_working(self):
-        client = Client()
-        self.ask(client, 'nia.cole@example.com')
-        first = code_in(mail.outbox[-1])
-        reply = client.post('/sign-up/code/', {'step': 'again'}, follow=True)
-        self.assertIn('a new code is on its way', reply.content.decode())
-        self.assertEqual(len(mail.outbox), 2)
-        second = code_in(mail.outbox[-1])
-        if first != second:
-            client.post('/sign-up/code/', {'code': first})
-            self.assertFalse(User.objects.filter(email='nia.cole@example.com').exists())
-        client.post('/sign-up/code/', {'code': second})
-        self.assertTrue(User.objects.filter(email='nia.cole@example.com').exists())
-
-    def test_mail_a_new_code_reads_the_same_for_an_address_that_has_an_account(self):
-        client = Client()
-        self.ask(client, OPERATOR_MAILBOX)
-        reply = client.post('/sign-up/code/', {'step': 'again'}, follow=True)
-        self.assertIn('If that address can sign up, a new code is on its way.', reply.content.decode())
-        self.assertEqual(len(mail.outbox), 2)
-
-    def test_mail_a_new_code_does_not_crash_when_the_address_gained_an_account_meanwhile(self):
-        client = Client()
-        self.ask(client, 'nia.cole@example.com')
-        accounts.create_account('nia.cole@example.com', Profile.MEMBER, invited_by=self.operator)
-        reply = client.post('/sign-up/code/', {'step': 'again'}, follow=True)
-        self.assertEqual(reply.status_code, 200)
-        self.assertIn('on its way', reply.content.decode())
-        self.assertEqual(User.objects.filter(email='nia.cole@example.com').count(), 1)
-        self.assertNotRegex(mail.outbox[-1].body, r'\b\d{6}\b')
 
 
 class HeldNamesReadLikeNewOnes(SiteCase):

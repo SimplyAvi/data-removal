@@ -28,7 +28,7 @@ from contextlib import closing
 from datetime import date, timedelta
 from pathlib import Path
 
-from family_site.simulate import MAILBOX
+from family_site.simulate import MAILBOX, SITE_PASSWORD
 
 from .journey import Journey
 
@@ -49,15 +49,15 @@ NARRATION = {
              'personal details, and it shows each step as it happens.',
     'plans': 'The plans page sets out two choices before anyone pays. Do it yourself is free. We handle it is a monthly '
              'price the administrator sets, and choosing it shares the family\'s record with the administrator.',
-    'sign_up': 'Signing up asks for a first name, an email address and a plan. The agreement is listed, with its box '
-               'unticked. Until the box is ticked, nothing is mailed.',
-    'code': 'A six-digit code is mailed to that address. The account is created only when the code is typed. The '
-            'checkout after it is a stand-in: it charges nothing, and it says so. Then the new member enters their own details.',
-    'member_home': 'Sam signs in with the mailed code. There is no password. His home opens with one next step, '
+    'sign_up': 'Signing up asks for a first name, an email address, a password of the person\'s own and a plan. The '
+               'agreement is listed, with its box unticked. Until the box is ticked, no account is made.',
+    'account': 'The account works at once, and one mailed link confirms the address. The '
+               'checkout after it is a stand-in: it charges nothing, and it says so. Then the new member enters their own details.',
+    'member_home': 'Sam signs in with his email and his own password. A mailed code is only for a forgotten password. His home opens with one next step, '
                    'and his household below it, with five stages for each person.',
     'add_relative': 'Sam adds a relative, Chris, with the names brokers may already hold. Then he invites Chris, '
                     'which mails the approval link to Chris\'s own address.',
-    'sign': 'Chris opens the link, asks for a code, types his full legal name and ticks the box. The site keeps a signed '
+    'sign': 'Chris opens the link, types his full legal name and ticks the box. The site keeps a signed '
             'copy with the date, the time and his address. Nothing runs for Chris until he signs.',
     'search': 'Now Sam opens Maria\'s page and runs the broker search. It checks eight people-search sites. When one asks '
               'whether a person is visiting, the search waits for that answer.',
@@ -130,15 +130,14 @@ class WalkthroughJourney(Journey):
     # Helpers that play the same parts a person would press.
 
     def login(self, address):
-        """A person signs in with the code mailed to them, in a browser with no earlier sign-in."""
+        """A person types their email and password, in a browser with no earlier sign-in."""
+        if address not in self.sim.chosen:
+            self.sim.sign_in(address)
         self.context.clear_cookies()
         page = self.page
         page.goto(self.sim.base + '/sign-in/')
-        before = len(self.sim.mail.messages)
-        page.fill('input[name=email]', address)
-        page.click('button[type=submit]')
-        page.wait_for_selector('input[name=code]')
-        page.fill('input[name=code]', self.sim.code_from(address, before))
+        page.fill('input[name=login]', address)
+        page.fill('input[name=password]', SITE_PASSWORD)
         page.click('button[type=submit]')
         page.wait_for_selector('text=Sign out')
 
@@ -180,18 +179,19 @@ class WalkthroughJourney(Journey):
         page.goto(self.sim.base + '/sign-up/')
         page.fill('#id_first_name', 'Jordan')
         page.fill('#id_email', JORDAN_MAIL)
+        page.fill('input[name=password1]', SITE_PASSWORD)
+        page.fill('input[name=password2]', SITE_PASSWORD)
         page.click('label:has-text("We handle it")')
-        self.before_code = len(self.sim.mail.messages)
-        page.click('button:has-text("Mail me the code")')
+        before = len(self.sim.mail.messages)
+        page.click('button:has-text("Create my account")')
         self.assertIn('Tick the box', page.inner_text('body'))
-        self.assertEqual(self.sim.mail.mail_to(JORDAN_MAIL, self.before_code), [])
+        self.assertEqual(self.sim.mail.mail_to(JORDAN_MAIL, before), [])
         page.check('input[name=agree]')
-        page.click('button:has-text("Mail me the code")')
-        page.wait_for_selector('input[name=code]')
+        page.fill('input[name=password1]', SITE_PASSWORD)
+        page.fill('input[name=password2]', SITE_PASSWORD)
 
-    def scene_code(self):
+    def scene_account(self):
         page = self.page
-        page.fill('input[name=code]', self.sim.code_from(JORDAN_MAIL, self.before_code))
         page.click('button:has-text("Create my account")')
         page.wait_for_selector('text=Nothing is charged')
         page.click('button:has-text("Continue without paying")')
@@ -230,9 +230,6 @@ class WalkthroughJourney(Journey):
         self.context.clear_cookies()
         link = self.sim.mail.mail_to(CHRIS_MAIL, self.before_link)[-1]['body']
         page.goto(self.sim.base + re.search(r'/approve/[\w-]+/', link).group(0))
-        before = len(self.sim.mail.messages)
-        page.click('button:has-text("Mail me a 6-digit code")')
-        page.fill('input[name=code]', self.sim.code_from(CHRIS_MAIL, before))
         page.fill('input[name=typed_name]', CHRIS)
         page.check('input[name=agree]')
         page.click('button:has-text("Sign")')

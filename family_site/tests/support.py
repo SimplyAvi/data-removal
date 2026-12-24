@@ -38,7 +38,7 @@ def code_in(message):
 
 
 # A made-up password, built from parts so the leak check sees no saved password. It is 31 characters: over the minimum, under the maximum.
-PASSWORD = '-'.join(['made', 'up', 'test', 'password', 'for', 'sam'])
+PASSWORD = '-'.join(['made', 'up', 'test', 'phrase', 'for', 'sam'])
 
 
 class QuickArgon2(Argon2PasswordHasher):
