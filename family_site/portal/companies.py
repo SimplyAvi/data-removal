@@ -39,6 +39,8 @@ def web_address(text):
     if not text:
         return ''
     if '://' not in text:
+        if re.match(r'[a-z][a-z0-9+.-]*:(?!\d)', text, re.I):  # javascript:, data:, mailto: and the like are not web pages
+            return ''
         text = 'https://' + text
     parts = urlparse(text)
     return text if parts.scheme in ('http', 'https') and parts.netloc else ''

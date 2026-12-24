@@ -242,11 +242,11 @@
   ol.stages li.waiting b { color: var(--muted); font-weight: 600; }
 
   /* One row per company: initial, name, the dated sentence, and the chip. */
-  ul.cos { list-style: none; margin: 0; padding: 0; } ul.cos > li { display: grid; grid-template-columns: 2.4rem minmax(0, 1fr) auto; gap: .2rem .9rem; align-items: start; padding: .8rem 0; border-top: 1px solid var(--line); }
+  ul.cos { list-style: none; margin: .9rem 0 0; padding: 0; } ul.cos > li { display: grid; grid-template-columns: 2.4rem minmax(0, 1fr) auto; gap: .2rem .9rem; align-items: start; padding: .8rem 0; border-top: 1px solid var(--line); }
   ul.cos > li:first-child { border-top: 0; }
   .ini { width: 2.4rem; height: 2.4rem; border-radius: 12px; background: var(--accent-bg); color: var(--accent); display: flex; align-items: center; justify-content: center; font: 800 1.05rem var(--head); }
   ul.cos .who2 { min-width: 0; } ul.cos .who2 p { margin: .1rem 0 0; color: var(--muted); }
-  ul.cos .more { grid-column: 2 / -1; }
+  ul.cos .more { grid-column: 2 / -1; } ul.cos .more p { margin: .2rem 0; } ul.cos .more:empty { display: none; }
   ul.cos li.hide { display: none; }
   /* Filter chips: one radio each; :has() hides the rows that are on another chip. */
   .fchips input { position: absolute; opacity: 0; pointer-events: none; } .fchips .row2 { display: flex; gap: .5rem; flex-wrap: wrap; margin: .6rem 0 .4rem; }
@@ -255,7 +255,8 @@
   .fchips:has(#fc-all:checked) label[for=fc-all], .fchips:has(#fc-not_sent:checked) label[for=fc-not_sent], .fchips:has(#fc-requested:checked) label[for=fc-requested], .fchips:has(#fc-progress:checked) label[for=fc-progress], .fchips:has(#fc-deleted:checked) label[for=fc-deleted], .fchips:has(#fc-needs:checked) label[for=fc-needs] { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); }
   .fchips:has(#fc-not_sent:checked) li.r:not(.c-not_sent), .fchips:has(#fc-requested:checked) li.r:not(.c-requested), .fchips:has(#fc-progress:checked) li.r:not(.c-progress), .fchips:has(#fc-deleted:checked) li.r:not(.c-deleted), .fchips:has(#fc-needs:checked) li.r:not(.c-needs) { display: none; }
   .tally { display: flex; gap: .5rem 1rem; flex-wrap: wrap; align-items: center; margin: .2rem 0; }
-  .headline { font: 800 1.6rem/1.2 var(--head); margin: 0; }
+  .headline { font: 800 1.6rem/1.2 var(--head); margin: 0 0 .7rem; }
+  .callout.plainbox p { color: var(--ink); }
 
   /* The letter that was sent, on paper. */
   .paper { background: var(--paper); color: var(--paper-ink); border: 1px solid var(--paper-line); border-radius: 6px; padding: 1.2rem 1.5rem; margin: .6rem 0; font: 1.05rem/1.7 Georgia, "Times New Roman", serif; white-space: pre-wrap; overflow-wrap: anywhere; max-width: 42rem; box-shadow: 0 2px 10px rgba(60,40,0,.08); }
