@@ -173,8 +173,8 @@ class WeeklyRunTests(Jobs):
 
     def test_a_household_stopped_while_the_run_works_for_another_is_left_out_of_the_runs_log(self):
         # Intent (this task's goal): after Stop and delete, the Monday run's logs no longer name the deleted people. The
-        # run skips Ruth, who has not signed, and names her as it begins, from the record it read then. The stop came
-        # while it worked for Avery, and that line, still in the run's buffer, reached the log after the stop.
+        # run skips Ruth, who has not signed. A skip line printed from the record the run read as it began, or left in
+        # its buffer while it works for Avery, reaches the log after the stop has cleaned it.
         data, file = household.load()
         ruth = self.add(data, 'Ruth Cole', sender=self.dana, zip_code='78703')
         ruth.update(added_by=self.dana['slug'])
