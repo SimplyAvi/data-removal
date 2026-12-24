@@ -13,6 +13,7 @@ the stand-in from tests/test_family_people_search.py. Made-up people only.
 
 import json
 import os
+import re
 import subprocess
 import sys
 import unittest
@@ -94,7 +95,8 @@ class StopClearsTheJobLogs(PassJourney):
         page.locator('#weekly-run details summary').click()
         return page.locator('#weekly-run details').inner_text()
 
-    def test_after_a_stop_the_logs_and_the_home_page_name_nobody_of_the_household(self):
+    def operator_with_the_weekly_run_on(self):
+        """The administrator, signed in, once they have turned the weekly run on."""
         # Sam's and Priya's households let the administrator open their details; Dana's does not.
         for address in ('sam.rivera@example.com', 'priya.nair@proton.example'):
             member = self.sign_in(address)
@@ -105,6 +107,40 @@ class StopClearsTheJobLogs(PassJourney):
         operator = self.sign_in('avery.letters@example.com')
         operator.click('#weekly-run button:has-text("Turn on the weekly run")')
         operator.wait_for_selector('text=The weekly run is on.')
+        return operator
+
+    def stop(self, dana):
+        dana.click('nav.side >> text=Stop and delete')
+        dana.check('input[name=confirm]')
+        dana.click('button:has-text("Stop and delete everything")')
+        dana.wait_for_selector('text=Every request is stopped and your household\'s records are deleted.')
+
+    def fix_name(self, page, person, name):
+        """The person's Fix details page, with only the full legal name changed."""
+        page.goto(self.sim.base + '/people/' + person['slug'] + '/edit/')
+        page.fill('input[name=name]', name)
+        page.click('button:has-text("Save")')
+        page.wait_for_selector('text=Saved.')
+        # Someone whose first letters went has the change saved in the letters tool too, on a job page.
+        if '/jobs/' in page.url:
+            self.wait_for(page, 'Finished.')
+
+    def sign_again(self, address, name, before):
+        """The relative opens the approval link mailed after the name change and signs under the new name."""
+        link = re.search(r'/approve/[\w-]+/', self.sim.mail.mail_to(address, before)[-1]['body']).group(0)
+        page = self.chrome.new_page()
+        page.goto(self.sim.base + link)
+        before = len(self.sim.mail.messages)
+        page.click('button:has-text("Mail me a 6-digit code")')
+        page.wait_for_selector('input[name=code]')
+        page.fill('input[name=code]', self.sim.code_from(address, before))
+        page.fill('input[name=typed_name]', name)
+        page.check('input[name=agree]')
+        page.click('button:has-text("Sign")')
+        page.wait_for_selector('text=Thank you')
+
+    def test_after_a_stop_the_logs_and_the_home_page_name_nobody_of_the_household(self):
+        operator = self.operator_with_the_weekly_run_on()
 
         # A Monday, and the 1st of a month.
         self.launchd(['run'], job_logs.WEEKLY)
@@ -117,10 +153,7 @@ class StopClearsTheJobLogs(PassJourney):
         self.assertIn('hidden until every household shares', operator.locator('#weekly-run').inner_text())
 
         dana = self.sign_in('dana.cole@aol.example')
-        dana.click('nav.side >> text=Stop and delete')
-        dana.check('input[name=confirm]')
-        dana.click('button:has-text("Stop and delete everything")')
-        dana.wait_for_selector('text=Every request is stopped and your household\'s records are deleted.')
+        self.stop(dana)
 
         # Every household left shares, so the administrator reads what the run printed: nobody of Dana's household.
         printed = self.what_it_printed(operator)
@@ -130,3 +163,38 @@ class StopClearsTheJobLogs(PassJourney):
         for name, text in self.logs().items():
             self.assertEqual(self.names_a_cole(text), [], name)
         self.assertIn('Priya Nair: found 0, submitted 0, confirmed 0, needs you 0.', self.logs()['people-search.log'])
+
+    def test_after_renames_and_a_stop_the_logs_name_nobody_of_the_household_by_a_name_they_had_before(self):
+        # Intent: the goal that after Stop and delete the Monday run's and the people-search pass's logs hold
+        # no line naming a deleted person by a name they had before a rename. The jobs print the name a person has on
+        # the day of each run, and a rename keeps their folder, so the lines printed before it carry a name the
+        # household record had stopped giving them. Dana renames herself (a member asks for herself, so nothing waits
+        # for her) and Ben (a relative who signed, so he signs again under his new name) between two Mondays and two
+        # passes, then stops her household.
+        operator = self.operator_with_the_weekly_run_on()
+        self.launchd(['run'], job_logs.WEEKLY)
+        self.launchd(['people-search', 'run'], job_logs.PEOPLE_SEARCH, **self.pass_tool())
+
+        dana_cole, ben_cole, _ruth = self.coles
+        dana = self.sign_in('dana.cole@aol.example')
+        self.fix_name(dana, dana_cole, 'Dana Marsh')
+        before = len(self.sim.mail.messages)
+        self.fix_name(dana, ben_cole, 'Benjamin Cole')
+        self.sign_again('ben.cole@yahoo.example', 'Benjamin Cole', before)
+        self.launchd(['run'], job_logs.WEEKLY)
+        self.launchd(['people-search', 'run'], job_logs.PEOPLE_SEARCH, **self.pass_tool())
+        every_name = COLES + ('Dana Marsh', 'Benjamin Cole')
+        logs = self.logs()
+        for name in every_name:
+            self.assertIn('Running for ' + name + '.', logs['weekly.log'])
+            self.assertIn('  ' + name + '.', logs['people-search.log'])
+
+        self.stop(dana)
+        named = every_name + tuple(person['slug'] for person in self.coles)
+        printed = self.what_it_printed(operator)
+        self.assertEqual([name for name in named if name in printed], [])
+        for name in ('Avery Example', 'Sam Rivera', 'Maria Rivera', 'Priya Nair', 'Meera Nair'):
+            self.assertIn('Running for ' + name + '.', printed)
+        for file, text in self.logs().items():
+            self.assertEqual([name for name in named if name in text], [], file)
+        self.assertEqual(self.logs()['people-search.log'].count('Priya Nair: found 0, submitted 0, confirmed 0, needs you 0.'), 2)

@@ -71,6 +71,7 @@ def form_body(data, person):
 
 def _rename(data, person, new_name):
     """Give a person a new full legal name. Their slug and folder stay, so everything saved for them stays with them.
+    The old name stays among their former names, which Stop and delete reads to clean the job logs.
 
     A relative who had signed is held until they sign again, because the permission they signed names them.
     """
@@ -84,6 +85,7 @@ def _rename(data, person, new_name):
         raise HouseholdError('Someone in this household already has that name.')
     old_name = person['name']
     person['name'] = new_name
+    household.keep_former_name(person, old_name)
     # The letters of the relatives this person sends for show the sender's name.
     for other in household.relatives_sent_by(data, person):
         other['mailbox_owner'] = new_name

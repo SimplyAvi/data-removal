@@ -663,6 +663,47 @@ class StopAndDelete(Joining):
         # The administrator's home page says when the Monday run last ran from this file's time.
         self.assertEqual((logs / 'weekly.log').stat().st_mtime, monday)
 
+    def test_a_person_renamed_twice_loses_the_monday_turns_printed_under_each_earlier_name(self):
+        # Intent: the goal that after Stop and delete the job logs hold no line naming a deleted person by a name they
+        # had before a rename. Nia renames herself twice on her Fix details page, with a real Monday run under each of
+        # her three names.
+        fields = {'city': 'Sampleville', 'state': 'California', 'emails': 'nia.cole.old@example.com'}
+        self._monday_run()
+        self.assertEqual(self.nia.post('/people/%s/edit/' % self.nia_slug, dict(fields, name='Nia Marsh')).status_code, 302)
+        self._monday_run()
+        self.assertEqual(self.nia.post('/people/%s/edit/' % self.nia_slug, dict(fields, name='Nia Okafor')).status_code, 302)
+        logs = self._monday_run()
+        printed = (logs / 'weekly.log').read_text().splitlines()
+        for name in ('Nia Cole', 'Nia Marsh', 'Nia Okafor'):
+            self.assertIn('Running for ' + name + '.', printed)
+        self.nia.post('/leave/', {'confirm': 'on'})
+        self.assertEqual((logs / 'weekly.log').read_text().splitlines(), [
+            'Skipped Rosa Diaz: no signed form.', 'Running for Avery Example.', 'Read the replies. No new letters.',
+            'Running for Omar Diaz.', 'Read the replies. No new letters.'] * 3)
+
+    def test_the_name_a_relative_signed_under_before_former_names_were_kept_counts_whether_or_not_they_signed_again(self):
+        # Intent: the same goal, for a rename saved before former names were kept. It left a relative's earlier name
+        # only as the one they had signed under, which signing again drops. Ana has not signed again since hers; Lena
+        # has, through the step every signature takes (the approval page, an uploaded scan or family.py signed). Their
+        # lines are as the Monday run and the people-search pass printed them before the renames.
+        from family import job_logs
+        self.add_relative(self.nia, 'Lena Cole', 'lena@example.com')
+        scan = self.root / 'signed-scan.pdf'
+        scan.write_bytes(b'%PDF-1.4 signed permission\n')
+        with household.edit() as data:
+            for name, was in (('Ana Cole', 'Ana Ruiz'), ('Lena Cole', 'Lena Ruiz')):
+                person = household.find(data, name)
+                person.update(signed_on='2026-11-02', signed_scope=family_form.SCOPE, renamed={'was': was, 'on': '2026-12-01'})
+            household.record_signature(household.find(data, 'Lena Cole'), scan, when='2026-12-03', wording=family_form.SCOPE)
+        logs = paths.private_dir(job_logs.folder())
+        (logs / 'weekly.log').write_text('Running for Ana Ruiz.\nRead the replies. No new letters.\nRunning for Lena Ruiz.\n'
+                                         'Read the replies. No new letters.\nRunning for Omar Diaz.\nRead the replies. No new letters.\n')
+        (logs / 'people-search.log').write_text('Step: submit.\n  Ana Ruiz.\n  Lena Ruiz.\n  Omar Diaz.\n'
+                                                'Lena Ruiz: found 1, submitted 1, confirmed 0, needs you 0.\n')
+        self.nia.post('/leave/', {'confirm': 'on'})
+        self.assertEqual((logs / 'weekly.log').read_text(), 'Running for Omar Diaz.\nRead the replies. No new letters.\n')
+        self.assertEqual((logs / 'people-search.log').read_text(), 'Step: submit.\n  Omar Diaz.\n')
+
     def test_the_sites_own_logs_lose_every_line_giving_the_deleted_peoples_folder_names(self):
         # Intent (this task's goal): after Stop and delete, the site's own logs no longer name the deleted people, Nia
         # and Ana, by their folder name in a page address or a path, and Omar's and Rosa's lines stay. The lines are as

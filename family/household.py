@@ -65,6 +65,26 @@ def same_name(first, second):
     return ' '.join(str(first).split()).casefold() == ' '.join(str(second).split()).casefold()
 
 
+def keep_former_name(person, name):
+    """Keep a full name this person no longer has, so Stop and delete can find the log lines printed under it.
+
+    The Monday run and the people-search pass print the name a person has on the day of each run, and launchd keeps
+    every run in the same log files (family/job_logs.py). No page shows a former name, and it goes with the person.
+    """
+    if name and not any(same_name(name, other) for other in [person.get('name', '')] + list(person.get('former_names') or [])):
+        person.setdefault('former_names', []).append(name)
+
+
+def names_of(person):
+    """Every full name the record knows this person by: today's, then each one a rename replaced."""
+    found = []
+    # A rename saved before former names were kept left the signed name only in `renamed`.
+    for name in [person.get('name')] + list(person.get('former_names') or []) + [(person.get('renamed') or {}).get('was')]:
+        if name and str(name).split() and not any(same_name(name, other) for other in found):
+            found.append(name)
+    return found
+
+
 def runs_alone(person):
     """The operator and a member on their own mailbox ask for themselves, so each heads a household of their own."""
     return person.get('role') == 'captain' or bool(person.get('self'))
@@ -341,7 +361,8 @@ def record_signature(person, source, when=None, wording=1):
     shutil.copyfile(source, target)
     target.chmod(0o600)
     person.pop('withdrawn', None)
-    person.pop('renamed', None)
+    # A rename saved before former names were kept has its earlier name only here.
+    keep_former_name(person, (person.pop('renamed', None) or {}).get('was'))
     person['signed_on'] = when
     person['signed_file'] = str(target)
     person['signed_scope'] = wording

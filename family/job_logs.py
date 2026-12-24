@@ -30,10 +30,10 @@ def folder():
 def forget(people):
     """Take these people out of the three jobs' logs. Returns a sentence for each file that could not be cleaned.
 
-    A line goes when it names one of them: their name, or their folder name where a site address or a path prints it.
-    In the Monday run's printed log each of their turns goes whole, up to the next person's, so the letters tool's lines
-    about them are not left under someone else's name. A log cannot tell namesakes apart, so a line naming someone who
-    stays with the same name goes too.
+    A line goes when it names one of them: by their name, by a name a rename replaced (the jobs print the name of the
+    day), or by their folder name where a site address or a path prints it. In the Monday run's printed log each of
+    their turns goes whole, up to the next person's, so the letters tool's lines about them are not left under someone
+    else's name. A log cannot tell namesakes apart, so a line naming someone who stays with the same name goes too.
     """
     naming = _naming(people)
     if naming is None:
@@ -53,9 +53,8 @@ def forget(people):
 def _naming(people):
     found = []
     for person in people:
-        words = (person.get('name') or '').split()
-        if words:
-            found.append(r'(?<!\w)' + r'\s+'.join(re.escape(word) for word in words) + r'(?!\w)')
+        for name in household.names_of(person):
+            found.append(r'(?<!\w)' + r'\s+'.join(re.escape(word) for word in str(name).split()) + r'(?!\w)')
         if person.get('slug'):
             # A bare folder name can be a plain word ("person" for a name with no Latin letters), so it counts only
             # where the site and the folders print it: after a slash.
