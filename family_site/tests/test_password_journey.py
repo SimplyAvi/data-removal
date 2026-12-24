@@ -53,7 +53,15 @@ class PasswordJourney(Journey):
             return db.execute('select id from auth_user where email = ?', (ROBIN_MAIL,)).fetchone()[0]
 
     def test_sign_up_sign_in_forgot_reset_and_the_password_again_for_a_big_change(self):
-        page = self.chrome.new_page(viewport={'width': 1280, 'height': 900})
+        video = os.environ.get('FAMILY_JOURNEY_VIDEO')
+        size = {'width': 1280, 'height': 720}
+        if video:
+            # A recording is finished only when its context closes.
+            context = self.chrome.new_context(record_video_dir=video, record_video_size=size, viewport=size)
+            self.addCleanup(context.close)
+            page = context.new_page()
+        else:
+            page = self.chrome.new_page(viewport=size)
 
         # Sign up with a password of their own: the account works at once, and one mailed link confirms the address.
         before = len(self.sim.mail.messages)
