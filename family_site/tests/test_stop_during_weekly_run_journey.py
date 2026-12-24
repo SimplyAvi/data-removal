@@ -92,7 +92,7 @@ class StopDuringTheMondayRun(Journey):
         self.assertIn('has not finished', going.inner_text())
         self.assertEqual(priya.locator('button:has-text("Stop and delete everything")').count(), 0)
         self.let_go('Priya Nair')
-        run.wait(timeout=300)
+        self.assertEqual(run.wait(timeout=300), 0, self.printed.read_text())
         printed = self.printed.read_text()
         for name in ('Priya Nair', 'Anil Nair', 'Meera Nair'):
             self.assertIn('Running for ' + name, printed)

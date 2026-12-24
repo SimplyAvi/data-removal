@@ -28,14 +28,14 @@ def main(argv):
         (home / 'mail-seen.json').write_text(json.dumps({'password_length': len(lines[7]) if len(lines) > 7 else 0, 'transport': argv[argv.index('--mail') + 1],
                                                           'sender_name': os.environ.get('FAMILY_SENDER_NAME', ''), 'sender_address': os.environ.get('FAMILY_SENDER_ADDRESS', '')}))
         server = os.environ.get('SIM_SMTP_HOSTPORT')
-        if server:  # the simulation points the site's own mail at its stand-in server, as setup --mail would have saved
-            state['mail'] = server
+        # The simulation points the site's own mail at its stand-in server, as setup --mail would have saved it. The
+        # real tool keeps these settings in mail.json alone: its state.json "mail" is the list of letters waiting to go.
+        if server:
             address = state['profile']['email']
             settings = {'email': address, 'transport': 'smtp', 'remember': False,
                         'SMTP': {'server': server, 'security': 'ssl', 'user': address},
                         'IMAP': {'server': 'localhost:1', 'security': 'ssl', 'user': address}}
             (home / 'mail.json').write_text(json.dumps(settings))
-            state_file.write_text(json.dumps(state))
     elif argv[:1] == ['setup']:
         state['profile'] = {'name': lines[0], 'email': lines[1]}
         state_file.write_text(json.dumps(state))
