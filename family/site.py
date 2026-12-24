@@ -13,7 +13,7 @@ import time
 import urllib.error
 import urllib.request
 
-from . import ROOT, paths, schedule
+from . import ROOT, job_logs, paths, schedule
 from .errors import HouseholdError
 
 LABEL = 'com.familydataremoval.site'
@@ -116,7 +116,7 @@ def open_setup(say=print, wait=60):
     deadline = time.monotonic() + wait
     while not answering():
         if time.monotonic() > deadline:
-            raise HouseholdError('The site did not start within ' + str(wait) + ' seconds. Its log is ' + str(paths.data_root() / 'logs' / 'site.err') + '.')
+            raise HouseholdError('The site did not start within ' + str(wait) + ' seconds. Its log is ' + str(job_logs.folder() / job_logs.SITE[1]) + '.')
         time.sleep(1)
     link = setup_link() or url()
     opener = os.environ.get('FAMILY_OPEN') or 'open'
@@ -131,7 +131,8 @@ def open_setup(say=print, wait=60):
 def job():
     if not installed():
         raise HouseholdError('Install the site first: python3 family.py site install')
-    logs = paths.private_dir(paths.data_root() / 'logs')
+    logs = paths.private_dir(job_logs.folder())
+    printed, problems = job_logs.SITE
     environment = {'FAMILY_SITE_PORT': str(port())}
     if os.environ.get('FAMILY_DATA_HOME'):
         environment['FAMILY_DATA_HOME'] = os.environ['FAMILY_DATA_HOME']
@@ -142,8 +143,8 @@ def job():
         'EnvironmentVariables': environment,
         'RunAtLoad': True,
         'KeepAlive': True,
-        'StandardOutPath': str(logs / 'site.log'),
-        'StandardErrorPath': str(logs / 'site.err'),
+        'StandardOutPath': str(logs / printed),
+        'StandardErrorPath': str(logs / problems),
     }
 
 

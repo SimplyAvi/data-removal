@@ -35,7 +35,7 @@ from family_site import bootstrap  # noqa: E402
 
 bootstrap.ensure()
 
-from family import household  # noqa: E402
+from family import household, job_logs, paths  # noqa: E402
 from family_site.standins.smtp import StandInMail  # noqa: E402
 
 MAILBOX = 'avery.letters@example.com'
@@ -105,6 +105,7 @@ class Simulation:
         self.lines, self.failures = [], 0
         self.mail = None
         self.server = None
+        self.logs = []
 
     def say(self, text):
         print(text, flush=True)
@@ -130,8 +131,11 @@ class Simulation:
                    FAMILY_LAUNCH_AGENTS=agents, FAMILY_LAUNCHCTL='/usr/bin/true')
         for name in ('FAMILY_SITE_URL', 'FAMILY_SITE_HOST'):
             env.pop(name, None)
-        self.log = open(str(self.out / 'site.log'), 'w')
-        self.server = subprocess.Popen([sys.executable, '-m', 'family_site.serve'], cwd=str(ROOT), env=env, stdout=self.log, stderr=subprocess.STDOUT)
+        os.environ['FAMILY_DATA_HOME'] = str(home)  # this process reads the same household.json the site writes
+        # The site's output goes where its launchd job (family/site.job) sends it, appended to its two logs.
+        logs = paths.private_dir(job_logs.folder())
+        self.logs = [open(str(logs / name), 'a') for name in job_logs.SITE]
+        self.server = subprocess.Popen([sys.executable, '-m', 'family_site.serve'], cwd=str(ROOT), env=env, stdout=self.logs[0], stderr=self.logs[1])
         self.base = 'http://127.0.0.1:' + str(port)
         for _ in range(100):
             try:
@@ -140,15 +144,16 @@ class Simulation:
             except OSError:
                 time.sleep(0.2)
         else:
-            raise SystemExit('The site did not start. See ' + str(self.out / 'site.log'))
+            raise SystemExit('The site did not start. See ' + str(logs / job_logs.SITE[1]))
         self.home = Path(home)
-        os.environ['FAMILY_DATA_HOME'] = str(home)  # this process reads the same household.json the site writes
         return port
 
     def stop(self):
         if self.server:
             self.server.terminate()
             self.server.wait(timeout=10)
+        for log in self.logs:
+            log.close()
         if self.mail:
             self.mail.close()
 

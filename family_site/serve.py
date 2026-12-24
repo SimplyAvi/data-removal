@@ -4,6 +4,7 @@
     python -m family_site.serve --prepare  create or update the database and the operator's account, then exit
 """
 
+import logging
 import os
 import sys
 
@@ -18,6 +19,16 @@ def prepare():
     from family_site.portal import accounts, setup
     setup.token()
     return accounts.ensure_operator()
+
+
+def log_to_standard_error():
+    """Set up the handler waitress's serve() would, with logging.basicConfig, and give it the filter that keeps a
+    deleted person's folder name out. serve()'s own basicConfig then adds nothing, as the root logger has a handler.
+    Under launchd standard error is logs/site.err (family/site.job)."""
+    from family import job_logs
+    logging.basicConfig()
+    for handler in logging.getLogger().handlers:
+        handler.addFilter(job_logs.UnlistedFolders())
 
 
 def main(argv=None):
@@ -35,6 +46,7 @@ def main(argv=None):
     from family_site.wsgi import application
     from family_site.portal import removals
     from django.conf import settings
+    log_to_standard_error()
     removals.start_loop()
     serve(application, host=HOST, port=settings.PORT, threads=4, ident='family-site')
     return 0

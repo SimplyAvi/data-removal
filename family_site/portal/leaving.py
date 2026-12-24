@@ -4,9 +4,9 @@ What goes: the household's people in household.json and their folders (signed fo
 their search pictures and printed forms, their stored results, the browser profiles the people-search passes kept for
 them, the Chrome profile every household's broker searches share (whole, as it cannot be cut by person; a search for
 another household that has Chrome open clears it as its Chrome closes, see browse.clear_profile), the lines naming
-them in the logs of the Monday run and the people-search pass (family/job_logs.py), every row the site keeps about
-them (listings, removals, contacts, runs, approvals, activity), the accounts that only belong to this household
-(helpers and viewers who see nobody else), and the member's own account. The combined printed forms and the
+them in the logs of the Monday run, the people-search pass and the site itself (family/job_logs.py), every row the site
+keeps about them (listings, removals, contacts, runs, approvals, activity), the accounts that only belong to this
+household (helpers and viewers who see nobody else), and the member's own account. The combined printed forms and the
 quarterly reports cover every household, so they are written again without the deleted people. A request already mailed
 to a company cannot be called back.
 

@@ -1,17 +1,21 @@
-"""The logs launchd keeps for the Monday run and the monthly people-search pass, and taking people out of them.
+"""The logs launchd keeps for the Monday run, the people-search pass and the family site, and taking people out of them.
 
-launchd appends every run of a job to the same two files (schedule.job, ps_schedule.job), and the family site shows the
-end of the Monday run's on the administrator's home page (family_site/portal/weekly.py). The runs print people's names
-there, so Stop and delete calls forget, or a deleted person's name would stay in these files for good.
+launchd appends every run of a job to the same two files (schedule.job, ps_schedule.job, site.job), and the family site
+shows the end of the Monday run's on the administrator's home page (family_site/portal/weekly.py). The runs print
+people's names there, and the site's own log gets a person's folder name in the page addresses its warnings give and
+in the paths its errors give, so Stop and delete calls forget, or a deleted person would stay named in these files.
 """
 
+import logging
 import os
 import re
 
-from . import paths
+from . import household, paths
+from .errors import HouseholdError
 
 WEEKLY = ('weekly.log', 'weekly.err')
 PEOPLE_SEARCH = ('people-search.log', 'people-search.err')
+SITE = ('site.log', 'site.err')
 # family.py run (family/cli.py) starts each person's turn with TURN and their name, then prints what the letters tool
 # printed for them. A person it skips gets one line that starts with SKIPPED.
 TURN = 'Running for '
@@ -19,12 +23,12 @@ SKIPPED = 'Skipped '
 
 
 def folder():
-    """Where both jobs' logs are. Read without creating the folder."""
+    """Where the three jobs' logs are. Read without creating the folder."""
     return paths.data_root() / 'logs'
 
 
 def forget(people):
-    """Take these people out of both jobs' logs. Returns a sentence for each file that could not be cleaned.
+    """Take these people out of the three jobs' logs. Returns a sentence for each file that could not be cleaned.
 
     A line goes when it names one of them: their name, or their folder name where a site address or a path prints it.
     In the Monday run's printed log each of their turns goes whole, up to the next person's, so the letters tool's lines
@@ -35,7 +39,7 @@ def forget(people):
     if naming is None:
         return []
     notes = []
-    for name in WEEKLY + PEOPLE_SEARCH:
+    for name in WEEKLY + PEOPLE_SEARCH + SITE:
         path = folder() / name
         if path.is_symlink() or not path.is_file():
             continue
@@ -95,3 +99,35 @@ def _rewrite(path, naming, turns):
     if end == len(old):
         # The home page says when the Monday run last ran from this time, so a stop leaves it as the run left it.
         os.utime(str(path), ns=(before.st_atime_ns, before.st_mtime_ns))
+
+
+# A page address on the site (family_site/portal/urls.py) and a path in the household folder both give a person's
+# folder name right after this.
+FOLDER = re.compile(r'(/people/)([^/\s\'"?#]+)')
+UNLISTED = '(not listed)'
+
+
+class UnlistedFolders(logging.Filter):
+    """Write a folder name into the site's log only while household.json lists it.
+
+    forget cleans the log once, when the stop runs. A page of a deleted person asked for after that, from a tab left
+    open, would put their folder name back in a Not Found line. A record that cannot be read hides every folder name.
+    """
+
+    def filter(self, record):
+        try:
+            message = record.getMessage()
+        except Exception:
+            # A filter runs in the code that logged, so raising here would fail its page. The handler reports a record
+            # whose arguments do not fit its message itself, without raising.
+            return True
+        if '/people/' not in message:
+            return True
+        try:
+            listed = {person.get('slug') for person in household.load()[0]['people']}
+        except (HouseholdError, OSError):
+            listed = set()
+        record.msg = FOLDER.sub(lambda found: found.group(0) if found.group(2) in listed else found.group(1) + UNLISTED,
+                                message)
+        record.args = None
+        return True

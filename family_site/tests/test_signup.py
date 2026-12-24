@@ -663,6 +663,28 @@ class StopAndDelete(Joining):
         # The administrator's home page says when the Monday run last ran from this file's time.
         self.assertEqual((logs / 'weekly.log').stat().st_mtime, monday)
 
+    def test_the_sites_own_logs_lose_every_line_giving_the_deleted_peoples_folder_names(self):
+        # Intent (this task's goal): after Stop and delete, the site's own logs no longer name the deleted people, Nia
+        # and Ana, by their folder name in a page address or a path, and Omar's and Rosa's lines stay. The lines are as
+        # the site writes them: waitress's first line, the thirty-day recheck clock's failure line
+        # (portal/removals.loop), Django's Not Found warnings, and the people-search tool's error when the site runs it
+        # for one person (portal/removals._resend_pass).
+        from family import job_logs
+        logs, root = paths.private_dir(job_logs.folder()), paths.data_root()
+        printed, problems = job_logs.SITE
+        failed = "The thirty-day recheck failed: PermissionError [Errno 13] Permission denied: '" + str(root / 'broker-search') + "/%s'\n"
+        (logs / printed).write_text('Serving on http://127.0.0.1:8765\n' + failed % self.nia_slug + failed % self.omar_slug)
+        tool_error = "Error: EACCES: permission denied, open '" + str(root / 'people-search' / 'people') + "/%s/state.json'\n"
+        (logs / problems).write_text(
+            'WARNING:django.request:Not Found: /people/%s/\n' % self.nia_slug
+            + 'WARNING:django.request:Not Found: /people/%s/approval/\n' % self.ana_slug
+            + 'WARNING:django.request:Not Found: /people/%s/stop/contact/\n' % self.omar_slug
+            + tool_error % self.ana_slug + tool_error % self.rosa_slug + 'WARNING:django.request:Not Found: /relatives/add/\n')
+        self.nia.post('/leave/', {'confirm': 'on'})
+        self.assertEqual((logs / printed).read_text(), 'Serving on http://127.0.0.1:8765\n' + failed % self.omar_slug)
+        self.assertEqual((logs / problems).read_text(), 'WARNING:django.request:Not Found: /people/%s/stop/contact/\n' % self.omar_slug
+                         + tool_error % self.rosa_slug + 'WARNING:django.request:Not Found: /relatives/add/\n')
+
     def test_a_log_that_cannot_be_cleaned_is_a_note_and_the_rest_of_the_stop_still_finishes(self):
         # Intent: Stop and delete's own rule (family_site/portal/leaving.py) that each file it cannot remove or clean
         # is reported and never stops the rest, so the member can still be deleted and press the button again.
