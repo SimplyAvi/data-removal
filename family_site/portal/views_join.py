@@ -11,7 +11,7 @@ from allauth.core import ratelimit
 
 from family import holds
 
-from . import activity, choose, hh, leaving, mail, passwords, policy, signup
+from . import accounts, activity, choose, hh, leaving, mail, passwords, policy, signup
 from .forms import PasswordForm
 from .models import Profile, Setting
 from .views_access import PRICE_KEY, price
@@ -55,9 +55,11 @@ def sign_up(request):
                 user = signup.create(request, form.cleaned_data['first_name'], form.cleaned_data['email'], form.cleaned_data['password1'], form.cleaned_data['plan'])
             except signup.SignupError as problem:
                 form.add_error('email', str(problem))
-            except mail.MailError as problem:
-                form.add_error(None, 'The address-confirmation mail did not go out: ' + str(problem))
             else:
+                try:
+                    accounts.send_confirmation(request, user)
+                except mail.MailError as problem:
+                    messages.warning(request, 'Your account is ready, but the confirmation mail did not go out (' + str(problem) + '). Use "Mail it again" in the reminder to try once more.')
                 activity.record(user, 'joined', detail='Signed up and chose ' + signup.PLANS[user.profile.plan])
                 return redirect('checkout' if user.profile.plan == Profile.WE_HANDLE else 'my_details')
     return render(request, 'portal/sign_up.html', _context(request, form=form))

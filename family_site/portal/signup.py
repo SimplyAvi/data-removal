@@ -33,7 +33,7 @@ def is_open():
 
 
 def create(request, first_name, email, password, plan):
-    """Make the member with their password, sign them in and mail the address-confirmation link. Raises SignupError for an address that has an account."""
+    """Make the member with their password and sign them in. The caller mails the address-confirmation link, because the account stands even when that mail fails. Raises SignupError for an address that has an account."""
     email = accounts.normal(email)
     if plan not in PLANS:
         raise SignupError('Choose a plan.')
@@ -45,5 +45,4 @@ def create(request, first_name, email, password, plan):
         Profile.objects.filter(user=user).update(plan=plan, agreed_at=timezone.now())
     user.refresh_from_db()
     login(request, user, backend='allauth.account.auth_backends.AuthenticationBackend')
-    accounts.send_confirmation(request, user)
     return user

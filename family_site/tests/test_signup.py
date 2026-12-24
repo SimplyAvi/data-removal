@@ -177,6 +177,17 @@ class RateLimited(Joining):
 
 
 class TheAddressIsConfirmedByOnePress(Joining):
+    def test_when_the_confirmation_mail_cannot_go_out_the_account_still_stands_with_a_notice_and_its_activity(self):
+        with self.settings(EMAIL_BACKEND='family_site.tests.support.RefusingBackend'):
+            client = Client()
+            reply = self.ask(client, 'nia.cole@example.com')
+        self.assertEqual(reply.status_code, 302)
+        self.assertIn('did not go out', client.get('/me/', follow=True).content.decode())
+        user = User.objects.get(email='nia.cole@example.com')
+        self.assertFalse(accounts.is_confirmed(user))
+        self.assertTrue(Activity.objects.filter(actor=user, kind='joined').exists())
+        self.assertContains(client.get('/me/address/'), 'Mail')
+
     def confirm_link(self):
         return re.search(r'/confirm-email/[\w:-]+/', mail.outbox[-1].body).group(0)
 
