@@ -12,7 +12,7 @@ python3 family.py site stop
 python3 family.py site open        # install if needed, start, and open the page: what the app does
 ```
 
-After `site install` and `site start`, nothing else needs Terminal: open the setup link, enter your details and mailbox app password, and the first letters go out with their progress shown. Then turn on the weekly run on the household list. Outlook.com, Hotmail and Live sign in through Microsoft and still use `python3 family.py setup --you`.
+After `site install` and `site start`, nothing else needs Terminal: open the setup link, enter your details, a password for this site and your mailbox app password, and the first letters go out with their progress shown. Then turn on the weekly run on the household list. Outlook.com, Hotmail and Live sign in through Microsoft and still use `python3 family.py setup --you`.
 
 ## How the pages read
 

@@ -209,13 +209,18 @@ class TheAddressIsConfirmedByOnePress(Joining):
         client.post(self.confirm_link())
         self.assertNotContains(client.get('/me/'), 'Confirm your address')
 
-    def test_the_link_stops_working_after_three_days(self):
+    def test_the_link_works_just_inside_three_days_and_not_just_after(self):
         client = self.sign_up()
         link = self.confirm_link()
+        user = User.objects.get(email='nia.cole@example.com')
         # allauth's signed link counts its age with time.time(), not Django's clock.
-        with mock.patch('time.time', return_value=time.time() + 3 * 86400 + 60):
+        issued = time.time()
+        with mock.patch('time.time', return_value=issued + 3 * 86400 + 60):
             client.post(link)
-        self.assertFalse(accounts.is_confirmed(User.objects.get(email='nia.cole@example.com')))
+        self.assertFalse(accounts.is_confirmed(user), 'three days and a minute')
+        with mock.patch('time.time', return_value=issued + 3 * 86400 - 60):
+            client.post(link)
+        self.assertTrue(accounts.is_confirmed(user), 'three days less a minute')
 
     def test_a_mistyped_address_can_be_fixed_with_the_password_and_the_link_goes_to_the_new_one(self):
         client = self.sign_up('nia.colle@example.com')

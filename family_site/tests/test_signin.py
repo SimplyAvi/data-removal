@@ -279,13 +279,12 @@ class InviteLinks(SiteCase):
         self.assertNotIn(token, PasswordLink.objects.get().token_digest)
         self.assertEqual(len(PasswordLink.objects.get().token_digest), 64)
 
-    def test_the_link_stops_after_seven_days(self):
+    def test_the_link_works_just_inside_seven_days_and_not_just_after(self):
         accounts.create_account('sam.relative@example.com', Profile.MEMBER, invited_by=self.operator)
         link = self.link_for('sam.relative@example.com')
-        PasswordLink.objects.update(expires=timezone.now() - timedelta(seconds=1))
-        self.assertEqual(Client().get(link).status_code, 404)
-        PasswordLink.objects.update(expires=timezone.now() + timedelta(days=7))
-        self.assertEqual(Client().get(link).status_code, 200)
+        for offset, status in ((timedelta(days=7, minutes=1), 404), (timedelta(days=7, minutes=-1), 200)):
+            with mock.patch('django.utils.timezone.now', return_value=timezone.now() + offset):
+                self.assertEqual(Client().get(link).status_code, status, offset)
 
     def test_a_new_link_replaces_an_earlier_one(self):
         accounts.create_account('sam.relative@example.com', Profile.MEMBER, invited_by=self.operator)
