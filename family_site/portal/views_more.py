@@ -37,6 +37,8 @@ def start_setup(request, token):
         else:
             accounts.ensure_operator()
             user = accounts.find(person['mailbox'])
+            user.set_password(data['password1'])
+            user.save(update_fields=['password'])
             login(request, user, backend=BACKEND)
             setup.finish()
             job = jobs.start('first_letters', person['slug'], jobs.first_letters_steps(person, password), user)

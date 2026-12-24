@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block hero_kicker %}Sign out{% endblock %}
 {% block hero_title %}Sign out{% endblock %}
-{% block hero_text %}You can sign back in any time with a new code. Nothing on this site changes when you sign out.{% endblock %}
+{% block hero_text %}You can sign back in any time with your password. Nothing on this site changes when you sign out.{% endblock %}
 {% block content %}
 <div class="card"><form method="post" action="{% url 'account_logout' %}">{% csrf_token %}<button type="submit">Sign out</button></form></div>
 {% endblock %}

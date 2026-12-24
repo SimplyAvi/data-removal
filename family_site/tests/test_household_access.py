@@ -2,7 +2,7 @@
 
 Intent: the captain's brief. A member adds relatives by full name, city and state (ZIP, phone, aliases)
 through family/household.py so household.json stays the one record; each adult relative approves once
-by a mailed link, a code to that address, the form text naming the member as agent, a typed full name
+by a mailed link that opens the form (no code: the link alone is the proof of the mailbox), the form text naming the member as agent, a typed full name
 and a tick; paper scans still upload; a guardian approves for a child; nothing runs for a relative until
 signed; a relative sees only their own results, a member their household, the operator everyone.
 Shared names (DAR-68): two households may each hold a person with the same full name, so a name is looked up only in
@@ -24,7 +24,7 @@ from family import household
 from family_site.portal import accounts, approvals
 from family_site.portal.models import Approval, Profile
 
-from .support import SiteCase, code_in
+from .support import SiteCase
 
 
 class RelativeTests(SiteCase):
@@ -160,10 +160,8 @@ class ApprovalTests(SiteCase):
         self.link = re.search(r'/approve/[\w-]+/', mail.outbox[0].body).group(0)
         mail.outbox.clear()
 
-    def sign(self, client, name='Maria Rivera', tick=True, code=None):
-        client.post(self.link, {'step': 'code'})
-        sent = code or code_in(mail.outbox[-1])
-        fields = {'code': sent, 'typed_name': name}
+    def sign(self, client, name='Maria Rivera', tick=True):
+        fields = {'typed_name': name}
         if tick:
             fields['agree'] = 'on'
         return client.post(self.link, fields)
@@ -181,43 +179,30 @@ class ApprovalTests(SiteCase):
             self.assertIn(words, copy)
         self.assertIn('Maria Rivera', [p['name'] for p in household.eligible(self.household())])
 
-    def test_a_wrong_name_no_tick_or_wrong_code_signs_nothing(self):
+    def test_a_wrong_name_or_no_tick_signs_nothing(self):
         client = Client()
-        client.post(self.link, {'step': 'code'})
-        right = code_in(mail.outbox[-1])
-        wrong = '000000' if right != '000000' else '111111'
-        for fields in ({'code': right, 'typed_name': 'Maria R.', 'agree': 'on'}, {'code': right, 'typed_name': 'Maria Rivera'},
-                       {'code': wrong, 'typed_name': 'Maria Rivera', 'agree': 'on'}):
+        for fields in ({'typed_name': 'Maria R.', 'agree': 'on'}, {'typed_name': 'Maria Rivera'}):
             client.post(self.link, fields)
         self.assertIsNone(self.person('Maria Rivera')['signed_on'])
-        self.assertContains(client.post(self.link, {'code': right, 'typed_name': 'maria  rivera', 'agree': 'on'}), 'Thank you')
+        self.assertContains(client.post(self.link, {'typed_name': 'maria  rivera', 'agree': 'on'}), 'Thank you')
 
-    def test_the_code_works_for_three_tries_then_a_new_one_is_needed(self):
-        client = Client()
-        client.post(self.link, {'step': 'code'})
-        right = code_in(mail.outbox[-1])
-        wrong = '000000' if right != '000000' else '111111'
-        for _ in range(3):
-            client.post(self.link, {'code': wrong, 'typed_name': 'Maria Rivera', 'agree': 'on'})
-        client.post(self.link, {'code': right, 'typed_name': 'Maria Rivera', 'agree': 'on'})
-        self.assertIsNone(self.person('Maria Rivera')['signed_on'])
+    def test_the_link_opens_the_form_with_no_code_to_ask_for_and_mails_nothing(self):
+        page = Client().get(self.link).content.decode()
+        self.assertNotIn('name="code"', page)
+        self.assertNotIn('6-digit', page)
+        self.assertIn('name="typed_name"', page)
+        self.assertEqual(mail.outbox, [])
 
-    def test_a_code_expires_after_ten_minutes(self):
-        client = Client()
-        client.post(self.link, {'step': 'code'})
-        code = code_in(mail.outbox[-1])
-        Approval.objects.update(code_sent_at=timezone.now() - timedelta(minutes=10, seconds=5))
-        client.post(self.link, {'code': code, 'typed_name': 'Maria Rivera', 'agree': 'on'})
-        self.assertIsNone(self.person('Maria Rivera')['signed_on'])
+    def test_the_mail_that_carries_the_link_does_not_mention_a_code(self):
+        self.sam.post('/people/%s/approval/' % self.maria)
+        self.assertNotIn('6-digit', mail.outbox[-1].body)
+        self.assertNotIn('a code', mail.outbox[-1].body)
 
     def test_a_link_another_request_already_used_cannot_sign_again(self):
-        client = Client()
-        client.post(self.link, {'step': 'code'})
-        code = code_in(mail.outbox[-1])
         stale = Approval.objects.get()
         Approval.objects.update(used_at=timezone.now())
         with self.assertRaises(approvals.ApprovalError) as caught:
-            approvals.sign(stale, code, 'Maria Rivera', True, '127.0.0.1')
+            approvals.sign(stale, 'Maria Rivera', True, '127.0.0.1')
         self.assertIn('already used', str(caught.exception))
         self.assertIsNone(self.person('Maria Rivera')['signed_on'])
 
@@ -229,13 +214,6 @@ class ApprovalTests(SiteCase):
     def test_an_expired_link_is_closed(self):
         Approval.objects.update(expires=timezone.now() - timedelta(seconds=1))
         self.assertEqual(Client().get(self.link).status_code, 404)
-
-    def test_codes_are_limited_per_link(self):
-        client = Client()
-        for _ in range(8):
-            client.post(self.link, {'step': 'code'})
-            Approval.objects.update(code_sent_at=timezone.now() - timedelta(minutes=1))
-        self.assertEqual(len(mail.outbox), 5)
 
     def test_only_three_links_a_day_per_person(self):
         for _ in range(4):
@@ -250,11 +228,9 @@ class ApprovalTests(SiteCase):
         mail.outbox.clear()
         client = Client()
         self.assertIn('This person is under 18', client.get(link).content.decode())
-        client.post(link, {'step': 'code'})
-        code = code_in(mail.outbox[-1])
-        client.post(link, {'code': code, 'typed_name': 'Leo Rivera', 'agree': 'on'})
+        client.post(link, {'typed_name': 'Leo Rivera', 'agree': 'on'})
         self.assertIsNone(self.person('Leo Rivera')['signed_on'])
-        client.post(link, {'code': code, 'typed_name': 'Sam Rivera', 'agree': 'on'})
+        client.post(link, {'typed_name': 'Sam Rivera', 'agree': 'on'})
         self.assertTrue(self.person('Leo Rivera')['signed_on'])
 
     def test_a_paper_scan_upload_records_the_signature_and_a_bad_file_is_refused(self):
@@ -272,7 +248,7 @@ class ApprovalTests(SiteCase):
         self.sam.post('/people/%s/invite/' % self.maria, {'email': 'maria.view@example.com'})
         for message in mail.outbox:
             self.assertNotIn('Rivera', message.subject + message.body, message.subject)
-        self.assertTrue(len(mail.outbox) >= 3)
+        self.assertEqual([m.subject for m in mail.outbox], ['Permission recorded', 'You can see your results on the family removal site'])
 
 
 class ScopeTests(SiteCase):

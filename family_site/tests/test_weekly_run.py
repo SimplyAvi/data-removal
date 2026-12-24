@@ -39,7 +39,7 @@ from family_site.portal import setup
 from family_site.standins.smtp import StandInMail
 from tests.test_family_first_batch import NO_NETWORK, PASSWORD, REF, STAND_IN_LAUNCHER, STATE
 
-from .support import OPERATOR_MAILBOX, SiteCase
+from .support import OPERATOR_MAILBOX, PASSWORD as SITE_PASSWORD, SiteCase
 
 ROOT = Path(__file__).resolve().parents[2]
 ASKED = re.compile(r'href="/people/([\w-]+)/#new-letters">(\d+) new letters? waits? for your answer</a>')
@@ -132,7 +132,8 @@ class MondayRunJourneyTests(SiteCase):
         operator = Client()
         self.finished(operator, operator.post('/start/' + setup.token() + '/', {
             'name': 'Avery Example', 'emails': 'avery@example.com', 'city': 'Sampleville', 'state': STATE,
-            'mailbox': OPERATOR_MAILBOX, 'app_password': PASSWORD, 'smtp_server': self.mail.hostport}))
+            'mailbox': OPERATOR_MAILBOX, 'app_password': PASSWORD, 'smtp_server': self.mail.hostport,
+            'password1': SITE_PASSWORD, 'password2': SITE_PASSWORD}))
         first = self.sent()
         self.assertTrue(first, 'the first letters went out')
 

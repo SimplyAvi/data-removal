@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block hero_title %}Confirm your address{% endblock %}
+{% block hero_text %}A link was mailed to {{ email }}. Press it once and the address is confirmed.{% endblock %}
+{% block content %}
+<div class="grid2"><div class="card"><h2>No mail yet?</h2>
+<p class="muted" style="margin-top:0">Check the spam folder, then ask for another. Until you confirm, Forgot your password cannot reach {{ email }}.</p>
+<form method="post">{% csrf_token %}<input type="hidden" name="step" value="again"><button type="submit">Mail it again</button></form></div>
+<form method="post" class="card">{% csrf_token %}<h2>Wrong address?</h2>
+<input type="hidden" name="step" value="change">
+{% include "account/_field.html" with field=form.email %}
+{% include "account/_field.html" with field=form.password %}
+<button type="submit">Mail the link to this address</button></form></div>
+{% endblock %}

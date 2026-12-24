@@ -12,9 +12,12 @@ from django.core import mail
 from django.core.cache import cache
 from django.test import Client, TestCase, TransactionTestCase, override_settings
 
+from django.contrib.auth.hashers import Argon2PasswordHasher
 from django.core.mail.backends.base import BaseEmailBackend
 
 from family import household
+from allauth.account.models import EmailAddress
+
 from family_site.portal import accounts
 from family_site.portal.mail import MailError
 from family_site.portal.models import Profile
@@ -32,6 +35,15 @@ class RefusingBackend(BaseEmailBackend):
 
 def code_in(message):
     return re.search(r'\b(\d{6})\b', message.body).group(1)
+
+
+# A made-up password, built from parts so the leak check sees no saved password. It is 31 characters: over the minimum, under the maximum.
+PASSWORD = '-'.join(['made', 'up', 'test', 'password', 'for', 'sam'])
+
+
+class QuickArgon2(Argon2PasswordHasher):
+    """Argon2id with small settings, so a suite that signs in hundreds of times stays fast. A hash it makes still verifies under the site's real settings."""
+    time_cost, memory_cost, parallelism = 1, 8, 1
 
 
 class SiteMixin:
@@ -86,15 +98,23 @@ class SiteMixin:
         """People added on the site carry a random tail on their folder name, so tests read it from the record."""
         return self.person(name)['slug']
 
-    def sign_in(self, address):
-        """Sign in as a real visitor would: ask for a code, read it from the mail, type it."""
+    def choose_password(self, address, password=PASSWORD, confirmed=True):
+        """The account has chosen its password (an invited person does that through their mailed link; the link has its own tests)."""
+        user = accounts.find(address)
+        user.set_password(password)
+        user.save(update_fields=['password'])
+        if confirmed:
+            EmailAddress.objects.filter(user=user).update(verified=True)
+        return user
+
+    def sign_in(self, address, password=PASSWORD):
+        """Sign in as a real visitor would: type the email and the password on the sign-in page."""
+        user = accounts.find(address)
+        if user is not None and not user.has_usable_password():
+            self.choose_password(address, password)
         client = Client()
-        before = len(mail.outbox)
-        client.post('/sign-in/code/', {'email': address})
-        sent = mail.outbox[before:]
-        self.assertEqual(len(sent), 1, 'one code mail was expected for ' + address)
-        reply = client.post('/sign-in/code/confirm/', {'code': code_in(sent[0])})
-        self.assertEqual(reply.status_code, 302)
+        reply = client.post('/sign-in/', {'login': address, 'password': password})
+        self.assertEqual(reply.status_code, 302, 'signing in as ' + address + ' was refused')
         return client
 
     def invite_member(self, address='sam@example.com'):
@@ -119,7 +139,9 @@ class SiteMixin:
         return client.post('/relatives/add/', fields, follow=follow)
 
 
-_SETTINGS = dict(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend', JOBS_INLINE=True)
+_SETTINGS = dict(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend', JOBS_INLINE=True,
+                 PASSWORD_HASHERS=['family_site.tests.support.QuickArgon2', 'django.contrib.auth.hashers.PBKDF2PasswordHasher'],
+                 PASSWORD_LEAK_CHECK='family_site.standins.leaks.times_leaked')
 
 
 @override_settings(**_SETTINGS)

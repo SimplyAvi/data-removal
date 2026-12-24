@@ -2,5 +2,7 @@
 Django==5.2.20
 django-allauth==65.23.2
 waitress==3.0.2
+# Argon2id, the hash every password is kept in (MIT licence).
+argon2-cffi==25.1.0
 # Drives the Google Chrome already on the Mac for the broker search; no browser is downloaded.
 playwright==1.66.1

@@ -65,3 +65,12 @@ def nav(request):
         badge = ROLE_NAMES[role] + (' · ' + family + ' household' if family else '')
     return {'shell': {'links': items, 'sections': sections, 'role': role, 'badge': badge, 'who': first or user.email,
                       'initials': overview.initials(head['name']) if head else user.email[:2].upper()}}
+
+
+def confirmation(request):
+    """Whether the signed-in account still has to press the link mailed to its address, so every page can say so."""
+    from . import accounts
+    user = request.user
+    if not user.is_authenticated or not hasattr(user, 'profile'):
+        return {}
+    return {'address_unconfirmed': not accounts.is_confirmed(user)}

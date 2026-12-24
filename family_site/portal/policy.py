@@ -36,7 +36,7 @@ class Rule:
     roles: frozenset = EVERYONE
     # The least a role must reach for the person in the URL; None when the action names no person.
     level: int = None
-    # A POST needs a code mailed in the last 15 minutes of sign-in.
+    # A POST needs the password typed in the last 15 minutes of sign-in.
     fresh: bool = False
     # Reachable by a member who has not yet entered their own details.
     early: bool = False
@@ -47,6 +47,7 @@ RULES = {
     'activity': Rule(),
     'team': Rule(roles=MANAGERS),
     'confirm': Rule(early=True),
+    'fix_address': Rule(early=True),
     'my_details': Rule(roles=frozenset({MEMBER}), early=True),
     'add_relative': Rule(roles=MANAGERS),
     'person_progress': Rule(level=PROGRESS),

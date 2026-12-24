@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Sign in{% endblock %}
+{% block hero_kicker %}Sign in{% endblock %}
+{% block hero_title %}Welcome back{% endblock %}
+{% block hero_text %}Type your email and your password. If you forget your password, we mail you a code to choose a new one.{% endblock %}
+{% block content %}
+<div class="grid2"><div class="card"><h2>Sign in</h2>
+<form method="post" action="{% url 'account_login' %}">{% csrf_token %}
+{% if form.non_field_errors %}<ul class="messages">{% for error in form.non_field_errors %}<li class="error">{{ error }}</li>{% endfor %}</ul>{% endif %}
+{% include "account/_field.html" with field=form.login %}
+{% include "account/_field.html" with field=form.password %}
+{{ redirect_field }}<button type="submit">Sign in</button></form>
+<p class="small"><a href="{% url 'account_reset_password' %}">Forgot your password?</a></p>
+<p class="muted small" style="margin-bottom:0">No account yet? <a href="{% url 'sign_up' %}">Sign up</a> or <a href="{% url 'plans' %}">see plans and prices</a></p>
+<p class="muted small">Signed in with a mailed code before? Press <a href="{% url 'account_reset_password' %}">Forgot your password?</a> once to choose a password.</p></div>
+{% include "account/_safe.html" %}</div>
+{% endblock %}

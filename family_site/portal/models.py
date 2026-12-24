@@ -20,6 +20,8 @@ class Profile(models.Model):
     plan = models.CharField(max_length=10, default=DIY)
     # When the person ticked the agreement on the Sign up page. Empty for an account someone invited.
     agreed_at = models.DateTimeField(null=True, blank=True)
+    # Wrong passwords typed in a row since the last good sign-in or reset. At 100 the password is turned off until Forgot your password.
+    failed_in_a_row = models.PositiveIntegerField(default=0)
     created = models.DateTimeField(auto_now_add=True)
 
 
@@ -35,15 +37,20 @@ class ViewAccess(models.Model):
 
 
 class Approval(models.Model):
-    """One mailed link and the code sent to the same address. Only digests are stored."""
+    """One mailed link to a relative's permission form. Only a digest of it is stored."""
     person_slug = models.CharField(max_length=60)
     email = models.EmailField()
     token_digest = models.CharField(max_length=64, unique=True)
-    code_digest = models.CharField(max_length=64, blank=True, default='')
-    code_sent_at = models.DateTimeField(null=True, blank=True)
-    code_sends = models.PositiveIntegerField(default=0)
-    code_attempts = models.PositiveIntegerField(default=0)
     requested_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name='+')
+    created = models.DateTimeField(auto_now_add=True)
+    expires = models.DateTimeField()
+    used_at = models.DateTimeField(null=True, blank=True)
+
+
+class PasswordLink(models.Model):
+    """A mailed, one-time link for choosing a first password: an invited member, viewer or helper opens it. Only a digest is stored."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='password_links')
+    token_digest = models.CharField(max_length=64, unique=True)
     created = models.DateTimeField(auto_now_add=True)
     expires = models.DateTimeField()
     used_at = models.DateTimeField(null=True, blank=True)
@@ -176,29 +183,8 @@ class Activity(models.Model):
         ordering = ['-created', '-id']
 
 
-class Confirmation(models.Model):
-    """A fresh mailed code that proves the person at the keyboard still owns the mailbox. Only a digest is stored."""
-    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='confirmations')
-    code_digest = models.CharField(max_length=64)
-    created = models.DateTimeField(auto_now_add=True)
-    attempts = models.PositiveIntegerField(default=0)
-
-
 class Setting(models.Model):
     """A value the administrator sets, such as the price of a plan."""
     key = models.CharField(max_length=40, unique=True)
     value = models.CharField(max_length=200, blank=True, default='')
 
-
-class PendingSignup(models.Model):
-    """A Sign up form waiting for its 6-digit code. It is no account: the account and the household exist only after the code is typed.
-
-    Only a digest of the code is kept, and the row ends after the code is accepted, spent or expired.
-    """
-    first_name = models.CharField(max_length=40)
-    email = models.EmailField(db_index=True)
-    plan = models.CharField(max_length=10)
-    agreed_at = models.DateTimeField()
-    code_digest = models.CharField(max_length=64)
-    attempts = models.PositiveIntegerField(default=0)
-    created = models.DateTimeField(auto_now_add=True)

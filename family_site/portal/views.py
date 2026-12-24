@@ -364,7 +364,7 @@ def invite_viewer(request, slug):
         with transaction.atomic():
             user = accounts.find(address) or accounts.create_account(address, Profile.VIEWER, invited_by=request.user)
             accounts.grant_view(user, slug, request.user)
-            notify.invite_viewer(address, inviter, person['name'])
+            notify.invite_viewer(address, inviter, person['name'], accounts.password_link(user))
             activity.record(request.user, 'invited', person=person, data=household.load()[0], detail='Invited a viewer for ' + hh.first_name(person['name']))
     except mail.MailError as problem:
         _mail_problem(request, problem)
@@ -397,8 +397,8 @@ def invite_member(request):
         operator = household.captain(data)
     try:
         with transaction.atomic():
-            accounts.create_account(address, Profile.MEMBER, invited_by=request.user)
-            notify.invite_member(address, operator['name'], form.cleaned_data['first_name'])
+            invited = accounts.create_account(address, Profile.MEMBER, invited_by=request.user)
+            notify.invite_member(address, operator['name'], form.cleaned_data['first_name'], accounts.password_link(invited))
             activity.record(request.user, 'invited', household=operator['slug'], detail='Invited ' + form.cleaned_data['first_name'] + ' as a member')
     except mail.MailError as problem:
         _mail_problem(request, problem)
@@ -423,18 +423,10 @@ def approve(request, token):
     first = hh.first_name(wanted)
     form = forms.SignForm()
     if request.method == 'POST':
-        if request.POST.get('step') == 'code':
-            try:
-                approvals.send_code(approval, first)
-            except (approvals.ApprovalError, mail.MailError) as problem:
-                messages.error(request, str(problem))
-            else:
-                messages.success(request, 'A 6-digit code was mailed to ' + approval.email + '.')
-            return redirect('approve', token=token)
         form = forms.SignForm(request.POST)
         if form.is_valid():
             try:
-                stamp = approvals.sign(approval, form.cleaned_data['code'], form.cleaned_data['typed_name'],
+                stamp = approvals.sign(approval, form.cleaned_data['typed_name'],
                                        form.cleaned_data['agree'], request.META.get('REMOTE_ADDR', ''))
             except (approvals.ApprovalError, mail.MailError) as problem:
                 form.add_error(None, str(problem))
@@ -443,4 +435,4 @@ def approve(request, token):
                 return render(request, 'portal/approved.html', {'first': first, 'stamp': stamp})
     return render(request, 'portal/approve.html', {
         'person': person, 'body': mark_safe(body), 'form': form, 'email': approval.email,
-        'code_live': approvals.code_is_live(approval), 'child': person.get('child'), 'wanted': wanted})
+        'child': person.get('child'), 'wanted': wanted})

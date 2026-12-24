@@ -12,7 +12,7 @@ from django.test import Client
 
 from family import household
 
-from .support import SiteCase, code_in
+from .support import SiteCase
 
 
 class NameEditTests(SiteCase):
@@ -64,12 +64,10 @@ class NameEditTests(SiteCase):
         message = [m for m in mail.outbox if m.to == ['maria@example.com']][0]
         link = re.search(r'/approve/[\w-]+/', message.body).group(0)
         visitor = self.client_for_link()
-        visitor.post(link, {'step': 'code'})
-        code = [m for m in mail.outbox if 'approval code' in m.subject][-1]
-        old = visitor.post(link, {'code': code_in(code), 'typed_name': 'Maria Rivera', 'agree': 'on'})
+        old = visitor.post(link, {'typed_name': 'Maria Rivera', 'agree': 'on'})
         self.assertIn('Type the full name exactly as it is written above: Maria Lucia Rivera', old.content.decode())
         self.assertFalse(household.may_act(self.person('Maria Lucia Rivera')))
-        done = visitor.post(link, {'code': code_in(code), 'typed_name': 'Maria Lucia Rivera', 'agree': 'on'})
+        done = visitor.post(link, {'typed_name': 'Maria Lucia Rivera', 'agree': 'on'})
         self.assertEqual(done.status_code, 200)
         person = self.person('Maria Lucia Rivera')
         self.assertTrue(household.may_act(person))
