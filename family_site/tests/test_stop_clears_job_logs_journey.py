@@ -80,6 +80,37 @@ class PassJourney(Journey):
         return {name: (job_logs.folder() / name).read_text() for name in job_logs.WEEKLY + job_logs.PEOPLE_SEARCH
                 if (job_logs.folder() / name).exists()}
 
+    def stop(self, page):
+        """The signed-in member stops their household from the side menu."""
+        page.click('nav.side >> text=Stop and delete')
+        page.check('input[name=confirm]')
+        page.click('button:has-text("Stop and delete everything")')
+        page.wait_for_selector('text=Every request is stopped and your household\'s records are deleted.')
+
+    def fix_name(self, page, person, name):
+        """The person's Fix details page, with only the full legal name changed."""
+        page.goto(self.sim.base + '/people/' + person['slug'] + '/edit/')
+        page.fill('input[name=name]', name)
+        page.click('button:has-text("Save")')
+        page.wait_for_selector('text=Saved.')
+        # Someone whose first letters went has the change saved in the letters tool too, on a job page.
+        if '/jobs/' in page.url:
+            self.wait_for(page, 'Finished.')
+
+    def sign_again(self, address, name, before):
+        """The relative opens the approval link mailed after the name change and signs under the new name."""
+        link = re.search(r'/approve/[\w-]+/', self.sim.mail.mail_to(address, before)[-1]['body']).group(0)
+        page = self.chrome.new_page()
+        page.goto(self.sim.base + link)
+        before = len(self.sim.mail.messages)
+        page.click('button:has-text("Mail me a 6-digit code")')
+        page.wait_for_selector('input[name=code]')
+        page.fill('input[name=code]', self.sim.code_from(address, before))
+        page.fill('input[name=typed_name]', name)
+        page.check('input[name=agree]')
+        page.click('button:has-text("Sign")')
+        page.wait_for_selector('text=Thank you')
+
 
 class StopClearsTheJobLogs(PassJourney):
     def setUp(self):
@@ -108,36 +139,6 @@ class StopClearsTheJobLogs(PassJourney):
         operator.click('#weekly-run button:has-text("Turn on the weekly run")')
         operator.wait_for_selector('text=The weekly run is on.')
         return operator
-
-    def stop(self, dana):
-        dana.click('nav.side >> text=Stop and delete')
-        dana.check('input[name=confirm]')
-        dana.click('button:has-text("Stop and delete everything")')
-        dana.wait_for_selector('text=Every request is stopped and your household\'s records are deleted.')
-
-    def fix_name(self, page, person, name):
-        """The person's Fix details page, with only the full legal name changed."""
-        page.goto(self.sim.base + '/people/' + person['slug'] + '/edit/')
-        page.fill('input[name=name]', name)
-        page.click('button:has-text("Save")')
-        page.wait_for_selector('text=Saved.')
-        # Someone whose first letters went has the change saved in the letters tool too, on a job page.
-        if '/jobs/' in page.url:
-            self.wait_for(page, 'Finished.')
-
-    def sign_again(self, address, name, before):
-        """The relative opens the approval link mailed after the name change and signs under the new name."""
-        link = re.search(r'/approve/[\w-]+/', self.sim.mail.mail_to(address, before)[-1]['body']).group(0)
-        page = self.chrome.new_page()
-        page.goto(self.sim.base + link)
-        before = len(self.sim.mail.messages)
-        page.click('button:has-text("Mail me a 6-digit code")')
-        page.wait_for_selector('input[name=code]')
-        page.fill('input[name=code]', self.sim.code_from(address, before))
-        page.fill('input[name=typed_name]', name)
-        page.check('input[name=agree]')
-        page.click('button:has-text("Sign")')
-        page.wait_for_selector('text=Thank you')
 
     def test_after_a_stop_the_logs_and_the_home_page_name_nobody_of_the_household(self):
         operator = self.operator_with_the_weekly_run_on()

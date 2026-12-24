@@ -71,7 +71,8 @@ def form_body(data, person):
 
 def _rename(data, person, new_name):
     """Give a person a new full legal name. Their slug and folder stay, so everything saved for them stays with them.
-    The old name stays among their former names, which Stop and delete reads to clean the job logs.
+    The old name stays among their former names, which Stop and delete reads to clean the job logs and what the
+    people-search passes left in the folder they once shared.
 
     A relative who had signed is held until they sign again, because the permission they signed names them.
     """

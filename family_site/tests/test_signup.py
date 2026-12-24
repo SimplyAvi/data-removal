@@ -514,6 +514,23 @@ class StopAndDelete(Joining):
         self.assertFalse(ps_state.shared_checkpoint().exists())
         self.assertEqual(json.loads(ps_state.shared_backup().read_text()), {'optOuts': {'Spokeo|Rosa Diaz': entry}, 'scans': {}})
 
+    def test_a_shared_journal_line_under_a_name_a_deleted_person_had_goes_though_someone_who_stays_has_it_now(self):
+        # Intent: the goal that after Stop and delete the folder the passes once shared keeps nothing filed under a name
+        # a deleted person had before a rename, for the journals and summaries, which keep a line only when it names
+        # someone who stays and none of the deleted people. A pass from the shared folder named Ana as Ana Cole; Nia
+        # then renames Ana to Ana Marsh, and Omar's household adds an Ana Cole of its own. The Ana Cole line may be the
+        # deleted Ana's, so it goes, and Rosa's stays.
+        from family import ps_install, ps_state
+        self.assertEqual(self.nia.post('/people/%s/edit/' % self.ana_slug, {
+            'name': 'Ana Marsh', 'city': 'Sampleville', 'state': 'California', 'emails': 'ana.known@example.com'}).status_code, 302)
+        self.add_relative(self.omar, 'Ana Cole', 'ana.diaz@example.com')
+        lines = [tool_files.HEADER, tool_files.result_line('Ana Cole'), tool_files.result_line('Rosa Diaz'), tool_files.end_line(2)]
+        tool_files.leave_shared_pass(ps_install.home_dir(), {'run-2026-12-01T15-00-00.jsonl': '\n'.join(lines) + '\n'})
+        paths.private_file(ps_install.home_dir() / 'logs' / 'run-2026-12-01T15-00-00.json', tool_files.run_summary(lines[1:3]))
+        self.nia.post('/leave/', {'confirm': 'on'})
+        self.assertEqual(ps_state.shared_journals()[0].read_text().splitlines(), [lines[0], lines[2], lines[3]])
+        self.assertEqual(json.loads(ps_state.shared_summaries()[0].read_text())['succeeded'], [json.loads(lines[2])])
+
     def test_the_browser_profiles_of_the_deleted_people_go_even_from_older_details_and_the_others_stay(self):
         # A stop removes each deleted person's Chromium profile from the browser folder every pass gives the tool,
         # which holds the history and cookies of the people-search sites visited for them, and Rosa, who stays, keeps

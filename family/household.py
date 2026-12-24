@@ -66,10 +66,12 @@ def same_name(first, second):
 
 
 def keep_former_name(person, name):
-    """Keep a full name this person no longer has, so Stop and delete can find the log lines printed under it.
+    """Keep a full name this person no longer has, so Stop and delete can find what was printed or filed under it.
 
     The Monday run and the people-search pass print the name a person has on the day of each run, and launchd keeps
-    every run in the same log files (family/job_logs.py). No page shows a former name, and it goes with the person.
+    every run in the same log files (family/job_logs.py). The passes from before each person had a people-search folder
+    keyed records and audit reports by it in the folder they shared (family/ps_state.py). No page shows a former name,
+    and it goes with the person.
     """
     if name and not any(same_name(name, other) for other in [person.get('name', '')] + list(person.get('former_names') or [])):
         person.setdefault('former_names', []).append(name)

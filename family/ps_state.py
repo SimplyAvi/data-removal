@@ -226,8 +226,9 @@ def split(data):
 def forget(people, nobody_left):
     """Take every record that may be one of these people's out of the copy split() set aside: a "Site|First Last" record
     under their first and last name, a bare "Site" record, which the tool gave whoever its config listed first, and any
-    record stamped with their fingerprint, unless the stamp names someone else. No pass reads that copy, so a namesake
-    or first person whose copy goes too loses nothing in use. With nobody left, the file goes."""
+    record stamped with their fingerprint, unless the stamp names someone else. Each name the household record knows
+    them by counts (_every_name). No pass reads that copy, so a namesake or first person whose copy goes too loses
+    nothing in use. With nobody left, the file goes."""
     _forget_records(set_aside_file(), people, nobody_left)
 
 
@@ -239,7 +240,7 @@ def _forget_records(source, people, nobody_left):
         source.unlink()
         return
     labels, prints = set(), set()
-    for person in people:
+    for person in _every_name(people):
         try:
             labels.add(label(person))
             prints.add(fingerprint(person))
@@ -262,6 +263,13 @@ def _forget_records(source, people, nobody_left):
             shared[table] = kept
     if changed:
         paths.private_file(source, json.dumps(shared, indent=2) + '\n')
+
+
+def _every_name(people):
+    """Each of these people once under each full name the household record knows them by (household.names_of). The
+    tool keyed, stamped and reported each record under the name the person had the day it wrote it, so what a pass left
+    before a rename carries an earlier name."""
+    return [dict(person, name=name) for person in people for name in household.names_of(person)]
 
 
 def _labels(people):
@@ -297,11 +305,12 @@ def forget_shared_leftovers(people, staying):
     journal or summary left with no result line goes. An audit report naming any of these people goes whole. The
     pre-submit snapshots go whole, as their names carry no person and a page may show one. The resume checkpoint names
     no one and goes with them. The copy of the state the tool kept before its last save takes the same cut as the set-
-    aside copy. A stop that deletes nobody leaves every file as it is."""
+    aside copy. These people are matched by each name the household record knows them by (_every_name), and the people
+    in `staying` by their name today. A stop that deletes nobody leaves every file as it is."""
     if not people:
         return
-    names = _labels(staying) - _labels(people)
-    deleted = _labels(people)
+    deleted = _labels(_every_name(people))
+    names = _labels(staying) - deleted
     _unlink(shared_config())
     _unlink(shared_checkpoint())
     _forget_records(shared_backup(), people, nobody_left=not staying)
