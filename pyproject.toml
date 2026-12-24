@@ -49,8 +49,11 @@ pattern = '\]\((?!https?://|#)([^)]+)\)'
 replacement = '](https://github.com/gary23w/f-ck_data_brokers/blob/main/\1)'
 
 # The source archive carries the launcher and the tests, so packagers (Homebrew, conda-forge) can run and check it.
+# The family layer (family.py, family/, family_site/) runs only from the repository and is not part of the package,
+# so its tests stay out too: without it they cannot import.
 [tool.hatch.build.targets.sdist]
 only-include = ["src", "tests", "docs/regional-guide", "docs/regional-opt-outs.md", "fuck_data_brokers.py", "README.md", "LICENSE", "policy.md"]
+exclude = ["tests/test_family_*.py"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/fuck_data_brokers"]
