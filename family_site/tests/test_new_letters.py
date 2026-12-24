@@ -7,7 +7,7 @@ hold them yet is answered in their own folder. The tool asks it only at a termin
 so a household that uses only the site piled letters up. The household list and the person's page now show the
 letters that wait and ask the same question; a yes there is saved in that person's folder and sends what waited.
 
-The member does every step on the site as they would: signs in with a mailed code, enters their own mailbox, adds
+The member does every step on the site as they would: signs in with their password, enters their own mailbox, adds
 a relative, uploads the relative's signed scan, presses Send the first letters and answers the warning. The
 operator was set up from Terminal, and family.py run runs as the Monday job starts it. The real letters tool does
 every step. Only the password manager and the mail providers are stood in, and the network is cut.

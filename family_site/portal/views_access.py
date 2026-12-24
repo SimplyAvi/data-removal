@@ -1,5 +1,5 @@
 """People and access: helpers and their approval, removing an account, sharing with the administrator, handing over the
-administrator role, the price, the activity record, a viewer's withdrawal and the fresh mailed code."""
+administrator role, the price, the activity record, a viewer's withdrawal and the password asked again."""
 
 from django import forms as django_forms
 from django.contrib import messages
