@@ -171,7 +171,7 @@ class SendingJourney(Journey):
         job = self.make_job('running', 3)
         sam.goto(self.sim.base + '/jobs/%d/' % job)
 
-        # Mid-send: a count of letters out of letters, a meter, three named steps and one chip per company.
+        # Mid-send: a count of letters out of letters, a meter, three named steps and one tile per company.
         self.assertEqual(sam.inner_text('.progress .count b'), '2 of 3')
         self.assertIn('letters sent', sam.inner_text('.progress .count'))
         self.assertEqual(sam.locator('.meter span').get_attribute('style').replace(' ', ''), 'width:67%')
@@ -179,8 +179,9 @@ class SendingJourney(Journey):
         self.assertEqual(steps.all_inner_texts()[0].split('\n')[1], 'Saved the details')
         self.assertIn('Locked the mailbox password away', steps.all_inner_texts()[1])
         self.assertIn('Writing and sending the letters', steps.all_inner_texts()[2])
-        self.assertEqual(sam.locator('ul.cos > li').count(), 3, 'a letter sent before this send and a form sheet are not part of it')
-        self.assertIn('Waiting its turn.', sam.inner_text('ul.cos'))
+        self.assertEqual(sam.locator('ul.tiles > li').count(), 3, 'a letter sent before this send and a form sheet are not part of it')
+        self.assertIn('Sending now', sam.inner_text('ul.tiles'))
+        self.assertEqual(sam.locator('ul.tiles > li.sent').count(), 2)
         self.assertIn('Working.', sam.inner_text('.stateline'))
         self.assertEqual(sam.locator('meta[http-equiv=refresh]').count(), 1)
         self.assertEqual(self.code_boxes_outside_technical_details(sam), 0)
@@ -217,7 +218,8 @@ class SendingJourney(Journey):
         self.assertIn('The mailbox turned the password down.', sam.inner_text('.plainbox'))
         self.assertIn('Nothing will be sent twice', sam.inner_text('.plainbox'))
         self.assertIn('Try again', sam.inner_text('.plainbox'))
-        self.assertIn('Not sent yet', sam.inner_text('ul.cos'))
+        self.assertEqual(sam.locator('ul.tiles > li.stop').count(), 2)
+        self.assertIn('Not sent', sam.inner_text('ul.tiles'))
         self.assertEqual(self.code_boxes_outside_technical_details(sam), 0)
 
     def test_what_was_sent_filters_by_chip_and_shows_the_letter_on_paper(self):
@@ -227,6 +229,8 @@ class SendingJourney(Journey):
         sam.goto(self.sim.base + self.path('history/'))
         self.assertEqual(sam.inner_text('.headline'), '1 of 5 say deleted')
         self.assertEqual(sam.locator('li.r').count(), 5)
+        self.assertEqual(sam.locator('li.r .trk').count(), 5, 'every row has its Requested, In progress, Deleted path')
+        self.assertIn('answer due', sam.inner_text('ul.cos'))
         sam.click('label[for=fc-requested]')
         self.assertEqual(sam.locator('li.r:visible').count(), 2)
         self.assertEqual(sam.locator('li.r:visible .chip').all_inner_texts(), ['Requested', 'Requested'])

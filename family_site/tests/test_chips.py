@@ -40,6 +40,25 @@ class ChipMapTests(unittest.TestCase):
         self.assertEqual(chips.WORDS[chips.letter_chip('a_state_from_a_later_tool')], 'In progress')
 
 
+class PathAndDueTests(unittest.TestCase):
+    """The look the captain picked (Tracker): each row has a path of Requested, In progress and Deleted and the date the company answers by."""
+
+    def test_each_chip_lights_the_dots_of_the_path_the_tracker_drawing_shows(self):
+        self.assertEqual({words: chips.chip(key)['steps'] for key, words, _ in chips.CHIPS},
+                         {'Not sent yet': 0, 'Requested': 1, 'In progress': 2, 'Deleted': 3, 'Needs you': 1})
+
+    def test_a_requested_letter_shows_the_day_the_company_must_answer_by(self):
+        request = {'state': 'sent', 'due_at': stamp(2027, 1, 21)}
+        self.assertEqual(chips.letter_due(request, chips.REQUESTED), {'when': 'Jan 21', 'label': 'answer due'})
+
+    def test_a_deleted_letter_shows_the_day_the_company_wrote_back(self):
+        request = {'state': 'done', 'log': ['2026-12-12  Reply: deleted.']}
+        self.assertEqual(chips.letter_due(request, chips.DELETED), {'when': 'Dec 12', 'label': 'deleted'})
+
+    def test_a_row_that_needs_a_person_says_it_is_their_turn(self):
+        self.assertEqual(chips.letter_due({'state': 'form'}, chips.NEEDS)['when'], 'Your turn')
+
+
 class SentenceTests(unittest.TestCase):
     def test_a_sent_letter_says_when_it_went_and_how_long_they_have(self):
         request = {'state': 'sent', 'sent_at': stamp(2026, 12, 1), 'due_at': stamp(2027, 1, 15)}
@@ -69,6 +88,10 @@ class CompanyCardTests(unittest.TestCase):
         card = companies.card('Example Data Co', 'app-example', 'example.com', 'https://example.com/privacy')
         self.assertEqual((card['website'], card['privacy'], card['based'], card['others'], card['registry']),
                          ('https://example.com', 'https://example.com/privacy', '', [], None))
+
+    def test_a_known_company_says_in_one_line_what_it_does_and_an_unknown_one_says_nothing_it_cannot_know(self):
+        self.assertEqual(companies.card('Radaris')['does'], 'A people-search website with profiles built from public records.')
+        self.assertEqual(companies.card('Nobody Ever Heard Of Ltd')['does'], '')
 
     def test_a_link_that_is_not_http_is_never_offered(self):
         card = companies.card('Example Data Co', '', 'javascript:alert(1)', 'data:text/html,x')
