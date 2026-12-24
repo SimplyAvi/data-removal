@@ -517,6 +517,27 @@ class StopAndDelete(Joining):
         self.assertTrue(User.objects.filter(email='nia.cole@example.com').exists())
         self.assertTrue(self.folder.exists())
 
+    def test_a_launchd_run_that_takes_the_household_after_the_page_checked_still_stops_the_stop(self):
+        # The weekly run and the people-search pass are launchd jobs with no Job row; each holds the household as here.
+        from family import holds
+        from family_site.portal import leaving
+        with holds.Runs() as run:
+            self.assertEqual(run.current(self.ana_slug)[0]['name'], 'Ana Cole')
+            idle = dict(leaving.counts(User.objects.get(email='nia.cole@example.com')), running=False)
+            with mock.patch.object(leaving, 'counts', return_value=idle):
+                page = self.nia.post('/leave/', {'confirm': 'on'}, follow=True).content.decode()
+        self.assertIn('has not finished', page)
+        self.assertTrue(User.objects.filter(email='nia.cole@example.com').exists())
+        self.assertIn('Ana Cole', [person['name'] for person in household.load()[0]['people']])
+        self.assertEqual(Removal.objects.filter(person_slug=self.ana_slug).count(), 1)
+        self.assertTrue(self.folder.exists())
+
+    def test_a_finished_stop_leaves_no_hold_file_named_after_the_household(self):
+        from family import holds
+        self.nia.post('/leave/', {'confirm': 'on'})
+        self.assertFalse(User.objects.filter(email='nia.cole@example.com').exists())
+        self.assertFalse(holds.path(self.nia_slug).exists())
+
     def test_a_run_left_running_by_a_restart_does_not_hold_the_button_forever(self):
         job = Job.objects.create(kind='search', person_slug=self.ana_slug, state='running')
         Job.objects.filter(pk=job.pk).update(created=timezone.now() - timedelta(hours=2))

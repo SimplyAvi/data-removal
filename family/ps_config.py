@@ -100,10 +100,9 @@ def write_encrypted(config, passphrase, home):
     return home / 'config.json.enc'
 
 
-def prepare(data, *, only=None, create_passphrase=True):
-    """Build and encrypt a config of their own, in their own folder, for each person who may run, or for only the one
-    whose slug is given. Every config is built before any is written, so one person's missing ZIP leaves no new file.
-    Returns the passphrase and the people."""
+def configs(data, *, only=None):
+    """The people who may run, or only the one whose slug is given, and a config of their own for each. Every config
+    is built before any is written, so one person's missing ZIP leaves no new file."""
     people = household.eligible(data)
     if only is not None:
         people = [person for person in people if person['slug'] == only]
@@ -112,13 +111,29 @@ def prepare(data, *, only=None, create_passphrase=True):
                                  'signed form is recorded.')
     if not people:
         raise HouseholdError(NO_ONE)
-    configs = [build([person]) for person in people]
-    passphrase = ps_keys.passphrase(create=create_passphrase)
-    if not passphrase:
+    return people, [build([person]) for person in people]
+
+
+def passphrase(create=True):
+    found = ps_keys.passphrase(create=create)
+    if not found:
         raise HouseholdError('No config passphrase in the Keychain.')
-    for person, config in zip(people, configs):
-        write_encrypted(config, passphrase, ps_install.person_home(person['slug']))
-    return passphrase, people
+    return found
+
+
+def write_for(person, phrase):
+    """Encrypt this person's config in their own folder, from their record as it is now."""
+    return write_encrypted(build([person]), phrase, ps_install.person_home(person['slug']))
+
+
+def prepare(data, *, only=None, create_passphrase=True):
+    """Build and encrypt a config of their own, in their own folder, for each person who may run, or for only the one
+    whose slug is given. Returns the passphrase and the people."""
+    people, built = configs(data, only=only)
+    phrase = passphrase(create=create_passphrase)
+    for person, config in zip(people, built):
+        write_encrypted(config, phrase, ps_install.person_home(person['slug']))
+    return phrase, people
 
 
 def form_brokers():

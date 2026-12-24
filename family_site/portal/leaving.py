@@ -9,6 +9,10 @@ household, so they are written again without the deleted people. A request alrea
 The order is the safe one for a retry: database rows first, in one transaction, then the household record, then files
 (each failure is reported, never fatal), and the accounts last, so a person who hit a problem can still sign in and press
 the button again.
+
+The weekly run and the monthly people-search pass are launchd jobs, not Job rows. A stop holds the household's hold
+file (family/holds.py) from start to end, so it is refused while either works for the household, and either waits for
+the stop and then finds nobody of the household left in the record.
 """
 
 import shutil
@@ -19,7 +23,7 @@ from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.utils import timezone
 
-from family import form as family_form, household, paths, ps_install, ps_run, ps_state, report, upstream
+from family import form as family_form, holds, household, paths, ps_install, ps_run, ps_state, report, upstream
 
 from . import accounts, hh, policy, security
 from .models import Activity, Approval, Contact, HelperRequest, Job, PhoneLink, Profile, Removal, ViewAccess
@@ -34,8 +38,11 @@ def household_people(data, user):
     return [person for person in data['people'] if head and policy.head_of(data, person) == head]
 
 
-def running(slugs):
-    return Job.objects.filter(person_slug__in=slugs, state='running', created__gte=timezone.now() - STALE_RUN).exists()
+def running(slugs, head=''):
+    """A site job for these people, or the weekly run or the people-search pass for this household, is working now."""
+    if Job.objects.filter(person_slug__in=slugs, state='running', created__gte=timezone.now() - STALE_RUN).exists():
+        return True
+    return holds.busy(head)
 
 
 def counts(user):
@@ -47,7 +54,7 @@ def counts(user):
         'people': len(people), 'removals': Removal.objects.filter(person_slug__in=slugs).count(),
         'contacts': Contact.objects.filter(person_slug__in=slugs).count(),
         'helpers': Profile.objects.filter(helps=user).count(), 'viewers': len(_only_here_viewers(slugs)),
-        'running': running(slugs)}
+        'running': running(slugs, policy.own_household(user))}
 
 
 def _only_here_viewers(slugs):
@@ -166,7 +173,13 @@ def _hand_out_results(data):
 
 
 def stop_and_delete(user):
-    """Delete the member's household and account. Returns the sentences about anything that could not be removed."""
+    """Delete the member's household and account. Returns the sentences about anything that could not be removed.
+    Raises holds.Busy, with nothing deleted, while the weekly run or the people-search pass works for the household."""
+    with holds.stopping(policy.own_household(user)):
+        return _stop_and_delete(user)
+
+
+def _stop_and_delete(user):
     root = paths.data_root().resolve()
     with hh.session() as data:
         people = [dict(person) for person in household_people(data, user)]

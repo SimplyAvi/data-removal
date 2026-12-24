@@ -2,6 +2,11 @@
 
 family.upstream runs this in place of the real tool when FAMILY_UPSTREAM_SCRIPT names it. Standard input
 carries the answers, and the password is only counted, never written down.
+
+Like the real tool, it reads the person's state.json when it starts and writes it back when it ends, creating their
+folder if it is gone. STAND_IN_HOLD names a folder: while a file named after the person's folder is in it, their
+weekly `auto` waits after reading its state, with a `<folder name>.waiting` file beside it, so a test can do
+something mid-turn.
 """
 
 import json
@@ -34,6 +39,16 @@ def main(argv):
     elif argv[:1] == ['setup']:
         state['profile'] = {'name': lines[0], 'email': lines[1]}
         state_file.write_text(json.dumps(state))
+    elif argv[:1] == ['auto']:
+        hold = os.environ.get('STAND_IN_HOLD')
+        if hold and (Path(hold) / home.name).exists():
+            (Path(hold) / (home.name + '.waiting')).write_text('')
+            while (Path(hold) / home.name).exists():
+                time.sleep(0.1)
+        state['weekly_runs'] = state.get('weekly_runs', 0) + 1
+        home.mkdir(parents=True, exist_ok=True)
+        state_file.write_text(json.dumps(state))
+        print('Read the replies. No new letters.')
     elif argv[:1] == ['optout-all']:
         now = int(time.time())
         state['brokers'] = {key: {'name': name, 'email': key + '@example.com'} for key, name in BROKERS.items()}

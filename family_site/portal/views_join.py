@@ -8,6 +8,8 @@ from django.views.decorators.http import require_http_methods, require_POST
 
 from allauth.core import ratelimit
 
+from family import holds
+
 from . import accounts, activity, leaving, mail, policy, signup
 from .models import Profile, Setting
 from .views_access import PRICE_KEY, price
@@ -133,9 +135,13 @@ def _leave_member(request):
             return redirect('leave')
         from django.contrib.auth import logout
         if leaving.counts(request.user)['running']:
-            messages.error(request, 'A search or letter run for your household has not finished. Wait for it to end, then try again.')
+            messages.error(request, holds.BUSY)
             return redirect('leave')
-        notes = leaving.stop_and_delete(request.user)
+        try:
+            notes = leaving.stop_and_delete(request.user)
+        except holds.Busy as busy:
+            messages.error(request, str(busy))
+            return redirect('leave')
         logout(request)
         for note in notes:
             messages.warning(request, 'One thing was left for you to remove by hand: ' + note)

@@ -9,7 +9,7 @@ import os
 import subprocess
 from datetime import date, timedelta
 
-from . import household, paths, ps_config, ps_install, ps_state
+from . import holds, household, paths, ps_config, ps_install, ps_state
 from .errors import HouseholdError
 
 VERIFY_EVERY_DAYS = 90
@@ -89,11 +89,15 @@ def count(state, journal):
     }
 
 
-def each(node, passphrase, people, argv):
+def each(node, passphrase, people, argv, turn):
     """Run one step of the tool for each person, in their own folder. Everyone gets the step even when one person's
-    run stops, as they did when one run held everyone. True when every run finished."""
+    run stops, as they did when one run held everyone. `turn` gives the person's record as it is now, or None to
+    leave them out. True when every run finished."""
     finished = True
-    for person in people:
+    for planned in people:
+        person = turn(planned)
+        if person is None:
+            continue
         print('  ' + person['name'] + '.')
         if aidr(node, ps_config.run_env(passphrase, ps_install.person_home(person['slug'])), argv) != 0:
             finished = False
@@ -128,34 +132,60 @@ def _run(first, today):
         raise HouseholdError('Run the first pass yourself, at the terminal, so you can solve any CAPTCHA: '
                              'python3 family.py people-search run --first')
     sites = ps_config.form_brokers()
-    ps_state.split(data)
-    passphrase, people = ps_config.prepare(data)
+    # Under the household record's lock, as Stop and delete hands the shared record out, so a share never lands in the
+    # folder of someone a stop has just removed.
+    with household.edit() as fresh:
+        ps_state.split(fresh)
+    people, _built = ps_config.configs(data)
+    passphrase = ps_config.passphrase()
     print('People-search pass for ' + ', '.join(person['name'] for person in people) + '.')
-    # --only keeps the pass to the form sites. 2.2.0 can search only 6 of its 48 sites, so a
-    # scan-first pass would never ask the others, the caller-ID sites among them.
-    plan = [('submit', ['run', '--only', ','.join(sites), '--no-capsolver'])]
-    failures = []
-    for name, argv in plan:
-        print('Step: ' + name + '.')
-        if not each(info['node'], passphrase, people, argv):
-            failures.append(name)
-            break
-    if not failures and verify_due(results, today):
-        print('Step: verify (every ' + str(VERIFY_EVERY_DAYS) + ' days).')
-        if not each(info['node'], passphrase, people, ['verify']):
-            failures.append('verify')
-        else:
-            results['last_verify_on'] = today.isoformat()
-    counts = {person['slug']: count(ps_state.state_of(person, data), latest_journal(person['slug'])) for person in people}
-    results.setdefault('first_run_on', today.isoformat())
-    results['last_run_on'] = today.isoformat()
-    results['people'] = counts
-    results['failed_steps'] = failures
-    if not failures:
-        results.setdefault('first_submit_on', today.isoformat())
-    save_results(results)
+    # Each household is held from the pass's first step for it until the results are saved, since every step and the
+    # results cover it: Stop and delete is refused meanwhile. A household stopped before the pass reached it is gone
+    # from the record the pass then reads, and gets no config, run or count.
+    with holds.Runs() as held:
+        written = set()
+
+        def turn(planned):
+            person, _data = held.current(planned['slug'])
+            if person is None or not household.may_act(person):
+                return None
+            if person['slug'] not in written:
+                ps_config.write_for(person, passphrase)
+                written.add(person['slug'])
+            return person
+
+        # --only keeps the pass to the form sites. 2.2.0 can search only 6 of its 48 sites, so a
+        # scan-first pass would never ask the others, the caller-ID sites among them.
+        plan = [('submit', ['run', '--only', ','.join(sites), '--no-capsolver'])]
+        failures = []
+        for name, argv in plan:
+            print('Step: ' + name + '.')
+            if not each(info['node'], passphrase, people, argv, turn):
+                failures.append(name)
+                break
+        if not failures and verify_due(results, today):
+            print('Step: verify (every ' + str(VERIFY_EVERY_DAYS) + ' days).')
+            if not each(info['node'], passphrase, people, ['verify'], turn):
+                failures.append('verify')
+            else:
+                results['last_verify_on'] = today.isoformat()
+        ran, counts = [], {}
+        for planned in people:
+            if planned['slug'] not in written:
+                continue
+            person, fresh = held.current(planned['slug'])
+            if person is not None:
+                ran.append(person)
+                counts[person['slug']] = count(ps_state.state_of(person, fresh), latest_journal(person['slug']))
+        results.setdefault('first_run_on', today.isoformat())
+        results['last_run_on'] = today.isoformat()
+        results['people'] = counts
+        results['failed_steps'] = failures
+        if not failures:
+            results.setdefault('first_submit_on', today.isoformat())
+        save_results(results)
     needs = sum(item['needs_you'] for item in counts.values())
-    for person in people:
+    for person in ran:
         item = counts[person['slug']]
         print(person['name'] + ': found ' + str(item['found']) + ', submitted ' + str(item['submitted'])
               + ', confirmed ' + str(item['confirmed']) + ', needs you ' + str(item['needs_you']) + '.')

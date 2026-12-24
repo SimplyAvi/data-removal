@@ -47,6 +47,8 @@ Each run's new letters go first to a list of about 80 companies that feed calls,
 
 `python3 family.py schedule install` saves a launchd job that runs `python3 family.py run` every Monday at 9:00 AM, so new letters, reminders and reply reading need nobody at the keyboard. If the Mac is asleep then, it runs when it wakes. `schedule status` says whether it is on, and `schedule uninstall` removes it. On the family site, the operator turns the same job on or off from the household list.
 
+Neither this run nor the monthly people-search pass acts for a household while Stop and delete on the family site removes it. One that reaches the household then waits for the stop to end, reads the household record again and skips the household, so nothing is written back for the deleted people. The other way round, a household cannot be stopped while the Monday run works for one of its people, or once the pass has started on it until the pass saves its results.
+
 ## The website
 
 `python3 family.py site install`, then `site start` (or just double-click `Family Removal.app`, or run `site open`, which does both and opens the page), runs the family site on this Mac at 127.0.0.1 only, so setup, relatives, approvals, first letters and recording or marking forms happen in the browser. The site also searches the people-search sites for a person, shows what each lists, and keeps a picture of every page as proof. It then sends a removal for each listing found, searches that site again thirty days later, and marks the listing gone or sends the removal again, at most twice. See `family_site/README.md`.

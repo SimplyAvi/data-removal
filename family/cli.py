@@ -4,7 +4,7 @@ import argparse
 import getpass
 import sys
 
-from . import checklist, form, household, people_search, priority, ps_config, ps_install, report, schedule, site, upstream
+from . import checklist, form, holds, household, people_search, priority, ps_config, ps_install, report, schedule, site, upstream
 from .errors import HouseholdError
 
 
@@ -287,23 +287,40 @@ def cmd_run(args):
     for person in data['people']:
         if person['slug'] not in ran:
             print('Skipped ' + person['name'] + ': ' + household.skip_reason(person) + '.')
-    for person in chosen:
-        print('Running for ' + person['name'] + '.')
-        if person.get('first_batch_held'):
-            try:
-                _send_held_batch(person)
-            except HouseholdError as problem:
-                failed += 1
-                print(problem, file=sys.stderr)
+    for planned in chosen:
+        # Each turn holds the person's household, so Stop and delete cannot remove it while the letters tool works for
+        # them, and reads the record again: one stopped since the run began is gone and gets nothing.
+        with holds.Runs() as held:
+            person, data = held.current(planned['slug'])
+            if person is None:
+                print('Skipped one person who is no longer in the household record.')
+                continue
+            if not household.may_act(person):
+                print('Skipped ' + person['name'] + ': ' + household.skip_reason(person) + '.')
+                continue
+            failed += _run_for(person, data)
+    return 1 if failed else 0
+
+
+def _run_for(person, data):
+    """One person's weekly turn. Returns how many of its steps failed."""
+    failed = 0
+    print('Running for ' + person['name'] + '.')
+    if person.get('first_batch_held'):
         try:
-            upstream.auto(person, priority.pace_limit(data))
-            waiting = upstream.waiting(person)
-            _answer_pointer(person, waiting)
-            _forms_pointer(person, waiting['forms'])
+            _send_held_batch(person)
         except HouseholdError as problem:
             failed += 1
             print(problem, file=sys.stderr)
-    return 1 if failed else 0
+    try:
+        upstream.auto(person, priority.pace_limit(data))
+        waiting = upstream.waiting(person)
+        _answer_pointer(person, waiting)
+        _forms_pointer(person, waiting['forms'])
+    except HouseholdError as problem:
+        failed += 1
+        print(problem, file=sys.stderr)
+    return failed
 
 
 def _send_held_batch(person):
