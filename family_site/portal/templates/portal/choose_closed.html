@@ -2,6 +2,6 @@
 {% block hero_title %}This link no longer works{% endblock %}
 {% block hero_text %}It was used already, or it is older than 7 days.{% endblock %}
 {% block content %}
-<div class="card"><p class="muted" style="margin-top:0">If you already chose a password, sign in. If you did not, press Forgot your password and a code is mailed to this address.</p>
-<a class="button" href="{% url 'account_login' %}">Sign in</a> <a class="button plain" href="{% url 'account_reset_password' %}">Forgot your password?</a></div>
+<div class="card"><p class="muted" style="margin-top:0">If you already chose a password, sign in. If you did not, ask the person who invited you to invite you again, and a new link is mailed to this address.</p>
+<a class="button" href="{% url 'account_login' %}">Sign in</a></div>
 {% endblock %}

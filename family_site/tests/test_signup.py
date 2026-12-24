@@ -159,7 +159,7 @@ class CreatingTheAccount(Joining):
 
     def test_an_address_that_has_an_account_is_told_so_and_gets_no_second_account_or_mail(self):
         reply = self.ask(Client(), OPERATOR_MAILBOX)
-        self.assertContains(reply, 'That address already has an account. Sign in, or press Forgot your password.')
+        self.assertContains(reply, 'That address already has an account. Sign in, press Forgot your password, or, if an invitation link ran out, ask whoever invited you to invite you again.')
         self.assertEqual(User.objects.filter(email=OPERATOR_MAILBOX).count(), 1)
         self.assertEqual(mail.outbox, [])
 

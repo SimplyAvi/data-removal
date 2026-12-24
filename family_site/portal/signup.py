@@ -39,7 +39,7 @@ def create(request, first_name, email, password, plan):
         raise SignupError('Choose a plan.')
     with transaction.atomic():
         if accounts.find(email):
-            raise SignupError('That address already has an account. Sign in, or press Forgot your password.')
+            raise SignupError('That address already has an account. Sign in, press Forgot your password, or, if an invitation link ran out, ask whoever invited you to invite you again.')
         user = accounts.create_account(email, Profile.MEMBER, password=password)
         get_user_model().objects.filter(pk=user.pk).update(first_name=first_name)
         Profile.objects.filter(user=user).update(plan=plan, agreed_at=timezone.now())

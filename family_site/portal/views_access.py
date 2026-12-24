@@ -89,15 +89,17 @@ def invite_helper(request):
         messages.error(request, 'Enter a valid email address.')
         return redirect('team')
     address = accounts.normal(form.cleaned_data['email'])
+    # A helper who never opened their first link is asked for again, so a link that ran out can be replaced.
+    again = accounts.awaiting_invite(address, Profile.HELPER, helps=request.user)
     asked = HelperRequest.objects.filter(member=request.user, state=HelperRequest.PENDING)
     helpers = Profile.objects.filter(helps=request.user)
     if address == accounts.normal(request.user.email):
         messages.error(request, 'That is your own address.')
-    elif helpers.filter(user__email__iexact=address).exists():
+    elif helpers.filter(user__email__iexact=address).exists() and not again:
         messages.error(request, 'That address already helps this household.')
     elif asked.filter(email__iexact=address).exists():
         messages.error(request, 'You already asked for that address. The administrator has not answered yet.')
-    elif asked.count() + helpers.count() >= HELPERS_PER_MEMBER:
+    elif asked.count() + helpers.count() >= HELPERS_PER_MEMBER and not again:
         messages.error(request, 'A household can have up to ' + str(HELPERS_PER_MEMBER) + ' helpers.')
     else:
         HelperRequest.objects.create(member=request.user, email=address)
@@ -117,14 +119,14 @@ def decide_helper(request, request_id, decision):
         asked.state = HelperRequest.DECLINED
         activity.record(request.user, 'helper_declined', household=member.profile.person_slug, detail='Declined a helper for a household')
         messages.success(request, 'Declined. Nobody was mailed.')
-    elif accounts.find(asked.email):
+    elif accounts.find(asked.email) and not accounts.awaiting_invite(asked.email, Profile.HELPER, helps=member):
         messages.error(request, 'That address has an account already, so it cannot be a helper.')
         return redirect('team')
     else:
         name = _member_name(member)
         try:
             with transaction.atomic():
-                helper = accounts.create_helper(asked.email, member, request.user)
+                helper = accounts.awaiting_invite(asked.email, Profile.HELPER, helps=member) or accounts.create_helper(asked.email, member, request.user)
                 notify.invite_helper(asked.email, name, accounts.password_link(helper))
                 asked.state = HelperRequest.APPROVED
         except mail.MailError as problem:

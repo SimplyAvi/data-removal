@@ -387,7 +387,8 @@ def invite_member(request):
         messages.error(request, 'Enter their first name and a valid email address.')
         return redirect('index')
     address = form.cleaned_data['email']
-    if accounts.find(address):
+    again = accounts.awaiting_invite(address, Profile.MEMBER)
+    if accounts.find(address) and not again:
         messages.error(request, 'That address already has an account.')
         return redirect('index')
     if not _invite_budget(request):
@@ -397,7 +398,7 @@ def invite_member(request):
         operator = household.captain(data)
     try:
         with transaction.atomic():
-            invited = accounts.create_account(address, Profile.MEMBER, invited_by=request.user)
+            invited = again or accounts.create_account(address, Profile.MEMBER, invited_by=request.user)
             notify.invite_member(address, operator['name'], form.cleaned_data['first_name'], accounts.password_link(invited))
             activity.record(request.user, 'invited', household=operator['slug'], detail='Invited ' + form.cleaned_data['first_name'] + ' as a member')
     except mail.MailError as problem:

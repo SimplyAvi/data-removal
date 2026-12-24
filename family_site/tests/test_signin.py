@@ -20,7 +20,7 @@ from django.test import Client, override_settings
 from django.utils import timezone
 
 from family_site.portal import accounts, choose, passwords
-from family_site.portal.models import PasswordLink, Profile
+from family_site.portal.models import HelperRequest, PasswordLink, Profile
 
 from .support import OPERATOR_MAILBOX, PASSWORD, SiteCase, code_in
 
@@ -288,6 +288,46 @@ class InviteLinks(SiteCase):
         path = re.search(r'/choose-password/[\w-]+/', mail.outbox[-1].body).group(0)
         self.assertEqual(Client().get(path).status_code, 200)
         self.assertNotRegex(mail.outbox[-1].body, r'\b\d{6}\b')
+
+
+class AnInviteThatRanOut(SiteCase):
+    def test_inviting_a_member_again_mails_a_new_link_that_works_when_the_first_ran_out(self):
+        client = self.sign_in(OPERATOR_MAILBOX)
+        client.post('/members/invite/', {'first_name': 'Sam', 'email': 'sam.member@example.com'})
+        first = re.search(r'/choose-password/[\w-]+/', mail.outbox[-1].body).group(0)
+        PasswordLink.objects.update(expires=timezone.now() - timedelta(seconds=1))
+        self.assertEqual(Client().get(first).status_code, 404)
+        client.post('/members/invite/', {'first_name': 'Sam', 'email': 'sam.member@example.com'})
+        second = re.search(r'/choose-password/[\w-]+/', mail.outbox[-1].body).group(0)
+        self.assertNotEqual(first, second)
+        self.assertEqual(User.objects.filter(email='sam.member@example.com').count(), 1)
+        self.assertEqual(Client().post(second, {'password1': PASSWORD, 'password2': PASSWORD}).status_code, 302)
+
+    def test_approving_a_helper_again_mails_a_new_link_when_the_first_ran_out(self):
+        sam, admin = self.make_member('sam.member@example.com', 'Sam Rivera'), self.sign_in(OPERATOR_MAILBOX)
+        links = []
+        for _ in range(2):
+            sam.post('/team/helpers/invite/', {'email': 'casey@example.com'})
+            asked = HelperRequest.objects.filter(email='casey@example.com', state=HelperRequest.PENDING).get()
+            admin.post('/team/helpers/%d/approve/' % asked.pk)
+            links.append(re.search(r'/choose-password/[\w-]+/', mail.outbox[-1].body).group(0))
+            PasswordLink.objects.update(expires=timezone.now() - timedelta(seconds=1))
+        self.assertEqual(User.objects.filter(email='casey@example.com').count(), 1)
+        PasswordLink.objects.update(expires=timezone.now() + timedelta(days=7))
+        self.assertEqual(Client().post(links[1], {'password1': PASSWORD, 'password2': PASSWORD}).status_code, 302)
+
+    def test_an_address_that_chose_its_password_or_has_another_role_is_still_refused(self):
+        client = self.sign_in(OPERATOR_MAILBOX)
+        accounts.create_account('sam.viewer@example.com', Profile.VIEWER, invited_by=self.operator)
+        self.assertEqual(len(mail.outbox), 0)
+        client.post('/members/invite/', {'first_name': 'Sam', 'email': 'sam.viewer@example.com'})
+        client.post('/members/invite/', {'first_name': 'Sam', 'email': OPERATOR_MAILBOX})
+        self.assertEqual(mail.outbox, [])
+
+    def test_the_closed_link_page_says_to_ask_for_a_new_invitation_not_to_press_forgot(self):
+        page = Client().get('/choose-password/not-a-real-link/')
+        self.assertContains(page, 'invite you again', status_code=404)
+        self.assertNotContains(page, 'Forgot your password', status_code=404)
 
 
 class WhatMakesAPasswordAcceptable(SiteCase):

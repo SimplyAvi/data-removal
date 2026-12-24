@@ -59,6 +59,17 @@ def change_address(request, user, address):
         send_confirmation(request, user)
 
 
+def awaiting_invite(address, role, helps=None):
+    """The account an earlier invitation made that never reached its first password, so a new invitation for the same address and role mails a new link; None otherwise."""
+    user = find(address)
+    if user is None or user.has_usable_password() or is_confirmed(user):
+        return None
+    profile = getattr(user, 'profile', None)
+    if profile is None or profile.role != role or (helps is not None and profile.helps_id != helps.pk):
+        return None
+    return user
+
+
 def password_link(user):
     """A mailed link to choose a first password, for an invited account that has none and has not confirmed its address; None for any other.
 
