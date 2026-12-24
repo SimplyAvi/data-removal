@@ -160,7 +160,6 @@ class HouseholdTests(unittest.TestCase):
         script, _log = recorder(self.root)
         os.environ['FAMILY_UPSTREAM_SCRIPT'] = str(script)
         data, file = _person(you=True)
-        reasons = {}
         for name, mark in (('Blair Example', 'withdrawn'), ('Casey Example', 'paused')):
             person = household.add_or_edit(
                 data, name=name, emails=[name.split()[0].lower() + '@example.com'], city='Sampleville',
