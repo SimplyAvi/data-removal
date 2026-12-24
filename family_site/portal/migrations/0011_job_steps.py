@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('portal', '0009_drop_refusal_limit'),
+        ('portal', '0010_password_sign_in'),
     ]
 
     operations = [
