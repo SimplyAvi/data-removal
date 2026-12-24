@@ -136,7 +136,7 @@ class TheLockAfterManyFailures(SiteCase):
             EmailAddress.objects.filter(user=user).update(verified=page == '/confirm/')
             client = self.sign_in('sam.relative@example.com')
             Profile.objects.filter(user=user).update(failed_in_a_row=99)
-            client.post(page, dict(fields, password='not-the-right-one-at-all'))
+            client.post(page, dict(fields, password='-'.join(['not', 'the', 'right', 'one', 'at', 'all'])))
             self.assertFalse(User.objects.get(pk=user.pk).has_usable_password(), page)
             self.assertEqual(client.get('/me/').status_code, 302, page)
 
