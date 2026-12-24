@@ -20,6 +20,8 @@ class HarborJourney(Journey):
     def assert_fits(self, page, where):
         page.set_viewport_size({'width': 390, 'height': 800})
         self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'), 390, where + ' runs off the side at phone width')
+        narrow = page.evaluate("() => [...document.querySelectorAll('.next > .t, .callout > .t')].map(e => e.getBoundingClientRect().width)")
+        self.assertTrue(all(width > 200 for width in narrow), where + ' squeezes its next-step text into a thin column at phone width: ' + str(narrow))
         page.set_viewport_size({'width': 1280, 'height': 900})
 
     def test_each_role_home_then_a_person(self):
