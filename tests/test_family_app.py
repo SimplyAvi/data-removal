@@ -119,6 +119,42 @@ class AppTests(unittest.TestCase):
             site.open_setup(say=lambda text: None)
         self.assertEqual(order, ['start'])
 
+    def test_site_start_installs_what_changed_first_so_every_start_path_has_the_new_package(self):
+        self.installed_site()
+        site.requirements_stamp().write_text('digest-of-an-older-requirements-file\n')
+        order = []
+        with mock.patch.object(site, 'install', side_effect=lambda python: order.append('install')), \
+                mock.patch.object(site.schedule, 'install', side_effect=lambda job: order.append('launchd')):
+            site.start()
+        self.assertEqual(order, ['install', 'launchd'])
+
+    def test_a_site_restarted_by_launchd_installs_what_changed_before_it_serves(self):
+        self.installed_site()
+        site.requirements_stamp().write_text('digest-of-an-older-requirements-file\n')
+        calls, said = [], []
+        with mock.patch.object(site.sys, 'prefix', str(site.venv_dir())), \
+                mock.patch.object(site, '_run', side_effect=lambda command, problem: calls.append(command)):
+            site.refresh_running_venv(said.append)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0][1:4], ['-m', 'pip', 'install'])
+        self.assertTrue(site.current())
+
+    def test_a_failed_update_is_said_and_the_site_still_starts(self):
+        self.installed_site()
+        site.requirements_stamp().write_text('digest-of-an-older-requirements-file\n')
+        said = []
+        with mock.patch.object(site.sys, 'prefix', str(site.venv_dir())), \
+                mock.patch.object(site, '_run', side_effect=site.HouseholdError('Could not install the site requirements: offline')):
+            site.refresh_running_venv(said.append)
+        self.assertIn('could not be updated', said[-1])
+        self.assertFalse(site.current())
+
+    def test_a_site_run_from_another_python_is_left_alone(self):
+        self.installed_site()
+        site.requirements_stamp().write_text('digest-of-an-older-requirements-file\n')
+        with mock.patch.object(site, '_run', side_effect=AssertionError('installed into the wrong python')):
+            site.refresh_running_venv(lambda text: None)
+
     def test_a_failed_start_says_so_in_the_log_and_the_app_fails(self):
         self.installed_site()
         self.env['FAMILY_SITE_PORT'] = '1'  # a port site.port() refuses

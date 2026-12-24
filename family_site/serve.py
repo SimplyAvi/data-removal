@@ -38,6 +38,8 @@ def main(argv=None):
     if chosen != HOST:
         print('The family site is served on 127.0.0.1 only. Refusing to bind ' + chosen + '.', file=sys.stderr)
         return 2
+    from family import site
+    site.refresh_running_venv(lambda text: print(text, file=sys.stderr))
     made = prepare()
     if '--prepare' in argv:
         print('Site ready.' + (' Operator account: ' + ', '.join(made) if made else ' No operator is set up yet; run family.py setup --you first.'))

@@ -355,6 +355,18 @@ class AnInviteThatRanOut(SiteCase):
         client.post('/members/invite/', {'first_name': 'Sam', 'email': OPERATOR_MAILBOX})
         self.assertEqual(mail.outbox, [])
 
+    def test_a_self_signed_up_member_whose_password_was_locked_is_not_handed_over_by_an_invitation(self):
+        signed_up = Client()
+        signed_up.post('/sign-up/', {'first_name': 'Nia', 'email': 'nia.cole@example.com', 'plan': 'diy', 'agree': 'on',
+                                     'password1': PASSWORD, 'password2': PASSWORD})
+        user = User.objects.get(email='nia.cole@example.com')
+        user.set_unusable_password()
+        user.save()
+        mail.outbox.clear()
+        self.sign_in(OPERATOR_MAILBOX).post('/members/invite/', {'first_name': 'Nia', 'email': 'nia.cole@example.com'})
+        self.assertEqual(mail.outbox, [])
+        self.assertEqual(PasswordLink.objects.count(), 0)
+
     def test_the_closed_link_page_says_to_ask_for_a_new_invitation_not_to_press_forgot(self):
         page = Client().get('/choose-password/not-a-real-link/')
         self.assertContains(page, 'invite you again', status_code=404)

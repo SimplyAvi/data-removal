@@ -13,6 +13,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 from . import ROOT, job_logs, paths, schedule
 from .errors import HouseholdError
@@ -90,6 +91,23 @@ def install(python=None):
          'Could not install the site requirements')
     requirements_stamp().write_text(requirements_digest() + '\n')
     _run([str(venv_python()), '-m', 'family_site.serve', '--prepare'], 'Could not prepare the site database')
+
+
+def refresh_running_venv(say=print):
+    """Called by the site as it starts: when it runs from the site virtualenv and requirements.txt changed since that was installed, install the new pins first.
+
+    The launchd job restarts the site after a reboot without going through `site start`, so this is the one place every start passes.
+    A failure is logged and the site still starts; only the pages that need the new package then fail.
+    """
+    if Path(sys.prefix).resolve() != venv_dir().resolve() or current():
+        return
+    say('Updating the site software to match requirements.txt.')
+    try:
+        _run([sys.executable, '-m', 'pip', 'install', '--disable-pip-version-check', '-r', str(REQUIREMENTS)], 'Could not install the site requirements')
+    except HouseholdError as problem:
+        say('The site software could not be updated: ' + str(problem) + ' Run: python3 family.py site install')
+        return
+    requirements_stamp().write_text(requirements_digest() + '\n')
 
 
 def find_python():
@@ -170,6 +188,8 @@ def job():
 
 
 def start():
+    if installed() and not current():
+        install(find_python())
     return schedule.install(job())
 
 

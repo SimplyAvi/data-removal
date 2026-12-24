@@ -17,8 +17,14 @@ from django.test import Client, TransactionTestCase, override_settings
 from .support import PASSWORD, _SETTINGS, code_in
 
 User = get_user_model()
-BEFORE = [('portal', '0009_drop_refusal_limit'), ('account', '0001_initial')]
-AFTER = [('portal', '0010_password_sign_in'), ('account', '0001_initial')]
+
+def account_leaf():
+    """allauth's own latest migration: a real install has it applied, so the scenario never runs on an older schema."""
+    return MigrationExecutor(connection).loader.graph.leaf_nodes('account')[0]
+
+
+BEFORE = lambda: [('portal', '0009_drop_refusal_limit'), account_leaf()]  # noqa: E731
+AFTER = lambda: [('portal', '0010_password_sign_in'), account_leaf()]  # noqa: E731
 
 
 @override_settings(**_SETTINGS)
@@ -30,12 +36,12 @@ class AnAccountFromTheCodeEra(TransactionTestCase):
 
     def test_it_gets_a_reset_code_chooses_a_first_password_and_signs_in(self):
         cache.clear()
-        old = self.migrate(BEFORE)
+        old = self.migrate(BEFORE())
         self.addCleanup(self.migrate, MigrationExecutor(connection).loader.graph.leaf_nodes())
         user = old.get_model('auth', 'User').objects.create(username='old.member@example.com', email='old.member@example.com', password='!')
         old.get_model('portal', 'Profile').objects.create(user=user, role='member')
         old.get_model('account', 'EmailAddress').objects.create(user=user, email='old.member@example.com', primary=True, verified=False)
-        self.migrate(AFTER)
+        self.migrate(AFTER())
 
         client = Client()
         self.assertEqual(client.post('/sign-in/', {'login': 'old.member@example.com', 'password': PASSWORD}).status_code, 200)

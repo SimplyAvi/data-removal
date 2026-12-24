@@ -60,12 +60,12 @@ def change_address(request, user, address):
 
 
 def awaiting_invite(address, role, helps=None):
-    """The account an earlier invitation made that never reached its first password, so a new invitation for the same address and role mails a new link; None otherwise."""
+    """The account an earlier invitation made (a self-signed-up account has no inviter and never matches) that never reached its first password, so a new invitation for the same address and role mails a new link; None otherwise."""
     user = find(address)
     if user is None or user.has_usable_password() or is_confirmed(user):
         return None
     profile = getattr(user, 'profile', None)
-    if profile is None or profile.role != role or (helps is not None and profile.helps_id != helps.pk):
+    if profile is None or profile.invited_by_id is None or profile.role != role or (helps is not None and profile.helps_id != helps.pk):
         return None
     return user
 
