@@ -1,11 +1,16 @@
 """The guided home and person pages, walked in a real browser the way a family member uses them.
 
 Intent (the approved plan for the redesign, direction A, guided steps): the home page says what the project is for,
-explains four steps (Find, Ask, Check, Stop) with this family's live counts, lists what needs the person, and groups
-the family by household with a five-stage track; a person's page opens with the one next step over five steps with
-the current one open, each step reachable and readable; recording a form as submitted still works and moves the page
-along. Words are plain: no ISO dates, and the operator reads "you, who run this site". The site stays script-free,
-so every press here is a fold-out, a tab, a filter or a link.
+explains four steps (Find, Ask, Check, Stop) with this family's live counts, says what needs the person, and shows
+each person with a five-stage track; a person's page opens with the one next step over five steps with the current
+one open, each step reachable and readable; recording a form as submitted still works and moves the page along. Words
+are plain: no ISO dates, and the operator reads "you, who run this site". The site stays script-free, so every press
+here is a fold-out, a tab or a link.
+
+Intent (the later request to simplify the home page and make the whole site more engaging, built as the chosen design,
+Friendly progress): the home page leads with one next box that names the first thing waiting and lists the rest under
+it, shows one card per person with a five-part bar and marks the ones who need the person, and opens no explanation
+until one of the four steps is pressed; the administrator's per-person cards sit in a fold-out.
 
 Intent (the approved plan for the friendlier family site, piece 1, and the captain's words "it looks a lot like a computer
 text ... the box where stuff is being recorded that it's being deleted or requested ... needs to look better", and "hover over
@@ -32,40 +37,30 @@ ISO_DATE = re.compile(r'\b\d{4}-\d{2}-\d{2}\b')
 
 
 class GuidedJourney(Journey):
-    def visible_people(self, page):
-        return page.locator('.member:visible .name').all_inner_texts()
-
     def test_home_then_a_person_then_each_step_then_a_form_recorded_as_submitted(self):
         self.brokers.list_fastbackgroundcheck()
         sam = self.sign_in('sam.rivera@example.com')
 
-        # Home: what the project is for, four steps with live numbers, and the family by household.
+        # Home: what the project is for, four steps with live numbers, and one card a person with five stages.
         self.assertIn('asks every data broker to delete your family', sam.inner_text('.hero'))
         self.assertEqual(sam.locator('.how label.tab').count(), 4)
-        self.assertIn('looks them up on 8 people-search sites', sam.inner_text('#panel-1'))
-        self.assertIn('0 of 4 people searched so far', sam.inner_text('#panel-1'))
-        self.assertIn("sam rivera's household", sam.inner_text('.filter').lower())
+        self.assertEqual(sam.locator('.how .panel:visible').count(), 0, 'no explanation is open until a step is pressed')
         self.assertEqual(sam.locator('.member').count(), 4)
         self.assertEqual(sam.locator('.member ol.track li').count(), 4 * 5)
 
         # Each of the four steps opens its own panel, and only that one.
         for number, words in ((2, 'The letters tool writes a real deletion'), (3, 'A broker saying deleted is not proof'),
-                              (4, 'Each person gets a checklist'), (1, 'Each person\'s page has Search the brokers')):
+                              (4, 'Each person gets a checklist'), (1, 'looks them up on 8 people-search sites')):
             sam.click('label[for=how-%d]' % number)
             self.assertIn(words, sam.inner_text('#panel-%d' % number))
             self.assertEqual(sam.locator('.how .panel:visible').count(), 1)
+        self.assertIn('0 of 4 people searched so far', sam.inner_text('#panel-1'))
 
-        # Needs you lists a person for each condition the site already computes; the filter keeps only those people.
-        needs = sam.inner_text('.needs')
-        self.assertIn('Tom Rivera', needs)
-        self.assertIn('signed the earlier permission', needs)
-        everyone = self.visible_people(sam)
-        sam.click('label[for=f-needs]')
-        needing = self.visible_people(sam)
-        self.assertLess(len(needing), len(everyone))
-        self.assertIn('Tom Rivera', needing)
-        sam.click('label[for=f-all]')
-        self.assertEqual(self.visible_people(sam), everyone)
+        # The next box names the one thing waiting, Tom's wider permission, and the person it waits on is marked on their card.
+        self.assertIn('Mail Tom a new approval link', sam.inner_text('.next'))
+        self.assertIn('Nothing runs for Tom until they sign.', sam.inner_text('.next'))
+        self.assertEqual(sam.locator('.next .needs li').count(), 0, 'nothing else waits, so no list follows the box')
+        self.assertEqual(sam.locator('.member.wants .name').all_inner_texts(), ['Tom Rivera'])
         self.assertIsNone(ISO_DATE.search(sam.inner_text('body')), 'a date reads as an ISO date')
 
         # A person: the one next step, five steps, the next one open.
@@ -108,6 +103,7 @@ class GuidedJourney(Journey):
 
     def test_the_operator_reads_you_who_run_this_site_and_the_weekly_run_line(self):
         avery = self.sign_in(MAILBOX)
+        avery.click('.family details.fold > summary')
         text = avery.inner_text('body')
         self.assertIn('you, who run this site', text)
         self.assertNotIn('operator', text.lower())
@@ -281,14 +277,25 @@ class SendingJourney(Journey):
     def test_the_tracker_groups_companies_by_status_and_each_company_has_its_own_page(self):
         """Intent (the approved Tracker direction, DAR-88): home shows a count card per person that opens a tracker grouped by
         status, and each company opens a page with its chip, the date it must answer by, dated history and an About card. Another
-        household's member cannot open it."""
+        household's member cannot open it.
+
+        Intent (the chosen whole-site design, Friendly progress): the home page's ring counts the same companies as the people's
+        cards, and each company that deleted someone shows under Wins so far, opening its own page."""
         sam = self.sign_in('sam.rivera@example.com')
         self.write_state(request('r1', 'ca-1001', 'sent', 3), request('r3', 'b-old', 'done', 30, log=['2026-12-03  Reply: deleted.']),
                          request('r4', 'b-zed', 'acknowledged', 20, log=['2026-12-05  Reply: acknowledged.']), request('r5', 'b-form', 'form', via='form'))
         sam.goto(self.sim.base + '/')
         self.assertIn('Next date:', sam.inner_text('.datebar'))
         card = sam.locator('.member:has-text("Maria Rivera")')
-        self.assertIn('1 of 4', card.inner_text())
+        self.assertIn('1/4', card.locator('.mring').inner_text())
+        self.assertIn('1 of 4 companies', card.locator('.mring').get_attribute('aria-label'))
+        counts = [re.match(r'(\d+) of (\d+) ', label).groups() for label in sam.eval_on_selector_all('.member .mring', 'rings => rings.map(ring => ring.getAttribute("aria-label"))')]
+        deleted, total = sum(int(done) for done, _ in counts), sum(int(all_) for _, all_ in counts)
+        self.assertEqual(sam.locator('.hero .ring').get_attribute('aria-label'), '%d of %d companies have deleted what they held' % (deleted, total))
+        win = sam.locator('a.win:has-text("Old Ledger")')
+        self.assertIn('for Maria', win.inner_text())
+        self.assertIn("They wrote on December 3 that Maria's details are deleted.", win.inner_text())
+        self.assertEqual(sam.locator('a.win').count(), 1)
         card.locator('a:has-text("tracker")').click()
         self.assertEqual(sam.locator('.ghead').all_inner_texts()[:4], ['Needs you\n1', 'In progress\n1', 'Requested\n1', 'Deleted\n1'])
         sam.locator('a.coname:has-text("Old Ledger")').click()

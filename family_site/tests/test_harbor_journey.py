@@ -1,4 +1,4 @@
-"""Each role's home and a person's page in the Tracker look, walked in a real browser.
+"""Each role's home and a person's page in the Friendly progress look, walked in a real browser.
 
 Intent (the family site redesign, new-look piece): the administrator, a member and a relative each sign in and reach a
 home that opens with a page heading, one next step and their own top bar; a person's page shows the five stages
@@ -32,7 +32,8 @@ class HarborJourney(Journey):
         self.assertIn('ADMINISTRATOR', admin.inner_text('.hero .badge').upper())
         self.assertIn('next for you', admin.inner_text('.next').lower())
         self.assertIn('Households', admin.inner_text('#households'))
-        self.assertIn('progress only', admin.inner_text('.filter'))
+        admin.click('.family details.fold > summary')  # the administrator's home folds the one-card-a-person list
+        self.assertIn('progress only', admin.inner_text('.family'))
         self.assertNotIn('Maria Rivera', admin.inner_text('body'))
         self.assert_fits(admin, 'the administrator home')
 
