@@ -71,10 +71,14 @@ def covered(data, last):
     letters = reminders = 0
     served = set()
     for person in people:
-        for request in (report.load_state(person).get('requests') or {}).values():
+        state = report.load_state(person)
+        waiting = {item.get('ref') for item in state.get('mail') or [] if isinstance(item, dict) and item.get('label') == 'reminder'}
+        for request in (state.get('requests') or {}).values():
             if not isinstance(request, dict):
                 continue
-            first, again = start <= (request.get('sent_at') or 0) <= end, start <= (request.get('reminded') or 0) <= end
+            # The tool stamps 'reminded' also when the reminder only waits on the forms page or in the unsent mail queue; neither went out.
+            went = request.get('state') != 'form' and request.get('ref') not in waiting
+            first, again = start <= (request.get('sent_at') or 0) <= end, went and start <= (request.get('reminded') or 0) <= end
             letters, reminders = letters + first, reminders + again
             if first or again:
                 served.add(person['slug'])

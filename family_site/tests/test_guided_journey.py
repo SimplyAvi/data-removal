@@ -307,7 +307,7 @@ class SendingJourney(Journey):
         has passed is not the next date; a form recorded as submitted reads as a form, with no tool lines or ISO dates; the hero, the
         path and the history give the same sent day."""
         sam = self.sign_in('sam.rivera@example.com')
-        day = (date.today() - timedelta(days=2)).isoformat()
+        day = (date.today() - timedelta(days=1)).isoformat()  # the tool stamps an evening send with the next UTC day
         self.write_state(request('r1', 'b-zed', 'sent', 60), request('r2', 'ca-1001', 'sent', 3),
                          request('r3', 'b-form', 'sent', 2, via='form', log=[day + '  Form submitted. They have until 2027-02-07.', day + '  Kept as no_record: a later reply read as deleted changes nothing.',
                                                                                day + '  Answer written (use_form).']))
@@ -325,6 +325,17 @@ class SendingJourney(Journey):
         sent_day = (date.today() - timedelta(days=2)).strftime('%b ') + str((date.today() - timedelta(days=2)).day)
         self.assertEqual(sam.locator('ol.path li').first.locator('small').inner_text(), sent_day)
         self.assertIn(sent_day, sam.locator('ol.history li.sent .day').inner_text())
+        log_day = (date.today() - timedelta(days=1)).strftime('%b ') + str((date.today() - timedelta(days=1)).day)
+        self.assertNotIn(log_day, sam.locator('ol.history li.sent .day').inner_text(), 'the sent day comes from sent_at, not the tool\'s UTC log line')
+        with self.database() as db:
+            db.execute('insert into portal_removal (person_slug, site_key, site_name, route, state, found_on, found_search, listing_url, sends, sent_on, recheck_on, '
+                       'tried_on, gone_on, gone_search, last_search, detail, created) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?, datetime(?))',
+                       (self.maria_slug, 'spokeo', 'Spokeo', 'letter', 'sent', date.today().isoformat(), '', '', 1, date.today().isoformat(),
+                        (date.today() + timedelta(days=9)).isoformat(), '', '', '', 'now'))
+        sam.goto(self.sim.base + self.path('company/listing/spokeo/'))
+        listing = sam.inner_text('ol.history')
+        self.assertIn('Next search', listing)
+        self.assertNotIn('The deadline', listing)
 
     def test_activity_reads_as_days_and_forms_text_sits_on_paper(self):
         """Intent (the approved plan, piece 2, and the captain's complaint that the site reads like computer text): Activity is a
