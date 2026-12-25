@@ -3,9 +3,10 @@
 {% block title %}{{ person.name }} · Family removal{% endblock %}
 {% block hero_kicker %}{% if mine and role == 'viewer' %}Your own results · read only{% else %}{{ shell.badge }}{% endif %}{% endblock %}
 {% block hero_title %}{{ person.name }}{% endblock %}
-{% block hero_text %}{{ person.city }}, {{ person.state }}{% if not person.alone %} · added by {{ agent.name|truncatechars:60 }}{% endif %}. This page follows {{ first }} through five steps, from permission to the last call or letter stopped. Open any step to read it or press its button.{% endblock %}
+{% block hero_text %}{{ person.city }}, {{ person.state }}{% if not person.alone %} · added by {{ agent.name|truncatechars:60 }}{% endif %}. This page follows {{ first }} through five steps, from permission to the last call or letter stopped.{% endblock %}
+{% block hero_ctas %}<ol class="stepper" aria-label="Where {{ first }} stands">{% for name, state in track %}<li class="{{ state }}"><i>{% if state == 'done' %}✓{% else %}{{ forloop.counter }}{% endif %}</i>{{ name }}</li>{% endfor %}</ol>{% endblock %}
+{% block hero_side %}{% if ring.total %}<div class="ring" style="--p:{{ ring.percent }}" role="img" aria-label="{{ ring.deleted }} of {{ ring.total }} companies have deleted {{ first }}'s details"><div><b>{{ ring.deleted }}</b><span>of {{ ring.total }} deleted</span></div></div>{% endif %}{% endblock %}
 {% block content %}
-<div class="card"><ol class="stepper" aria-label="Where {{ first }} stands">{% for name, state in track %}<li class="{{ state }}"><i>{% if state == 'done' %}✓{% else %}{{ forloop.counter }}{% endif %}</i>{{ name }}</li>{% endfor %}</ol></div>
 <div class="next{% if not next.step %} clear{% endif %}"><span class="art">{% if next.step %}{% icon 'clock' %}{% else %}{% icon 'check' %}{% endif %}</span><div class="t"><div class="kicker">{% if next.step %}Now · step {{ next.step }} of 5 · {% endif %}Next for {{ first }}</div>
 <h2>{{ next.title }}</h2><p>{{ next.text }}</p></div>{% if next.to %}<a class="button" href="{{ next.to }}">Go to step {{ next.step }}</a>{% endif %}</div>
 <p class="back muted"><a href="{% url 'index' %}">‹ {% if role == 'viewer' %}My results{% else %}Home{% endif %}</a> · {% if manage %}<a href="{% url 'edit_details' person.slug %}">Fix a wrong place or email</a> · <a href="{% url 'suggestions' person.slug %}">Other names</a> · {% endif %}<a href="{% url 'tracker' person.slug %}">Tracker</a> · <a href="{% url 'history' person.slug %}">What was sent</a>{% if manage and person.alone and request.user.profile.person_slug == person.slug %} · <a href="{% url 'my_mailbox' %}">Your mailbox</a>{% endif %}</p>
@@ -18,7 +19,7 @@
 {% if person.signed_at and not person.withdrawn %}<p class="muted">Signed {{ person.signed_at|plain_date }}{% if person.signed_name %} as {{ person.signed_name }}{% endif %}.</p>{% endif %}
 {% if manage and person.needs_signature %}
 {% if not person.withdrawn %}<form method="post" action="{% url 'send_approval' person.slug %}">{% csrf_token %}<button>Mail the approval link to {{ person.approval_email }}</button></form>{% endif %}
-<form method="post" action="{% url 'upload_scan' person.slug %}" enctype="multipart/form-data">{% csrf_token %}{{ scan_form.as_p }}<button class="plain">Upload a signed paper form</button></form>
+<form method="post" action="{% url 'upload_scan' person.slug %}" enctype="multipart/form-data">{% csrf_token %}{% include "portal/_fields.html" with form=scan_form %}<button class="plain">Upload a signed paper form</button></form>
 {% endif %}
 {% elif step.n == 2 %}
 {% if sent %}<p><strong>{{ sent }} letter{{ sent|pluralize }} sent.</strong> {% for part in segments %}{{ part.count }} {{ part.label }}{% if not forloop.last %}, {% endif %}{% endfor %}.</p>
@@ -52,7 +53,7 @@
 {% if manage and not person.alone %}
 <div class="card"><h2>Let them see their own results</h2>
 <p class="muted">Optional. They get an account for this address and see only their own page.</p>
-<form method="post" action="{% url 'invite_viewer' person.slug %}">{% csrf_token %}{{ invite_form.as_p }}<button>Send invitation</button></form>
+<form method="post" action="{% url 'invite_viewer' person.slug %}">{% csrf_token %}{% include "portal/_fields.html" with form=invite_form %}<button>Send invitation</button></form>
 {% for view in viewers %}<form method="post" action="{% url 'remove_account' view.user.pk %}" class="row">{% csrf_token %}<span class="muted">{{ view.user.email }} can view.</span> <button class="plain">Remove their access</button></form>{% endfor %}</div>
 {% endif %}
 {% if person.paused %}<p class="callout plainbox">This household is paused. Its member's account was removed, so nothing runs for it now.</p>{% endif %}

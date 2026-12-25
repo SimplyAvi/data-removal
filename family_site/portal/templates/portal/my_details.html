@@ -3,5 +3,5 @@
 {% block hero_text %}Tell the site who you are and which mailbox sends your letters. Your first letters go out as soon as you save.{% endblock %}
 {% block content %}
 <p class="muted">So that your own names and places are searched and removed too.</p>
-<form method="post" class="card">{% csrf_token %}{{ form.as_p }}<button type="submit">Save</button></form>
+<form method="post" class="card">{% csrf_token %}{% include "portal/_fields.html" with form=form %}<button type="submit">Save</button></form>
 {% endblock %}

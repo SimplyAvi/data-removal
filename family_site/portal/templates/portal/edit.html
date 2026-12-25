@@ -3,5 +3,5 @@
 {% block hero_text %}Correct the full legal name, a wrong place, other names or an email. The next letters and searches use what you save here.{% endblock %}
 {% block content %}
 {% if person.signed_on and not person.alone %}<p class="card"><strong>Changing the name asks for a new signature.</strong> A permission names the person it covers. If you change the name of someone who signed, they are mailed a new approval link, and nothing is sent for them until they sign again.</p>{% endif %}
-<form method="post" class="card">{% csrf_token %}{{ form.as_p }}<button type="submit">Save</button></form>
+<form method="post" class="card">{% csrf_token %}{% include "portal/_fields.html" with form=form %}<button type="submit">Save</button></form>
 {% endblock %}

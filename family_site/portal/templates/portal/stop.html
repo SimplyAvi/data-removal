@@ -1,35 +1,35 @@
 {% extends "base.html" %}
 {% block hero_title %}Stop calls, texts and mail{% endblock %}
-{% block hero_text %}The steps that stop marketing calls, texts and mail. Each says what it stops, what it costs and who does it; press Done when one is finished.{% endblock %}
+{% block hero_text %}The steps that stop marketing calls, texts and mail for {{ person.name }}. Open a step to read what it stops, what it costs and who does it; press Done when one is finished.{% endblock %}
+{% block hero_side %}{% if total %}<div class="ring" style="--p:{% widthratio done total 100 %}" role="img" aria-label="{{ done }} of {{ total }} steps done"><div><b>{{ done }}</b><span>of {{ total }} done</span></div></div>{% endif %}{% endblock %}
 {% block content %}
-<p class="muted">{{ person.name }} · {{ done }} of {{ total }} steps done{% if waiting %} · {{ waiting }} waiting for a signature{% endif %} · <a href="{% url 'person' person.slug %}">Back to {{ person.name }}</a></p>
+<p class="back muted"><a href="{% url 'person' person.slug %}">‹ Back to {{ person.name }}</a> · {{ done }} of {{ total }} steps done{% if waiting %} · {{ waiting }} waiting for a signature{% endif %}</p>
 {% if waiting %}<div class="card"><p>{{ waiting }} step{{ waiting|pluralize }} below ask companies to stop marketing for {{ person.name }}. They wait until {{ person.name }} signs the wider permission. <a href="{% url 'person' person.slug %}">Ask them to sign</a></p></div>{% endif %}
-{% if manage %}
-<form method="post" action="{% url 'stop_profile' person.slug %}" class="card">{% csrf_token %}<strong>Their phone and mail</strong>
-<p class="muted">This picks which steps apply. Left as not sure, a phone shows both the iPhone and the Android steps. The carrier’s own steps, such as its privacy switches, appear once a carrier is chosen.</p>
-{{ profile_form.as_p }}<button class="plain" type="submit">Save</button></form>
+<div class="cols">{% if manage %}
+<form method="post" action="{% url 'stop_profile' person.slug %}" class="card">{% csrf_token %}<h2>Their phone and mail</h2>
+<p class="muted" style="margin-top:0">This picks which steps apply. Left as not sure, a phone shows both the iPhone and the Android steps. The carrier’s own steps, such as its privacy switches, appear once a carrier is chosen.</p>
+{% include "portal/_fields.html" with form=profile_form %}<button class="plain" type="submit">Save</button></form>
 {% endif %}
-<div class="card"><div class="row"><strong>Steps only they can do on their phone: {{ phone_count }}</strong>
-<span><a href="{% url 'phone_print' person.slug %}">Print them as one page</a></span></div>
-{% if manage and phone_to %}<form method="post" action="{% url 'phone_send' person.slug %}">{% csrf_token %}<button class="plain" type="submit">Email the page to {{ phone_to }}</button></form>{% endif %}
-<p class="muted">The page lists only the phone steps. Either of you can mark them done.</p></div>
+<div class="card"><h2>Steps only they can do on their phone <span class="chip acc">{{ phone_count }}</span></h2>
+<p class="muted" style="margin-top:0">One page lists only the phone steps. Either of you can mark them done.</p>
+<p><a class="button plain" href="{% url 'phone_print' person.slug %}">Print them as one page</a></p>
+{% if manage and phone_to %}<form method="post" action="{% url 'phone_send' person.slug %}">{% csrf_token %}<button class="plain" type="submit">Email the page to {{ phone_to }}</button></form>{% endif %}</div></div>
 {% for group, rows in groups %}
-<h2>{{ group }}</h2>
-{% for row in rows %}
-<div class="card" id="step-{{ row.id }}">
-<div class="row"><strong>{{ row.title }}</strong>
-<span class="pill {% if row.done %}ok{% endif %}">{% if row.done %}Done {{ row.done }}{% elif row.waiting %}Waiting for a signature{% else %}Not done{% endif %}</span></div>
-<p class="muted" style="margin:.2rem 0">{{ row.detail }}</p>
-<table><tr><th>Stops</th><td>{{ row.stops }}</td></tr>
+<section><h2>{{ group }}</h2>
+<div class="card rows">{% for row in rows %}
+<details class="stoprow{% if row.done %} done{% elif row.waiting %} waiting{% endif %}" id="step-{{ row.id }}">
+<summary><span class="tick" aria-hidden="true">{% if row.done %}✓{% endif %}</span><span class="t"><b>{{ row.title }}</b><small>Stops: {{ row.stops }}</small></span>
+<span class="pill {% if row.done %}ok{% elif row.waiting %}warn{% endif %}">{% if row.done %}Done {{ row.done }}{% elif row.waiting %}Waiting for a signature{% else %}Not done{% endif %}</span></summary>
+<div class="in"><p class="muted">{{ row.detail }}</p>
+<table class="facts"><tr><th>Stops</th><td>{{ row.stops }}</td></tr>
 <tr><th>Price</th><td>{{ row.price }}{% if row.optional %} · optional{% endif %}</td></tr>
 <tr><th>Who does it</th><td>{{ row.who_label }}</td></tr>
 {% if row.url %}<tr><th>Official link</th><td><a href="{{ row.url }}" rel="noopener noreferrer">{{ row.url }}</a></td></tr>{% endif %}</table>
 {% if manage %}<form method="post" action="{% url 'stop_mark' person.slug %}">{% csrf_token %}<input type="hidden" name="step" value="{{ row.id }}">
 {% if row.done %}<input type="hidden" name="action" value="undo"><button class="plain" type="submit">Clear</button>
 {% elif row.waiting %}<button class="plain" type="button" disabled>Waiting for a signature</button>
-{% else %}<input type="hidden" name="action" value="done"><button type="submit">Done</button>{% endif %}</form>{% endif %}
-</div>
-{% endfor %}{% endfor %}
+{% else %}<input type="hidden" name="action" value="done"><button type="submit">Done</button>{% endif %}</form>{% endif %}</div>
+</details>{% endfor %}</div></section>{% endfor %}
 {% if latest %}<div class="card" id="logged"><strong>{{ latest.kind|capfirst }} from {{ latest.company }}, {{ latest.happened_on|date:"F j, Y" }}: logged</strong>
 {% if latest.outcome == 'scam' %}
 <p><span class="pill bad">Looks like a scam</span> Nothing was written to them. Why: {{ latest_reasons|join:"; " }}.</p>
@@ -48,7 +48,7 @@
 <h2>Got an unwanted call, text or letter?</h2>
 {% if manage %}<form method="post" action="{% url 'contact_add' person.slug %}" class="card" id="contact">{% csrf_token %}
 <p class="muted">Log it here. The site counts them each month so you can see whether they drop. A scam-looking one gets nothing written. A company on the broker list gets its letter. Anyone else gets a stop request in {{ person.name }}’s name: stop calling, texting and mailing, and stop selling or sharing their details.{% if cannot_write %} For {{ person.name }}, only the log and the broker list are used until they sign the wider permission.{% endif %}</p>
-{{ contact_form.as_p }}<button type="submit">Log it and act</button></form>
+{% include "portal/_fields.html" with form=contact_form %}<button type="submit">Log it and act</button></form>
 {% else %}<p class="muted">Only the person who manages {{ person.name }} can log one.</p>{% endif %}
 <div class="card"><strong>Unwanted contacts per month</strong>
 {% if months %}<table><tr><th>Month</th>{% for key, label in kinds.items %}<th>{{ label }}</th>{% endfor %}<th>Total</th></tr>

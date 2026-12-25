@@ -2,7 +2,10 @@
 {% load look icons %}
 {% block title %}{% if role == 'administrator' %}Overview{% else %}Home{% endif %} · Family removal{% endblock %}
 {% block hero_title %}{% if role == 'viewer' %}{% if own %}{{ own.first }}, here is where your details stand{% else %}Your own results{% endif %}{% else %}{{ greeting }}, {{ first }}{% endif %}{% endblock %}
-{% block hero_text %}{% if role == 'administrator' %}This site asks every data broker to delete your family, checks that they did, and keeps the proof. You run it for {{ houses|length }} household{{ houses|length|pluralize }}. You see how each one is doing, not their addresses, phone numbers or signed forms. Those stay with the member who manages each household, unless they share them with you.{% elif role == 'viewer' %}{% if own %}{{ own.agent }} asks data brokers to delete your name, address and phone number, with the permission you signed. You can read everything here; only {{ own.agent }} can change it.{% endif %}{% else %}This site asks every data broker to delete your family, checks that they did, and keeps the proof. You manage your household: your relatives, their permissions and their letters. The site does the searching and writing; this page says what is happening and what to do next.{% endif %}{% endblock %}
+{% block hero_text %}{% if role == 'administrator' %}This site asks every data broker to delete your family, checks that they did, and keeps the proof. You run it for {{ houses|length }} household{{ houses|length|pluralize }} and see how each one is doing, not their details.{% elif role == 'viewer' %}{% if own %}{{ own.agent }} asks data brokers to delete your name, address and phone number, with the permission you signed. You can read everything here; only {{ own.agent }} can change it.{% endif %}{% else %}This site asks every data broker to delete your family, checks that they did, and keeps the proof.{% endif %}
+{% if not role == 'viewer' or own %}<strong class="status">{% if ring.hidden %}In the households that share their details with you, {% else %}So far, {% endif %}{% if ring.total %}{{ ring.deleted }} of the {{ ring.total }} compan{{ ring.total|pluralize:"y,ies" }} asked {% if ring.total == 1 %}has{% else %}have{% endif %} deleted what {{ ring.total|pluralize:"it,they" }} held.{% else %}no company has been asked yet.{% endif %}</strong>{% endif %}{% endblock %}
+{% block hero_ctas %}{% if next_date %}<div class="datebar"><span class="datetile"><small>{{ next_date.day|date:"M"|upper }}</small><b>{{ next_date.day.day }}</b></span><div><b>Next date: {{ next_date.day|date:"l, F j" }}</b><p>{% for name in next_date.names|slice:":3" %}{{ name }}{% if not forloop.last %}, {% endif %}{% endfor %}{% if next_date.names|length > 3 %} and {{ next_date.names|length|add:"-3" }} more{% endif %} must answer by then.{% if weekly and weekly.state == 'on' %} The weekly run reads replies every {{ weekly.next|date:'l' }}.{% endif %}</p></div></div>{% endif %}{% endblock %}
+{% block hero_side %}{% if ring.total %}<div class="ring" style="--p:{{ ring.percent }}" role="img" aria-label="{{ ring.deleted }} of {{ ring.total }} companies have deleted what they held"><div><b>{{ ring.deleted }}</b><span>of {{ ring.total }} deleted</span></div></div>{% endif %}{% endblock %}
 {% block content %}
 {% if operator_missing %}<div class="card bad">This site is not set up yet. Open the Family Removal app on the Mac that runs it, and it opens the setup page for you.</div>{% endif %}
 
@@ -10,31 +13,32 @@
 {% if own %}
 {% if own.withdrawn %}<div class="next"><span class="art">{% icon 'shield' %}</span><div class="t"><div class="kicker">Next for you</div><h2>You withdrew your permission</h2><p>Nothing is sent or searched for you. Press Sign again on your page when you want it to start again.</p></div><a class="button" href="{% url 'person' own.person.slug %}#permission">Open my permission</a></div>
 {% else %}<div class="next clear"><span class="art">{% icon 'check' %}</span><div class="t"><div class="kicker">All clear</div><h2>Nothing waits on you</h2><p>{{ own.agent }} runs your requests. The site checks each listing again after 30 days and keeps the saved pages as proof.</p></div><a class="button" href="{% url 'person' own.person.slug %}#step-4">See the proof</a></div>{% endif %}
-<div class="cols"><div class="stack">
-<div class="card"><h2>People-search sites <span class="chip {% if own.counts.found and own.counts.gone == own.counts.found %}ok{% else %}acc{% endif %}">{{ own.counts.gone }} of {{ own.counts.found }} gone</span></h2>
-<div style="display:flex;gap:1.4rem;align-items:center;flex-wrap:wrap"><svg viewBox="0 0 150 150" width="130" height="130" role="img" aria-label="{{ own.counts.gone }} of {{ own.counts.found }} listings gone"><circle cx="75" cy="75" r="60" fill="none" stroke="var(--track)" stroke-width="14"/>{% widthratio own.counts.gone own.counts.found 377 as dash %}<circle cx="75" cy="75" r="60" fill="none" stroke="var(--ok)" stroke-width="14" stroke-linecap="round" stroke-dasharray="{{ dash }} 377" transform="rotate(-90 75 75)"/><text x="75" y="82" text-anchor="middle" font-size="26" font-weight="800" fill="var(--ink)">{{ own.counts.gone }}/{{ own.counts.found }}</text></svg>
-<p class="muted" style="flex:1;min-width:12rem;margin:0">{% if own.counts.found %}{{ own.counts.gone }} listing{{ own.counts.gone|pluralize }} {{ own.counts.gone|pluralize:'is,are' }} gone, each proven by a saved search that no longer shows you. The rest are checked again after 30 days.{% else %}The site has not found a listing yet. It searches the people-search sites and shows each one here.{% endif %}</p></div>
+<div class="cols"><div class="card"><h2>People-search sites <span class="chip {% if own.counts.found and own.counts.gone == own.counts.found %}ok{% else %}acc{% endif %}">{{ own.counts.gone }} of {{ own.counts.found }} gone</span></h2>
+<p class="muted" style="margin-top:0">{% if own.counts.found %}Gone means a saved search no longer shows you. The rest are checked again after 30 days.{% else %}The site has not found a listing yet. It searches the people-search sites and shows each one here.{% endif %} {{ own.outcomes.sent }} letter{{ own.outcomes.sent|pluralize }} sent, {{ own.outcomes.said_deleted }} said deleted.</p>
 {% for item in own.listings %}<div class="kv"><span>{{ item.name }}</span><span class="pill {% if item.gone %}ok{% endif %}">{% if item.gone %}Gone{% if item.when %} · {{ item.when|plain_date }}{% endif %}{% elif item.when %}Check again {{ item.when|plain_date }}{% else %}{{ item.state }}{% endif %}</span></div>{% endfor %}</div>
-</div><div class="stack">
-<div class="card"><div class="stats two"><div class="stat"><span class="bub">{% icon 'mail' %}</span><div><b>{{ own.outcomes.sent }}</b><span>letters sent</span></div></div><div class="stat"><span class="bub teal">{% icon 'check' %}</span><div><b>{{ own.outcomes.said_deleted }}</b><span>said deleted</span></div></div></div></div>
-<div class="card" id="permission"><h2>Your permission</h2><p class="muted" style="margin-top:0">For {{ own.person.name }}. {% if own.signed %}Signed {{ own.signed|plain_date }}. It lets {{ own.agent }} ask companies to delete your details and stop marketing calls, texts and mail.{% else %}It lets {{ own.agent }} ask companies to delete your details.{% endif %} You can take it back at any time.</p><a class="button plain" href="{% url 'person' own.person.slug %}#permission" style="margin-top:.2rem">Open my permission</a></div>
-<div class="card"><h2>Questions?</h2><p class="muted" style="margin:0">{{ own.agent }} manages your requests.{% if own.operator %} {{ own.operator }} runs this site.{% endif %}</p></div>
-</div></div>
+<div class="card" id="permission"><h2>Your permission</h2><p class="muted" style="margin-top:0">For {{ own.person.name }}. {% if own.signed %}Signed {{ own.signed|plain_date }}. It lets {{ own.agent }} ask companies to delete your details and stop marketing calls, texts and mail.{% else %}It lets {{ own.agent }} ask companies to delete your details.{% endif %} You can take it back at any time. Questions go to {{ own.agent }}{% if own.operator %}; {{ own.operator }} runs this site{% endif %}.</p><a class="button plain" href="{% url 'person' own.person.slug %}#permission">Open my permission</a></div></div>
 {% endif %}
 
 {% else %}
-<div class="{% if upnext.quiet %}next clear{% else %}next{% endif %}"><span class="art">{% icon upnext.icon %}</span><div class="t"><div class="kicker">{{ upnext.kicker }}</div><h2>{{ upnext.title }}</h2><p>{{ upnext.text }}</p></div>{% if upnext.url %}<a class="button" href="{{ upnext.url }}">{{ upnext.button }}</a>{% endif %}</div>
-{% if next_date %}<div class="datebar"><span class="datetile"><small>{{ next_date.day|date:"M"|upper }}</small><b>{{ next_date.day.day }}</b></span><div><b>Next date: {{ next_date.day|date:"l, F j" }}</b><p>{% for name in next_date.names|slice:":3" %}{{ name }}{% if not forloop.last %}, {% endif %}{% endfor %}{% if next_date.names|length > 3 %} and {{ next_date.names|length|add:"-3" }} more{% endif %} must answer by then.{% if weekly and weekly.state == 'on' %} The weekly run reads replies every {{ weekly.next|date:'l' }}.{% endif %}</p></div></div>{% endif %}
-<div class="card"><div class="stats">
-<div class="stat"><span class="bub">{% icon 'users' %}</span><div><b>{{ totals.people }}</b><span>{% if role == 'administrator' %}{% if totals.people == 1 %}person{% else %}people{% endif %} in {{ houses|length }} household{{ houses|length|pluralize }}{% else %}{% if totals.people == 1 %}person{% else %}people{% endif %} in your household{% endif %}</span></div></div>
-<div class="stat"><span class="bub teal">{% icon 'search' %}</span><div><b>{{ totals.found }}</b><span>listing{{ totals.found|pluralize }} found</span></div></div>
-<div class="stat"><span class="bub green">{% icon 'check' %}</span><div><b>{{ totals.gone }}</b><span>gone, with proof</span></div></div>
-<div class="stat"><span class="bub amber">{% icon 'mail' %}</span><div><b>{{ totals.sent }}</b><span>letter{{ totals.sent|pluralize }} sent</span></div></div></div></div>
+<div class="{% if upnext.quiet %}next clear{% else %}next{% endif %}"><span class="art">{% icon upnext.icon %}</span><div class="t"><div class="kicker">{{ upnext.kicker }}</div><h2>{{ upnext.title }}</h2><p>{{ upnext.text }}</p></div>{% if upnext.url %}<a class="button" href="{{ upnext.url }}">{{ upnext.button }}</a>{% endif %}
+{% if later or again_count > 1 %}<div class="also"><p class="also-h">Also waiting on you</p>
+{% if later %}<ul class="needs">{% for item in later %}<li><span class="av {{ item.hue }}">{{ item.initials }}</span><div>
+{% if item.kind == 'again' %}<p><strong>{{ item.person.name }}</strong> signed the earlier permission, which covers data brokers only. The steps that stop marketing calls, texts and mail wait until they sign the wider one.</p></div>
+<a class="button plain" href="{% url 'person' item.person.slug %}#step-1">Open {{ item.first }}'s permission</a>
+{% elif item.kind == 'unsigned' %}<p><strong>{{ item.person.name }}</strong> has not approved yet. Nothing runs for them until they do.</p></div>
+<a class="button plain" href="{% url 'person' item.person.slug %}#step-1">Get {{ item.first }}'s approval</a>
+{% elif item.kind == 'new_letters' %}<p><strong>{{ item.person.name }}</strong> has {{ item.count }} new letter{{ item.count|pluralize }} waiting for your answer. Some of these companies may not hold {{ item.first }}'s details yet.</p></div>
+<a class="button plain" href="{% url 'person' item.person.slug %}#new-letters">Review the {{ item.count }} companies</a>
+{% else %}<p><strong>{{ item.person.name }}</strong> has {{ item.count }} form{{ item.count|pluralize }} to fill in. Some companies take requests only through their own form.</p></div>
+<a class="button plain" href="{% url 'forms' item.person.slug %}">Open the form{{ item.count|pluralize }}</a>{% endif %}
+</li>{% endfor %}</ul>{% endif %}
+{% if again_count > 1 %}<form method="post" action="{% url 'resign_all' %}" class="againall">{% csrf_token %}<p>{{ again_count }} relatives signed the earlier permission, which covers data brokers only. One press mails each of them a new link.</p><button class="plain">Mail each of them a new approval link</button></form>{% endif %}
+</div>{% endif %}</div>
 
 {% if role == 'administrator' %}
 <div class="cols"><div class="stack">
 <div class="card" id="households"><h2>Households <span class="chip">{% icon 'lock' %}details private</span></h2>
-{% for house in houses %}<div class="hh"><span class="av {{ house.hue }}">{{ house.initials }}</span><div class="nm"><b>{% if house.shares %}<a href="{{ house.url }}" style="color:inherit;text-decoration:none">{{ house.name }}</a>{% else %}<a href="{{ house.url }}" style="color:inherit;text-decoration:none">{{ house.name }}</a>{% endif %}</b><small>{% if house.shares %}Managed by {{ house.by }} · {% endif %}{{ house.people }} {% if house.people == 1 %}person{% else %}people{% endif %}{% if house.paused %} · paused{% endif %}</small></div>
+{% for house in houses %}<div class="hh"><span class="av {{ house.hue }}">{{ house.initials }}</span><div class="nm"><b><a href="{{ house.url }}" style="color:inherit;text-decoration:none">{{ house.name }}</a></b><small>{% if house.shares %}Managed by {{ house.by }} · {% endif %}{{ house.people }} {% if house.people == 1 %}person{% else %}people{% endif %}{% if house.paused %} · paused{% endif %}</small></div>
 <div class="prog"><div class="bar" role="img" aria-label="{{ house.gone }} of {{ house.found }} listings gone"><span style="width:{{ house.percent }}%"></span></div><small>{{ house.gone }} of {{ house.found }} listings gone</small></div>
 {% if house.waiting %}<span class="chip warn">{{ house.waiting }} waiting</span>{% else %}<span class="chip ok">On track</span>{% endif %}</div>{% empty %}<p class="muted">No households yet.</p>{% endfor %}
 <div class="lockline">{% icon 'lock' %}<span>A member can share their household with you when they want help. Each time you open it, they see it in their activity.</span></div></div>
@@ -52,52 +56,36 @@
 </div></div>
 {% endif %}
 
-
-
-<section><h2>Needs you</h2>
-{% if needs %}<ul class="needs">{% for item in needs %}<li><span class="av {{ item.hue }}">{{ item.initials }}</span><div>
-{% if item.kind == 'again' %}<p><strong>{{ item.person.name }}</strong> signed the earlier permission, which covers data brokers only. The steps that stop marketing calls, texts and mail wait until they sign the wider one.</p>
-<a class="button" href="{% url 'person' item.person.slug %}#step-1">Open {{ item.first }}'s permission</a>
-{% elif item.kind == 'unsigned' %}<p><strong>{{ item.person.name }}</strong> has not approved yet. Nothing runs for them until they do.</p>
-<a class="button" href="{% url 'person' item.person.slug %}#step-1">Get {{ item.first }}'s approval</a>
-{% elif item.kind == 'new_letters' %}<p><strong>{{ item.person.name }}</strong> has {{ item.count }} new letter{{ item.count|pluralize }} waiting for your answer. Some of these companies may not hold {{ item.first }}'s details yet.</p>
-<a class="button" href="{% url 'person' item.person.slug %}#new-letters">Review the {{ item.count }} companies</a>
-{% else %}<p><strong>{{ item.person.name }}</strong> has {{ item.count }} form{{ item.count|pluralize }} to fill in. Some companies take requests only through their own form.</p>
-<a class="button" href="{% url 'forms' item.person.slug %}">Open the form{{ item.count|pluralize }}</a>{% endif %}
-</div></li>{% endfor %}</ul>
-{% else %}<div class="callout clear"><span class="art">{% icon 'check' %}</span><div class="t"><div class="kicker">All clear</div><p>Nothing waits on you right now.</p></div></div>{% endif %}</section>
-{% if again_count %}<div class="card"><p style="margin-top:0">{{ again_count }} relative{{ again_count|pluralize }} signed the earlier permission, which covers data brokers only. To start the steps that stop calls, texts and mail, mail them a new link.</p>
-<form method="post" action="{% url 'resign_all' %}">{% csrf_token %}<button>Mail each of them a new approval link</button></form></div>{% endif %}
-
-<section><h2>{% if role == 'administrator' %}Everyone{% else %}Your household{% endif %}</h2>
-<div class="filter">
-<input type="radio" name="show" id="f-all" checked><input type="radio" name="show" id="f-needs">
-<div class="chips"><label class="chipl" for="f-all">All {{ rows|length }}</label><label class="chipl" for="f-needs">Needs you · {{ needs|length }}</label></div>
-{% for group in groups %}{% if group.head %}<p class="group">{% if group.rows.0.detail %}{{ group.head.name }}'s household{% else %}A household that does not share details{% endif %}</p>{% endif %}
-{% for row in group.rows %}
+<section class="family"><div class="sechead"><h2>{% if role == 'administrator' %}Everyone{% else %}Your household{% endif %}</h2>{% if relative_form %}<a class="button plain" href="{% url 'add_relative' %}">Add a relative</a>{% endif %}</div>
+{% if role == 'administrator' %}<details class="fold"><summary>Each person, one card each ({{ rows|length }})</summary>{% endif %}
+{% for group in groups %}{% if group.head and groups|length > 1 %}<p class="group">{% if group.rows.0.detail %}{{ group.head.name }}'s household{% else %}A household that does not share details{% endif %}</p>{% endif %}
+<div class="fam">{% for row in group.rows %}
 <div class="card member{% if row.needs %} wants{% endif %}"><div class="row"><div class="who"><span class="av {{ row.hue }}">{{ row.initials }}</span><div>{% if row.detail %}<a class="name" href="{% url 'person' row.person.slug %}">{{ row.person.name }}</a>
-<br><span class="muted">{{ row.person.city }}, {{ row.person.state }}</span>{% else %}<a class="name" href="{% url 'progress' row.token %}">{{ row.initials }} · progress only</a>
-<br><span class="muted">This household has not shared its details with you.</span>{% endif %}</div></div>
-{% if row.detail %}<span class="pill {% if row.needs %}warn{% elif row.person.signed_on or row.alone %}{% if not row.person.withdrawn %}ok{% endif %}{% endif %}">{% if row.person.role == 'captain' %}you, who run this site{% elif row.person.withdrawn %}withdrew on {{ row.person.withdrawn|plain_date }}{% elif row.person.renamed %}name changed, waiting to sign again{% elif row.alone %}asks for themselves{% elif row.again %}signed {{ row.person.signed_on|plain_date }}, brokers only{% elif row.person.signed_on %}signed {{ row.person.signed_on|plain_date }}{% else %}waiting for approval{% endif %}</span>{% endif %}</div>
-{% if row.paused %}<p class="muted" style="margin:.4rem 0 0"><span class="pill warn">paused</span> Nothing runs for this household.</p>{% endif %}
-{% if row.tally.total %}<div class="tally3"><p class="bigcount"><b>{{ row.tally.deleted }} of {{ row.tally.total }}</b> companies say deleted</p>
-<ol class="path3" aria-label="Where the {{ row.tally.total }} companies stand"><li><i class="req">{{ row.tally.requested }}</i>Requested</li><li><i class="prog">{{ row.tally.progress }}</i>In progress</li><li><i class="ok">{{ row.tally.deleted }}</i>Deleted</li></ol>
-{% if row.tally.needs %}<p class="needsline"><b>{{ row.tally.needs }} need{{ row.tally.needs|pluralize:"s," }} you.</b> They take requests only through their own form or need a decision.</p>{% endif %}
-<a class="more-link" href="{% url 'tracker' row.person.slug %}">Open {{ row.first }}'s tracker ›</a></div>{% endif %}
-<ol class="track" aria-label="Where {% if row.detail %}{{ row.person.name }}{% else %}this household{% endif %} stands">{% for name, state in row.track %}<li class="{{ state }}">{% if state == 'done' %}✓ {% endif %}{{ name }}</li>{% endfor %}</ol>
-{% if row.forms or row.new_letters %}<p class="muted" style="margin:.6rem 0 0">{% if row.forms %}<a href="{% url 'forms' row.person.slug %}">{{ row.forms }} form{{ row.forms|pluralize }} to fill in</a>{% endif %}{% if row.forms and row.new_letters %} · {% endif %}{% if row.new_letters %}<a href="{% url 'person' row.person.slug %}#new-letters">{{ row.new_letters }} new letter{{ row.new_letters|pluralize }} wait{{ row.new_letters|pluralize:'s,' }} for your answer</a>{% endif %}</p>{% endif %}
+<span class="muted">{{ row.person.city }}, {{ row.person.state }}</span>{% else %}<a class="name" href="{% url 'progress' row.token %}">{{ row.initials }} · progress only</a>
+<span class="muted">This household has not shared its details with you.</span>{% endif %}</div></div>
+{% if row.tally.total %}<span class="mring" style="--p:{{ row.percent }}" role="img" aria-label="{{ row.tally.deleted }} of {{ row.tally.total }} companies have deleted {{ row.first }}'s details"><span>{{ row.tally.deleted }}/{{ row.tally.total }}</span></span>{% endif %}</div>
+<p class="stage">{% if row.stage %}Step {{ row.stage.0 }} of 5: {{ row.stage.1 }}{% else %}All five steps done{% endif %}</p>
+<ol class="track" aria-label="Where {% if row.detail %}{{ row.person.name }}{% else %}this household{% endif %} stands">{% for name, state in row.track %}<li class="{{ state }}">{{ name }}</li>{% endfor %}</ol>
+<div class="foot">{% if row.detail %}<span class="pill {% if row.needs %}warn{% elif row.person.signed_on or row.alone %}{% if not row.person.withdrawn %}ok{% endif %}{% endif %}">{% if row.person.role == 'captain' %}you, who run this site{% elif row.person.withdrawn %}withdrew on {{ row.person.withdrawn|plain_date }}{% elif row.person.renamed %}name changed, waiting to sign again{% elif row.alone %}asks for themselves{% elif row.again %}signed {{ row.person.signed_on|plain_date }}, brokers only{% elif row.person.signed_on %}signed {{ row.person.signed_on|plain_date }}{% else %}waiting for approval{% endif %}</span>{% endif %}
+{% if row.tally.total %}<a class="more-link" href="{% url 'tracker' row.person.slug %}">{{ row.first }}'s tracker ›</a>{% endif %}</div>
+{% if row.paused %}<p class="ask"><span class="pill warn">paused</span> Nothing runs for this household.</p>{% endif %}
+{% if row.forms or row.new_letters %}<p class="ask">{% if row.forms %}<a href="{% url 'forms' row.person.slug %}">{{ row.forms }} form{{ row.forms|pluralize }} to fill in</a>{% endif %}{% if row.forms and row.new_letters %} · {% endif %}{% if row.new_letters %}<a href="{% url 'person' row.person.slug %}#new-letters">{{ row.new_letters }} new letter{{ row.new_letters|pluralize }} wait{{ row.new_letters|pluralize:'s,' }} for your answer</a>{% endif %}</p>{% endif %}
 </div>
-{% endfor %}{% empty %}<p class="muted">No one is here yet.</p>{% endfor %}
-</div>
-{% if relative_form %}<a class="button" href="{% url 'add_relative' %}">Add a relative</a>{% endif %}</section>
+{% endfor %}</div>{% empty %}<p class="muted">No one is here yet.</p>{% endfor %}
+{% if role == 'administrator' %}</details>{% endif %}</section>
+
+<section><h2>Wins so far</h2>
+{% if wins %}<div class="wins">{% for item in wins %}<a class="card win" href="{{ item.url }}"><span class="stamp">{% icon 'check' %}Deleted</span><b>{{ item.name }}</b><span class="for">for {{ item.first }}</span><p>{{ item.sentence }}</p></a>{% endfor %}</div>
+{% if wins_more %}<p class="muted">And {{ wins_more }} more on each person's tracker.</p>{% endif %}
+{% else %}<div class="card win none"><span class="stamp">{% icon 'check' %}Deleted</span><p>No company has deleted anyone yet. Each one shows here with its date and proof as soon as it does.</p></div>{% endif %}</section>
 
 <section class="how" id="how"><h2>How it works</h2>
-<input type="radio" name="how" id="how-1" checked><input type="radio" name="how" id="how-2"><input type="radio" name="how" id="how-3"><input type="radio" name="how" id="how-4">
+<input type="radio" name="how" id="how-1"><input type="radio" name="how" id="how-2"><input type="radio" name="how" id="how-3"><input type="radio" name="how" id="how-4">
 <div class="tabs">
-<label class="tab" for="how-1"><span class="num">1</span><b>Find</b><span>{{ explainer.found }} listing{{ explainer.found|pluralize }} found</span></label>
-<label class="tab" for="how-2"><span class="num">2</span><b>Ask</b><span>{{ explainer.sent }} letter{{ explainer.sent|pluralize }} sent</span></label>
-<label class="tab" for="how-3"><span class="num">3</span><b>Check</b><span>{{ explainer.gone }} listing{{ explainer.gone|pluralize }} gone</span></label>
-<label class="tab" for="how-4"><span class="num">4</span><b>Stop</b><span>{{ explainer.steps_done }} step{{ explainer.steps_done|pluralize }} done</span></label>
+<label class="tab" for="how-1"><span class="num">1</span><b>Find</b><span>Searches {{ explainer.sites }} people-search sites</span><span class="fig">{{ explainer.found }} listing{{ explainer.found|pluralize }} found</span></label>
+<label class="tab" for="how-2"><span class="num">2</span><b>Ask</b><span>Mails a deletion letter in each name</span><span class="fig">{{ explainer.sent }} letter{{ explainer.sent|pluralize }} sent</span></label>
+<label class="tab" for="how-3"><span class="num">3</span><b>Check</b><span>Searches again 30 days later</span><span class="fig">{{ explainer.gone }} listing{{ explainer.gone|pluralize }} gone</span></label>
+<label class="tab" for="how-4"><span class="num">4</span><b>Stop</b><span>Ends marketing calls, texts and mail</span><span class="fig">{{ explainer.steps_done }} step{{ explainer.steps_done|pluralize }} done</span></label>
 </div>
 <div class="panel" id="panel-1"><p style="margin-top:0"><strong>Find.</strong> Each person's page has Search the brokers. A Chrome window on this Mac looks them up on {{ explainer.sites }} people-search sites, the way you would, and saves a picture and a copy of every page it sees.</p>
 <p>For your family: {{ explainer.searched }} of {{ explainer.people }} {% if explainer.people == 1 %}person{% else %}people{% endif %} searched so far, {{ explainer.found }} listing{{ explainer.found|pluralize }} found.</p>
@@ -114,8 +102,8 @@
 </section>
 {% if member_form %}
 <section><h2>Invite a member</h2>
-<form method="post" action="{% url 'invite_member' %}" class="card"><p class="muted" style="margin-top:0">A member can add relatives and invite them to view their own results.</p>{% csrf_token %}{{ member_form.as_p }}<button type="submit">Send invitation</button></form>
-{% if members %}<h2>Members</h2><div class="stack">{% for member in members %}<div class="card">{{ member.user.email }} <span class="muted">{% if member.person_slug %}details entered{% else %}has not signed in yet{% endif %}</span></div>{% endfor %}</div>{% endif %}</section>
+<form method="post" action="{% url 'invite_member' %}" class="card"><p class="muted" style="margin-top:0">A member can add relatives and invite them to view their own results.</p>{% csrf_token %}{% include "portal/_fields.html" with form=member_form %}<button type="submit">Send invitation</button></form>
+{% if members %}<div class="card"><h2>Members</h2>{% for member in members %}<div class="kv"><span>{{ member.user.email }}</span><span class="pill{% if member.person_slug %} ok{% endif %}">{% if member.person_slug %}details entered{% else %}has not signed in yet{% endif %}</span></div>{% endfor %}</div>{% endif %}</section>
 {% endif %}
 {% endif %}
 {% endblock %}

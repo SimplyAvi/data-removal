@@ -29,9 +29,13 @@ class BrokerSearchJourney(Journey):
         # The search stops at TruePeopleSearch's check and says so on the page and in a notification.
         self.search(sam)
         self.wait_for(sam, CHECK_NOTE)
+        # The chips count only the answers so far, one listing by name, and none of them reads zero.
+        self.assertEqual(sam.locator('.found .chip').all_inner_texts(), ['Listed on 1'])
         self.brokers.answer_check()
         self.wait_for(sam, 'Finished.')
-        self.assertIn('TruePeopleSearch: thank you, the check was answered.', sam.inner_text('body'))
+        # Each site is one tile; the one that asked for a person check says how the check ended.
+        self.assertIn('Thank you, the check was answered.', sam.inner_text('.board .site:has-text("TruePeopleSearch")'))
+        self.assertEqual(sam.locator('.board .site').count(), 8)
         # The notification is sent just after the page's line, so it is read once the search is over.
         self.assertIn(CHECK_NOTE, self.notes.read_text())
         sam.click('text=See what each site lists')

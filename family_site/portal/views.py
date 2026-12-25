@@ -115,6 +115,8 @@ def index(request):
         row['company_items'] = tracker.items(row['person']) if row['detail'] else []
         row['tally'] = tracker.counts(row['company_items'])
         row['first'] = hh.first_name(row['person']['name'])
+        row['percent'] = round(row['tally']['deleted'] * 100 / row['tally']['total']) if row['tally']['total'] else 0
+        row['stage'] = next(((number, name) for number, (name, state) in enumerate(row['track'], 1) if state == 'now'), None)
         every.extend(row['company_items'])
     needs = _needs(rows)
     needing = {item['person']['slug'] for item in needs}
@@ -124,9 +126,8 @@ def index(request):
     for index_, (head, people) in enumerate(overview.household_groups(shown)):
         wanted = {person['slug'] for person in people}
         groups.append({'head': head, 'hue': 'h%d' % (index_ % 4), 'rows': [row for row in rows if row['person']['slug'] in wanted]})
-    for group in groups:
-        for row in group['rows']:
-            row['hue'] = group['hue']
+    for number, row in enumerate(row for group in groups for row in group['rows']):
+        row['hue'] = 'h%d' % (number % 4)
     for item in needs:
         item['initials'] = overview.initials(item['person']['name'])
         item['hue'] = next((row['hue'] for row in rows if row['person']['slug'] == item['person']['slug']), 'h0')
@@ -145,8 +146,12 @@ def index(request):
         context['weekly'] = dict(context['weekly'], **weekly.covered(household.load()[0], context['weekly'].get('last')))
     weekly_state = context['weekly']
     pending = homes.pending_helpers() if role == Profile.ADMINISTRATOR else 0
+    wins, wins_more = homes.wins(rows)
     context.update({
-        'greeting': homes.greeting(), 'first': homes.first_of(request.user, household.load()[0]), 'totals': homes.totals(rows),
+        'greeting': homes.greeting(), 'first': homes.first_of(request.user, household.load()[0]),
+        'ring': homes.ring(rows), 'wins': wins, 'wins_more': wins_more,
+        # The next box already shows the first need unless an administrator's helper request came first, so the list under it holds the rest.
+        'later': needs[1:] if needs and not (role == Profile.ADMINISTRATOR and pending) else needs,
         'upnext': homes.next_box(role, needs, weekly_state, pending), 'houses': homes.households(groups) if role == Profile.ADMINISTRATOR else [],
         'pending': pending, 'member_count': len(context['members']), 'viewer_count': Profile.objects.filter(role=Profile.VIEWER).count() if role == Profile.ADMINISTRATOR else 0})
     if role == Profile.VIEWER and rows:
@@ -273,6 +278,7 @@ def person_page(request, slug):
         'viewers': ViewAccess.objects.filter(person_slug=slug).select_related('user') if manage else [],
         'next': next_one, 'steps': [{'n': n, 'name': name, 'state': state} for n, (name, state) in enumerate(zip(overview.STEP_NAMES, states), 1)],
         'track': overview.stage_track(person, known), 'segments': segments, 'answered': answered, 'sent': known['outcomes']['sent'],
+        'ring': homes.ring([{'tally': tracker.counts(tracker.items(person)), 'detail': True}]),
     }
     return render(request, 'portal/person.html', context)
 

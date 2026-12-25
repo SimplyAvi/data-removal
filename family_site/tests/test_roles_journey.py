@@ -40,6 +40,7 @@ class RolesJourney(Journey):
         # Share: before it, the administrator reads progress only; after it, the household's details.
         admin.goto(self.sim.base + '/')
         self.assertNotIn('maria-rivera', admin.content())
+        admin.click('.family details.fold > summary')  # the administrator's home folds the one-card-a-person list
         admin.click('a:has-text("MR · progress only")')
         self.assertIn('progress and counts only', admin.inner_text('body'))
         self.assertNotIn('Maria Rivera', admin.inner_text('body'))

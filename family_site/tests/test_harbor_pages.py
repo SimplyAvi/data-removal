@@ -1,7 +1,7 @@
-"""The Tracker look, read from the pages the site serves.
+"""The Friendly progress look, read from the pages the site serves.
 
 Intent (the family site redesign, new-look piece, approved plan look 1): every page uses the one frame. A signed-in
-page has a top bar that changes per role, a heading that says what the page is for, and one dark next-step
+page has a top bar that changes per role, a heading that says what the page is for, and one next-step
 box; a person's page shows the five-stage track Signed, Letters, Search, Removing, Watching. Before signing in, the
 What this is, Plans and prices and Sign in pages carry the top bar. The site stays script-free.
 The roles-access limits are unchanged: a menu offers a role only pages it can open.
@@ -48,6 +48,22 @@ class PublicPages(SiteCase):
         admin = self.sign_in(OPERATOR_MAILBOX)
         page = admin.get('/plans/').content.decode()
         self.assertIn('<header class="ptop">', page)
+        self.assertIn('Open my home', page)
+
+    def test_a_missing_page_answers_in_the_site_frame_with_a_way_back(self):
+        # Intent: the request to remake every page that still read as bare black and white; a missing page, or one a
+        # role may not open, answered with the framework's unstyled Not Found text.
+        reply = self.client.get('/no-such-page/')
+        self.assertEqual(reply.status_code, 404)
+        page = reply.content.decode()
+        self.assertIn('<header class="ptop">', page)
+        self.assertIn('This page is not here', page)
+        self.assertIn('href="/sign-in/"', page)
+        reply = self.sign_in(OPERATOR_MAILBOX).get('/people/nobody-here/')
+        self.assertEqual(reply.status_code, 404)
+        page = reply.content.decode()
+        self.assertIn('<nav class="side"', page)
+        self.assertIn('This page is not here', page)
         self.assertIn('Open my home', page)
 
 

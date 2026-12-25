@@ -53,14 +53,17 @@ NARRATION = {
                'agreement is listed, with its box unticked. Until the box is ticked, no account is made.',
     'account': 'The account works at once, and one mailed link confirms the address. The '
                'checkout after it is a stand-in: it charges nothing, and it says so. Then the new member enters their own details.',
-    'member_home': 'Sam signs in with his email and his own password. A mailed code is only for a forgotten password. His home opens with one next step, '
-                   'and his household below it, with five stages for each person.',
+    'member_home': 'Sam signs in with his email and his own password. A mailed code is only for a forgotten password. His home opens with one ring: '
+                   'how many of the companies asked have deleted what they held. Under it is the one next step, then one card for each person, '
+                   'with their own ring and which of the five steps they are on.',
     'add_relative': 'Sam adds a relative, Chris, with the names brokers may already hold. Then he invites Chris, '
                     'which mails the approval link to Chris\'s own address.',
     'sign': 'Chris opens the link, types his full legal name and ticks the box. The site keeps a signed '
             'copy with the date, the time and his address. Nothing runs for Chris until he signs.',
     'search': 'Now Sam opens Maria\'s page and runs the broker search. It checks eight people-search sites. When one asks '
-              'whether a person is visiting, the search waits for that answer.',
+              'whether a person is visiting, a box at the top says so, and the search waits for that answer.',
+    'board': 'When the search finishes, each site has its own tile: listed, not listed, or could not tell. The step-by-step '
+             'lines are folded away below, for anyone who wants them.',
     'proof': 'Each site that lists Maria gets a removal, and its route is shown on the page. Found, removal sent, gone and '
              'still listed are counted, so the family sees proof, not a promise.',
     'recheck': 'Sam records the form as submitted. Thirty days later the site searches the site again. For this walk-through '
@@ -156,7 +159,7 @@ class WalkthroughJourney(Journey):
         self.page.set_content(
             '<html><body style="margin:0;height:100vh;display:flex;flex-direction:column;justify-content:center;'
             'align-items:center;font-family:-apple-system,Helvetica,Arial,sans-serif;color:#fff;'
-            'background:linear-gradient(160deg,#0b2545,#13315c 55%,#1e6091)">'
+            'background:linear-gradient(120deg,#23157a,#4a2fe0 55%,#6d4aff)">'
             '<div style="font-size:54px;font-weight:700">' + title + '</div>'
             '<div style="font-size:26px;margin-top:14px;opacity:.85">' + subtitle + '</div></body></html>')
 
@@ -242,8 +245,14 @@ class WalkthroughJourney(Journey):
         self.open_step(page, 3)
         page.click('text=Search the brokers now')
         self.wait_for_words('TruePeopleSearch asks you to confirm you are a person.')
+        self.assertIn("Answer TruePeopleSearch's check in Chrome", page.inner_text('.next'))
         self.brokers.answer_check()
         self.wait_for_words('Finished.')
+
+    def scene_board(self):
+        page = self.page
+        self.assertEqual(page.locator('.board .site').count(), 8)
+        page.locator('.board').scroll_into_view_if_needed()
 
     def scene_proof(self):
         page = self.page
@@ -285,7 +294,8 @@ class WalkthroughJourney(Journey):
         self.login(MAILBOX)
         self.page.goto(self.sim.base + '/')
         self.assertIn('ADMINISTRATOR', self.page.inner_text('.hero .badge').upper())
-        self.assertIn('progress only', self.page.inner_text('.filter'))
+        self.page.click('.family details.fold > summary')
+        self.assertIn('progress only', self.page.inner_text('.family'))
 
     def scene_viewer(self):
         self.login(MARIA_VIEWER)

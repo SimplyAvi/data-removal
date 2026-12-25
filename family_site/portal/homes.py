@@ -1,4 +1,5 @@
-"""What each role's home page opens with: a greeting, one next step, the counts and, for the administrator, one line per household.
+"""What each role's home page opens with: a greeting, one ring of companies done, one next step, the companies that already
+deleted someone and, for the administrator, one line per household.
 
 The administrator's lines follow the progress-only answer: a household that has not shared shows initials and counts, never a name.
 """
@@ -6,7 +7,7 @@ The administrator's lines follow the progress-only answer: a household that has 
 from django.urls import reverse
 from django.utils import timezone
 
-from . import hh, removals
+from . import chips, hh, removals
 from .models import HelperRequest, Profile
 
 
@@ -15,10 +16,21 @@ def greeting():
     return 'Good morning' if hour < 12 else 'Good afternoon' if hour < 18 else 'Good evening'
 
 
-def totals(rows):
-    return {
-        'people': len(rows), 'found': sum(row['known']['removals']['found'] for row in rows),
-        'gone': sum(row['known']['removals']['gone'] for row in rows), 'sent': sum(row['known']['outcomes']['sent'] for row in rows)}
+def ring(rows):
+    """The one count the home page's ring shows: of every company asked for these people, how many have deleted them. A company is
+    a letter or a people-search listing, counted as the tracker counts them, so the ring and each tracker agree."""
+    total = sum(row['tally']['total'] for row in rows)
+    deleted = sum(row['tally']['deleted'] for row in rows)
+    # A household that does not share has no tracker the reader may open, so the ring leaves it out and says so.
+    hidden = sum(1 for row in rows if not row['detail'])
+    return {'deleted': deleted, 'total': total, 'percent': round(deleted * 100 / total) if total else 0, 'hidden': hidden}
+
+
+def wins(rows, limit=6):
+    """([item], how many more): companies on the Deleted chip, each with the first name of the person it deleted. Only people
+    whose details the reader may see are counted, the same rule as the tracker link on their card."""
+    found = [dict(item, first=row['first']) for row in rows if row['detail'] for item in row['company_items'] if item['chip']['key'] == chips.DELETED]
+    return found[:limit], max(len(found) - limit, 0)
 
 
 def households(groups):

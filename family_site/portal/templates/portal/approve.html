@@ -4,5 +4,5 @@
 {% block content %}
 <p>Read the permission below. To sign, type your full name and tick the box. This link was mailed to <strong>{{ email }}</strong>, so it opens the form with nothing else to type.</p>
 <div class="permission">{{ body }}</div>
-<form method="post" class="card">{% csrf_token %}{{ form.as_p }}<p class="muted">Type exactly: {{ wanted }}</p><button type="submit">Sign</button></form>
+<form method="post" class="card">{% csrf_token %}{% include "portal/_fields.html" with form=form %}<p class="muted">Type exactly: {{ wanted }}</p><button type="submit">Sign</button></form>
 {% endblock %}
