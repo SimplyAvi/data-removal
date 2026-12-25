@@ -3,5 +3,5 @@
 {% block hero_text %}Add someone in your family. They get a mailed link to read and sign the permission, and nothing runs for them until they do. Next: fill in their details and press Add.{% endblock %}
 {% block content %}
 <p class="muted">Their name and place are searched and removed from data brokers once they approve. Nothing runs for them before that.</p>
-<form method="post" class="card">{% csrf_token %}{{ form.as_p }}<button type="submit">Add</button></form>
+<form method="post" class="card">{% csrf_token %}{% include "portal/_fields.html" with form=form %}<button type="submit">Add</button></form>
 {% endblock %}

@@ -4,6 +4,6 @@
 {% block hero_text %}Past addresses help tell their listings from other people's, and letters can name them so companies find the right record. Next: tick the ones that are theirs.{% endblock %}
 {% block content %}
 <p class="muted">Places they lived before, as the people-search sites list them. The search uses them to tell their listings from others with the same name. Ticking an address on a search's results page adds it here.</p>
-<form method="post" class="card">{% csrf_token %}{{ form.as_p }}<button>Save</button></form>
+<form method="post" class="card">{% csrf_token %}{% include "portal/_fields.html" with form=form %}<button>Save</button></form>
 <p><a href="{% url 'person' person.slug %}">Back to {{ person.name }}</a></p>
 {% endblock %}

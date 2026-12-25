@@ -3,5 +3,5 @@
 {% block hero_text %}Letters go from your own mailbox, so companies reply to you. Save the app password again here when it changes.{% endblock %}
 {% block content %}
 <p class="muted">The letters for you and your relatives go from {{ person.mailbox }}. Enter its app password again if it was wrong or was revoked.</p>
-<form method="post" class="card" autocomplete="off">{% csrf_token %}{{ form.as_p }}<button type="submit">Save the mailbox</button></form>
+<form method="post" class="card" autocomplete="off">{% csrf_token %}{% include "portal/_fields.html" with form=form %}<button type="submit">Save the mailbox</button></form>
 {% endblock %}
