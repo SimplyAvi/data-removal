@@ -64,8 +64,10 @@ def counts(found):
 
 
 def next_due(found):
-    """The soonest date a company must answer by, and the companies due that day. None when no request waits on an answer."""
-    dated = [item for item in found if item['due']]
+    """The soonest answer date still ahead, and the companies due that day. Only letters count: a listing's recheck day is the
+    site's own search, not a company's answer. None when no letter waits on an answer."""
+    today = date.today()
+    dated = [item for item in found if item['due'] and item['kind'] == 'letter' and item['due'] >= today]
     if not dated:
         return None
     soonest = min(item['due'] for item in dated)
@@ -73,27 +75,36 @@ def next_due(found):
 
 
 def _event(day, tone, title, text='', link=None):
-    return {'day': chips.short_day(day) if day else '', 'tone': tone, 'title': title, 'text': text, 'link': link}
+    return {'sort': day.toordinal() if day else 0, 'day': chips.short_day(day) if day else '', 'tone': tone, 'title': title, 'text': text, 'link': link}
 
 
 def _letter_events(row, person, first):
+    """Dated lines for a letter. The sent event comes from sent_at, in local time like every other date on the page; the tool's own
+    log lines are in UTC days and in its own words, so only the ones that read plainly are shown, reworded."""
     request, name = row['request'], row['broker']
     events = []
     for line in request.get('log') or []:
         day, text = _day(str(line)), str(line)[10:].strip()
-        if not day or PRIVATE.search(text) or text.startswith(('Page check', 'Their reference')):
+        if not day or PRIVATE.search(text):
             continue
         reply = re.match(r'Reply: (\w+)\.', text)
-        if text == 'Sent.' or text.startswith('Sent.'):
-            events.append(_event(day, 'sent', "Letter sent in " + first + "'s name", 'Asked ' + name + ' to delete ' + first + "'s details and stop selling them.",
-                                 ('Read the letter', reverse('history', args=[person['slug']]))))
-        elif reply:
+        if reply:
             title, more = REPLY_WORDS.get(reply.group(1), ('{co} wrote back', ''))
             events.append(_event(day, 'reply', title.format(co=name, first=first), more))
+        elif text.startswith('Answer written'):
+            events.append(_event(day, 'site', 'The site answered for ' + first))
+        elif text.startswith('Final notice written'):
+            events.append(_event(day, 'site', 'The site wrote a final notice', 'It goes out on the next send.'))
+        elif text.startswith('Reminder written'):
+            events.append(_event(day, 'site', 'The site wrote a reminder'))
+    if request.get('sent_at'):
+        sent = date.fromtimestamp(request['sent_at'])
+        if row['via_form']:
+            events.append(_event(sent, 'sent', 'Form submitted for ' + first, 'Filled in on ' + name + "'s own form.", ('Read the form text', reverse('history', args=[person['slug']]))))
         else:
-            events.append(_event(day, 'site', 'The site updated this request', text))
-    if not any(event['tone'] == 'sent' for event in events) and request.get('sent_at'):
-        events.append(_event(date.fromtimestamp(request['sent_at']), 'sent', "Letter sent in " + first + "'s name", '', ('Read the letter', reverse('history', args=[person['slug']]))))
+            events.append(_event(sent, 'sent', 'Letter sent in ' + first + "'s name", 'Asked ' + name + ' to delete ' + first + "'s details and stop selling them.",
+                                 ('Read the letter', reverse('history', args=[person['slug']]))))
+    events.sort(key=lambda event: event['sort'])
     return list(reversed(events))
 
 
@@ -132,8 +143,8 @@ def company_page(person, kind, key):
         done = row.state == 'gone'
         marks = [chips.short_day(row.sent_on) if row.sent_on else '', '', chips.short_day(row.gone_on) if row.gone_on else '']
     if item['due'] and not done:
-        events.insert(0, {'day': chips.short_day(item['due']), 'tone': 'later', 'title': 'The deadline', 'text': (
-            'The date ' + item['name'] + ' must answer by. Replies are read every Monday.' if kind == 'letter' else 'The site searches again on this day.'), 'link': None})
+        events.insert(0, {'day': chips.short_day(item['due']), 'tone': 'later', 'title': 'The deadline' if kind == 'letter' else 'Next search', 'text': (
+            'The date ' + item['name'] + ' must answer by.' if kind == 'letter' else 'The site searches again on this day.'), 'link': None})
     steps = [('Requested', marks[0]), ('In progress', marks[1]), ('Deleted', marks[2] or ('expected by ' + chips.short_day(item['due']) if item['due'] else ''))]
     return {'item': item, 'events': events, 'steps': steps, 'first': first,
             'answer_by': ('Answer due by ' + item['due'].strftime('%A, %B ') + str(item['due'].day)) if item['due'] and kind == 'letter' else ''}

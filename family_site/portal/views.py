@@ -141,6 +141,8 @@ def index(request):
         'members': Profile.objects.filter(role=Profile.MEMBER).select_related('user') if role == Profile.ADMINISTRATOR else [],
         'weekly': _weekly_view(rows) if role == Profile.ADMINISTRATOR else None,
     }
+    if context['weekly'] is not None:
+        context['weekly'] = dict(context['weekly'], people=len(rows))
     weekly_state = context['weekly']
     pending = homes.pending_helpers() if role == Profile.ADMINISTRATOR else 0
     context.update({

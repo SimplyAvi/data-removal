@@ -34,9 +34,9 @@
 {% endif %}
 <h2>What each site showed</h2>
 {% for row in rows %}
-<div class="card"><div class="row"><strong>{{ row.broker_name }} <span class="muted">by {% if row.kind == 'phone' %}phone number{% else %}name{% endif %}</span></strong><span class="pill {% if row.outcome == 'listed' %}bad{% elif row.outcome == 'not_listed' %}ok{% endif %}">{{ row.label }}</span></div>
+<div class="card"><div class="row"><strong>{{ row.broker_name }} <span class="muted">by {% if row.kind == 'phone' %}phone number{% else %}name{% endif %}</span></strong><span class="chip {% if row.outcome == 'listed' %}ask{% elif row.outcome == 'not_listed' %}ok{% else %}idle{% endif %}">{{ row.label }}</span></div>
 {% if row.why %}<p class="muted">{{ row.why }}</p>{% endif %}
-<p class="url">Searched {{ row.at|when }}: <a href="{{ row.url }}" rel="noopener noreferrer" target="_blank">{{ row.url }}</a>{% if row.final_url and row.final_url != row.url %}<br>The site showed: <a href="{{ row.final_url }}" rel="noopener noreferrer" target="_blank">{{ row.final_url }}</a>{% endif %}</p>
+<p>Searched {{ row.at|when }}. <a href="{{ row.url }}" rel="noopener noreferrer" target="_blank">See the search page</a>{% if row.final_url and row.final_url != row.url %} · <a href="{{ row.final_url }}" rel="noopener noreferrer" target="_blank">See what the site showed</a>{% endif %}</p>
 {% if row.shot %}<a href="{% url 'search_copy' person.slug record.id row.shot %}"><img class="shot" src="{% url 'search_copy' person.slug record.id row.shot %}" alt="The {{ row.broker_name }} page as the search saw it"></a>{% endif %}
 <p>{% if row.shot %}<a href="{% url 'search_copy' person.slug record.id row.shot %}">Picture of the page</a>{% endif %}{% if row.page %} · <a href="{% url 'search_copy' person.slug record.id row.page %}">Saved copy of the page</a>{% endif %}</p>
 {% for item in row.listings %}<div class="listing">
@@ -45,7 +45,7 @@
 {% if item.addresses %}<p>Addresses: {{ item.addresses|join:"; " }}</p>{% endif %}
 {% if item.phones_shown %}<p>Phone numbers: {{ item.phones_shown|join:", " }}</p>{% endif %}
 {% if item.other_names %}<p>Other names: {{ item.other_names|join:", " }}</p>{% endif %}
-<p class="url">Listing: <a href="{{ item.link }}" rel="noopener noreferrer" target="_blank">{{ item.link }}</a></p>
+<p><a href="{{ item.link }}" rel="noopener noreferrer" target="_blank">See the listing</a></p>
 {% if item.detail %}<p class="muted">Listing page opened {{ item.detail.at|when }}{% if item.detail.state != 'read' %}, but the site did not show it{% endif %}.{% if item.detail.shot %} <a href="{% url 'search_copy' person.slug record.id item.detail.shot %}">Picture</a>{% endif %}{% if item.detail.page %} · <a href="{% url 'search_copy' person.slug record.id item.detail.page %}">Saved copy</a>{% endif %}</p>{% endif %}
 </div>{% endfor %}
 {% if row.others %}<p class="muted">{{ row.others }} other listing{{ row.others|pluralize }} on this page did not show their city, phone number or ZIP code.</p>{% endif %}

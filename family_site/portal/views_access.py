@@ -248,10 +248,16 @@ def set_price(request):
 
 @policy.guard('activity')
 def activity_page(request):
-    rows = activity.visible_to(request.user)
-    for row in rows:
-        row.kind_words = activity.KINDS.get(row.kind, row.kind)
-    return render(request, 'portal/activity.html', {'rows': rows, 'role': request.user.profile.role})
+    """The record as days, newest first. `visible_to` has already hidden whom and who in a household that does not share."""
+    from django.utils import timezone
+    days, today = [], timezone.localdate()
+    for row in activity.visible_to(request.user):
+        row.kind_words, row.icon = activity.KINDS.get(row.kind, row.kind), activity.ICONS.get(row.kind, 'activity')
+        day = timezone.localtime(row.created).date()
+        if not days or days[-1]['day'] != day:
+            days.append({'day': day, 'label': 'Today' if day == today else 'Yesterday' if (today - day).days == 1 else '', 'rows': []})
+        days[-1]['rows'].append(row)
+    return render(request, 'portal/activity.html', {'days': days, 'role': request.user.profile.role})
 
 
 @policy.guard('sign_again')

@@ -112,7 +112,7 @@ class GuidedJourney(Journey):
         self.assertIn('you, who run this site', text)
         self.assertNotIn('operator', text.lower())
         self.assertIn('Weekly run', text)
-        self.assertIn('The weekly run is off.', avery.inner_text('#weekly-run'))
+        self.assertRegex(avery.inner_text('#weekly-run'), r'The weekly run is off: no new letters or reminders go out and no replies are read for the \d+ people\.')
         self.assertIsNone(ISO_DATE.search(text))
         self.assertGreaterEqual(avery.locator('.member').count(), 10)
 
@@ -301,6 +301,20 @@ class SendingJourney(Journey):
         outsider = self.sign_in('priya.nair@proton.example')
         self.assertEqual(outsider.goto(self.sim.base + self.path('tracker/')).status, 404)
         self.assertEqual(outsider.goto(self.sim.base + sam.url.replace(self.sim.base, '')).status, 404)
+
+    def test_activity_reads_as_days_and_forms_text_sits_on_paper(self):
+        """Intent (the approved plan, piece 2, and the captain's complaint that the site reads like computer text): Activity is a
+        day-by-day timeline with an icon per line, and the form text to paste is shown on paper, not in a code box."""
+        sam = self.sign_in('sam.rivera@example.com')
+        sam.goto(self.sim.base + '/activity/')
+        self.assertGreaterEqual(sam.locator('section.day').count(), 1)
+        self.assertGreaterEqual(sam.locator('ol.feed .fi svg').count(), 1)
+        self.assertRegex(sam.inner_text('section.day h2'), r'^(Today · |Yesterday · )?\w+day, \w+ \d+$')
+        self.write_state(request('r5', 'b-form', 'form', via='form'))
+        sam.goto(self.sim.base + self.path('forms/'))
+        self.assertEqual(sam.locator('pre').count(), 0)
+        self.assertEqual(sam.locator('details.paste .paper').count(), 1)
+        self.assertEqual(sam.evaluate("() => getComputedStyle(document.querySelector('details.paste .paper')).fontFamily.includes('Georgia')"), True)
 
     def test_a_company_name_opens_its_card_on_hover_and_on_keyboard_focus_on_every_page_that_names_one(self):
         sam = self.sign_in('sam.rivera@example.com')

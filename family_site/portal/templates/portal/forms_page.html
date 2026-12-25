@@ -17,7 +17,7 @@
 {% if form.hold %}<p class="bad">What this form asks was not checked again since it changed. Read the page before you enter anything.</p>
 {% elif form.details %}<table class="details">{% for label, value in form.details %}<tr><th>{{ label }}</th><td>{{ value }}</td></tr>{% endfor %}</table>
 {% else %}<p class="muted">Paste the request text only if the page has a box for it. Enter {{ first }}'s own contact or device details on the company's page.</p>{% endif %}
-<details class="paste"><summary>The request text to paste</summary><pre class="log">{{ form.text }}</pre></details>
+<details class="paste"><summary>The request text to paste</summary><div class="paper">{{ form.text }}</div></details>
 <form method="post" action="{% url 'form_submitted' person.slug %}">{% csrf_token %}<input type="hidden" name="ref" value="{{ form.ref }}"><button>I submitted it</button> <button class="plain" formaction="{% url 'form_problem' person.slug %}" name="problem" value="id">It demands ID</button> <button class="plain" formaction="{% url 'form_problem' person.slug %}" name="problem" value="broken">It does not work</button></form>
 </div>
 {% empty %}<div class="card"><p>{% if unsigned %}Nothing is submitted for {{ first }} until {{ first }}'s signed form is recorded. Their forms show here once it is.{% else %}No forms wait for {{ first }}.{% endif %}</p></div>{% endfor %}
