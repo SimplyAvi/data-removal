@@ -236,11 +236,13 @@ class SendingJourney(Journey):
 
     def test_a_search_saving_what_it_found_names_that_step_instead_of_still_searching(self):
         # Intent (the request that the run pages read well, and the walkthrough, which showed Searching for twenty seconds
-        # after the last site): while a search is on a site the page says Searching; once it is saving, it says so.
+        # after the last site and a recheck of one site as 1 sites): while a search is on a site the page says Searching, and
+        # once it is saving, it says so; a one-site search counts 1 site.
         sam = self.sign_in('sam.rivera@example.com')
         job = self.make_job('running', 2, log='', kind='broker_search', labels=('Opening Chrome on this Mac', 'Spokeo by name', 'Saving what was found'))
         sam.goto(self.sim.base + '/jobs/%d/' % job)
         self.assertEqual(sam.inner_text('.stateline strong'), 'Searching.')
+        self.assertEqual(sam.inner_text('.ring span'), 'of 1 site checked')
         with self.database() as db:
             db.execute('update portal_job set step = 3 where id = ?', (job,))
         sam.reload()

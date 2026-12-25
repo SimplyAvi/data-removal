@@ -140,6 +140,7 @@ def board(job):
     counts = {outcome: len(found[outcome]) for outcome in searches.OUTCOMES}
     return {
         'record': record, 'sites': shown, 'needs': needs, 'total': total, 'checked': checked, 'counts': counts,
+        'answered': sum(counts.values()),
         # Opening Chrome and saving what was found are steps too, and saving can take a while after the last site,
         # so the page names them instead of saying it is still searching.
         'doing': current if running and current and current_site is None else '',
