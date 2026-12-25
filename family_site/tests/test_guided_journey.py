@@ -144,12 +144,12 @@ class SendingJourney(Journey):
         with contextlib.closing(sqlite3.connect(str(self.sim.home / 'site' / 'db.sqlite3'))) as connection, connection:
             yield connection
 
-    def make_job(self, state, step, reason='', log='Step 3 of 3: Writing and sending the first letters\nSent 2 letters.\n', kind='first_letters'):
-        labels = json.dumps(['Saving the details in the letters tool', 'Saving the mailbox password in the Keychain', 'Writing and sending the first letters'])
+    def make_job(self, state, step, reason='', log='Step 3 of 3: Writing and sending the first letters\nSent 2 letters.\n', kind='first_letters',
+                 labels=('Saving the details in the letters tool', 'Saving the mailbox password in the Keychain', 'Writing and sending the first letters')):
         started = (datetime.utcnow() - timedelta(minutes=10)).strftime('%Y-%m-%d %H:%M:%S')
         with self.database() as db:
             cursor = db.execute('insert into portal_job (kind, person_slug, state, log, step, step_count, step_labels, reason, created) '
-                                'values (?, ?, ?, ?, ?, ?, ?, ?, ?)', (kind, self.maria_slug, state, log, step, 3, labels, reason, started))
+                                'values (?, ?, ?, ?, ?, ?, ?, ?, ?)', (kind, self.maria_slug, state, log, step, len(labels), json.dumps(list(labels)), reason, started))
             return cursor.lastrowid
 
     def finish_job(self, job, state, reason=''):
@@ -233,6 +233,18 @@ class SendingJourney(Journey):
         sam.goto(self.sim.base + '/jobs/%d/' % job)
         self.assertIn('Fix what the reason below says, then search again.', sam.inner_text('.stateline'))
         self.assertIn('Chrome would not start', sam.inner_text('.plainbox'))
+
+    def test_a_search_saving_what_it_found_names_that_step_instead_of_still_searching(self):
+        # Intent (the request that the run pages read well, and the walkthrough, which showed Searching for twenty seconds
+        # after the last site): while a search is on a site the page says Searching; once it is saving, it says so.
+        sam = self.sign_in('sam.rivera@example.com')
+        job = self.make_job('running', 2, log='', kind='broker_search', labels=('Opening Chrome on this Mac', 'Spokeo by name', 'Saving what was found'))
+        sam.goto(self.sim.base + '/jobs/%d/' % job)
+        self.assertEqual(sam.inner_text('.stateline strong'), 'Searching.')
+        with self.database() as db:
+            db.execute('update portal_job set step = 3 where id = ?', (job,))
+        sam.reload()
+        self.assertEqual(sam.inner_text('.stateline strong'), 'Saving what was found.')
 
     def test_a_send_the_mailbox_refused_says_why_beside_the_fix_and_try_again(self):
         sam = self.sign_in('sam.rivera@example.com')
