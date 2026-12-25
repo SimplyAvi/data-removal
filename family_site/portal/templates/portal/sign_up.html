@@ -2,16 +2,16 @@
 {% load icons %}
 {% block title %}Sign up · Family removal{% endblock %}
 {% block hero_kicker %}Sign up{% endblock %}
-{% block hero_title %}Start taking your family off the sites that sell them{% endblock %}
-{% block hero_text %}Two short steps: tell us who you are, choose a password and pick a plan, then enter your details. Nothing is charged.{% endblock %}
+{% block hero_title %}Create your family's account{% endblock %}
+{% block hero_text %}Three steps, all today. Your first letters go out the same day. Nothing is charged.{% endblock %}
 {% block content %}
 {% if closed %}
 <div class="card"><h2>Sign up is not open yet</h2><p class="muted">This site has no administrator set up, so it cannot take new people. <a href="{% url 'plans' %}">See plans and prices</a> or <a href="{% url 'account_login' %}">sign in</a>.</p></div>
 {% else %}
-<ol class="stepper" style="grid-template-columns:repeat(2,minmax(0,1fr));max-width:24rem">
-<li class="now"><i>1</i>Your account</li><li><i>2</i>Your details</li></ol>
+<ol class="signup-steps" aria-label="The three steps"><li class="now"><span class="n">1</span><div><b>Your account</b><small>now</small></div></li><li><span class="n">2</span><div><b>Your details</b><small>names and addresses</small></div></li><li><span class="n">3</span><div><b>First letters</b><small>watch them go out</small></div></li></ol>
+<div class="signup-cols">
 <form method="post" class="card" novalidate>{% csrf_token %}
-<h2>Step 1 of 2: who you are, your password and your plan</h2>
+
 {% if form.non_field_errors %}<ul class="messages">{% for error in form.non_field_errors %}<li class="error">{{ error }}</li>{% endfor %}</ul>{% endif %}
 <label for="id_first_name">Your first name</label>
 <input id="id_first_name" name="first_name" type="text" maxlength="40" autocomplete="given-name" value="{{ form.first_name.value|default:'' }}" required>
@@ -39,5 +39,8 @@
 <button type="submit" style="margin-top:1rem">Create my account</button>
 <p class="muted small" style="margin-bottom:0">You pay nothing now. The first payment, if you choose We handle it, would come only after your permission is signed, and the checkout here is a stand-in that charges nothing. Already have an account? <a href="{% url 'account_login' %}">Sign in</a>.</p>
 </form>
+<aside class="card"><h2>What happens next</h2><ol class="next-steps"><li><span class="when">Today</span><i>1</i><div><b>Confirm your email</b><span>One press on the link we mail you.</span></div></li><li><span class="when">Today</span><i>2</i><div><b>Add your details</b><span>Names, past addresses and emails the companies might hold.</span></div></li><li><span class="when">Today</span><i>3</i><div><b>First letters go out</b><span>You watch each one leave.</span></div></li><li><span class="when">45 days</span><i>&#10003;</i><div><b>Answers come in</b><span>Each company moves to In progress, then Deleted.</span></div></li></ol>
+<div class="noteblock"><b>Your password</b><span class="muted">You stay signed in for 14 days on a device. Big changes, such as Stop and delete, ask for it again.</span></div></aside>
+</div>
 {% endif %}
 {% endblock %}

@@ -27,14 +27,14 @@ def rows(person):
     brokers = state.get('brokers') or {}
     found = []
     first = hh.first_name(person['name'])
-    for request in (state.get('requests') or {}).values():
+    for ref, request in (state.get('requests') or {}).items():
         if not isinstance(request, dict):
             continue
         key = request.get('broker', '')
         broker = brokers.get(key) or {}
         chip = chips.chip(chips.letter_chip(request.get('state', ''), request.get('via', '')))
         found.append({
-            'broker': broker.get('name') or key, 'status': WORDS.get(request.get('state'), request.get('state', '')),
+            'ref': ref, 'request': request, 'broker': broker.get('name') or key, 'status': WORDS.get(request.get('state'), request.get('state', '')),
             'sent': _when(request.get('sent_at')), 'sent_at': request.get('sent_at') or 0,
             'to': broker.get('email', ''), 'subject': request.get('subject', ''), 'letter': request.get('body', ''),
             'via_form': request.get('via') == 'form', 'chip': chip,

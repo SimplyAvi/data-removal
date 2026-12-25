@@ -278,6 +278,30 @@ class SendingJourney(Journey):
         self.assertEqual(sam.evaluate("() => getComputedStyle(document.querySelector('.paper')).fontFamily.includes('Georgia')"), True)
         self.assertEqual(self.code_boxes_outside_technical_details(sam), 0)
 
+    def test_the_tracker_groups_companies_by_status_and_each_company_has_its_own_page(self):
+        """Intent (the approved Tracker direction, DAR-88): home shows a count card per person that opens a tracker grouped by
+        status, and each company opens a page with its chip, the date it must answer by, dated history and an About card. Another
+        household's member cannot open it."""
+        sam = self.sign_in('sam.rivera@example.com')
+        self.write_state(request('r1', 'ca-1001', 'sent', 3), request('r3', 'b-old', 'done', 30, log=['2026-12-03  Reply: deleted.']),
+                         request('r4', 'b-zed', 'acknowledged', 20, log=['2026-12-05  Reply: acknowledged.']), request('r5', 'b-form', 'form', via='form'))
+        sam.goto(self.sim.base + '/')
+        self.assertIn('Next date:', sam.inner_text('.datebar'))
+        card = sam.locator('.member:has-text("Maria Rivera")')
+        self.assertIn('1 of 4', card.inner_text())
+        card.locator('a:has-text("tracker")').click()
+        self.assertEqual(sam.locator('.ghead').all_inner_texts()[:4], ['Needs you\n1', 'In progress\n1', 'Requested\n1', 'Deleted\n1'])
+        sam.locator('a.coname:has-text("Old Ledger")').click()
+        body = sam.inner_text('.body')
+        self.assertIn('Deleted', sam.inner_text('.statusline'))
+        self.assertIn('They wrote on December 3 that Maria\'s details are deleted.', sam.inner_text('.hero'))
+        self.assertIn('wrote that Maria\'s details are deleted', sam.inner_text('ol.history'))
+        self.assertIn('About this company', body)
+        self.assertEqual(self.code_boxes_outside_technical_details(sam), 0)
+        outsider = self.sign_in('priya.nair@proton.example')
+        self.assertEqual(outsider.goto(self.sim.base + self.path('tracker/')).status, 404)
+        self.assertEqual(outsider.goto(self.sim.base + sam.url.replace(self.sim.base, '')).status, 404)
+
     def test_a_company_name_opens_its_card_on_hover_and_on_keyboard_focus_on_every_page_that_names_one(self):
         sam = self.sign_in('sam.rivera@example.com')
         self.write_state(request('r1', 'ca-1001', 'sent', 0), request('r2', 'b-form', 'form', via='form'))

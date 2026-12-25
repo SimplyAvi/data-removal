@@ -24,6 +24,7 @@
 
 {% else %}
 <div class="{% if upnext.quiet %}next clear{% else %}next{% endif %}"><span class="art">{% icon upnext.icon %}</span><div class="t"><div class="kicker">{{ upnext.kicker }}</div><h2>{{ upnext.title }}</h2><p>{{ upnext.text }}</p></div>{% if upnext.url %}<a class="button" href="{{ upnext.url }}">{{ upnext.button }}</a>{% endif %}</div>
+{% if next_date %}<div class="datebar"><span class="datetile"><small>{{ next_date.day|date:"M"|upper }}</small><b>{{ next_date.day.day }}</b></span><div><b>Next date: {{ next_date.day|date:"l, F j" }}</b><p>{% for name in next_date.names|slice:":3" %}{{ name }}{% if not forloop.last %}, {% endif %}{% endfor %}{% if next_date.names|length > 3 %} and {{ next_date.names|length|add:"-3" }} more{% endif %} must answer by then. The site reads replies every Monday.</p></div></div>{% endif %}
 <div class="card"><div class="stats">
 <div class="stat"><span class="bub">{% icon 'users' %}</span><div><b>{{ totals.people }}</b><span>{% if role == 'administrator' %}{% if totals.people == 1 %}person{% else %}people{% endif %} in {{ houses|length }} household{{ houses|length|pluralize }}{% else %}{% if totals.people == 1 %}person{% else %}people{% endif %} in your household{% endif %}</span></div></div>
 <div class="stat"><span class="bub teal">{% icon 'search' %}</span><div><b>{{ totals.found }}</b><span>listing{{ totals.found|pluralize }} found</span></div></div>
@@ -52,27 +53,7 @@
 </div></div>
 {% endif %}
 
-<section class="how" id="how"><h2>How it works</h2>
-<input type="radio" name="how" id="how-1" checked><input type="radio" name="how" id="how-2"><input type="radio" name="how" id="how-3"><input type="radio" name="how" id="how-4">
-<div class="tabs">
-<label class="tab" for="how-1"><span class="num">1</span><b>Find</b><span>{{ explainer.found }} listing{{ explainer.found|pluralize }} found</span></label>
-<label class="tab" for="how-2"><span class="num">2</span><b>Ask</b><span>{{ explainer.sent }} letter{{ explainer.sent|pluralize }} sent</span></label>
-<label class="tab" for="how-3"><span class="num">3</span><b>Check</b><span>{{ explainer.gone }} listing{{ explainer.gone|pluralize }} gone</span></label>
-<label class="tab" for="how-4"><span class="num">4</span><b>Stop</b><span>{{ explainer.steps_done }} step{{ explainer.steps_done|pluralize }} done</span></label>
-</div>
-<div class="panel" id="panel-1"><p style="margin-top:0"><strong>Find.</strong> Each person's page has Search the brokers. A Chrome window on this Mac looks them up on {{ explainer.sites }} people-search sites, the way you would, and saves a picture and a copy of every page it sees.</p>
-<p>For your family: {{ explainer.searched }} of {{ explainer.people }} {% if explainer.people == 1 %}person{% else %}people{% endif %} searched so far, {{ explainer.found }} listing{{ explainer.found|pluralize }} found.</p>
-{% if explainer.find_next %}<p class="muted">Next to search: {% for item in explainer.find_next %}<a href="{{ item.url }}">{{ item.name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}.</p>{% endif %}</div>
-<div class="panel" id="panel-2"><p style="margin-top:0"><strong>Ask.</strong> The letters tool writes a real deletion and opt-out letter in each person's name, quoting the law where they live, and sends it from your own mailbox. When a broker answers, the site reads the reply and says what it means.</p>
-<p>For your family: {{ explainer.sent }} letter{{ explainer.sent|pluralize }} sent, {{ explainer.said_deleted }} broker{{ explainer.said_deleted|pluralize }} said they deleted.</p>
-{% if explainer.ask_next %}<p class="muted">Letters not started for: {% for item in explainer.ask_next %}<a href="{{ item.url }}">{{ item.name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}.</p>{% endif %}</div>
-<div class="panel" id="panel-3"><p style="margin-top:0"><strong>Check.</strong> A broker saying deleted is not proof. Thirty days after a removal goes out, the site searches that site again. Gone means a saved page shows the listing is no longer there. Still listed means the removal goes out again, up to two more times.</p>
-<p>For your family: {{ explainer.gone }} gone with proof, {{ explainer.waiting_check }} waiting for their recheck, {{ explainer.still }} still listed.</p>
-{% if explainer.check_next %}<p class="muted">Rechecks pending for: {% for item in explainer.check_next %}<a href="{{ item.url }}">{{ item.name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}.</p>{% endif %}</div>
-<div class="panel" id="panel-4"><p style="margin-top:0"><strong>Stop.</strong> Each person gets a checklist of about 28 steps: the Do Not Call list, their carrier's spam blocker, prescreened credit offers, catalogs and more. Each step says what it stops, what it costs and who does it.</p>
-<p>For your family: {{ explainer.steps_done }} step{{ explainer.steps_done|pluralize }} done.</p>
-{% if explainer.stop_next %}<p class="muted">Steps left for: {% for item in explainer.stop_next %}<a href="{{ item.url }}">{{ item.name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}.</p>{% endif %}</div>
-</section>
+
 
 <section><h2>Needs you</h2>
 {% if needs %}<ul class="needs">{% for item in needs %}<li><span class="av {{ item.hue }}">{{ item.initials }}</span><div>
@@ -100,6 +81,10 @@
 <br><span class="muted">This household has not shared its details with you.</span>{% endif %}</div></div>
 {% if row.detail %}<span class="pill {% if row.needs %}warn{% elif row.person.signed_on or row.alone %}{% if not row.person.withdrawn %}ok{% endif %}{% endif %}">{% if row.person.role == 'captain' %}you, who run this site{% elif row.person.withdrawn %}withdrew on {{ row.person.withdrawn|plain_date }}{% elif row.person.renamed %}name changed, waiting to sign again{% elif row.alone %}asks for themselves{% elif row.again %}signed {{ row.person.signed_on|plain_date }}, brokers only{% elif row.person.signed_on %}signed {{ row.person.signed_on|plain_date }}{% else %}waiting for approval{% endif %}</span>{% endif %}</div>
 {% if row.paused %}<p class="muted" style="margin:.4rem 0 0"><span class="pill warn">paused</span> Nothing runs for this household.</p>{% endif %}
+{% if row.tally.total %}<div class="tally3"><p class="bigcount"><b>{{ row.tally.deleted }} of {{ row.tally.total }}</b> companies say deleted</p>
+<ol class="path3" aria-label="Where the {{ row.tally.total }} companies stand"><li><i class="req">{{ row.tally.requested }}</i>Requested</li><li><i class="prog">{{ row.tally.progress }}</i>In progress</li><li><i class="ok">{{ row.tally.deleted }}</i>Deleted</li></ol>
+{% if row.tally.needs %}<p class="needsline"><b>{{ row.tally.needs }} need{{ row.tally.needs|pluralize:"s," }} you.</b> They take requests only through their own form or need a decision.</p>{% endif %}
+<a class="more-link" href="{% url 'tracker' row.person.slug %}">Open {{ row.first }}'s tracker ›</a></div>{% endif %}
 <ol class="track" aria-label="Where {% if row.detail %}{{ row.person.name }}{% else %}this household{% endif %} stands">{% for name, state in row.track %}<li class="{{ state }}">{% if state == 'done' %}✓ {% endif %}{{ name }}</li>{% endfor %}</ol>
 {% if row.forms or row.new_letters %}<p class="muted" style="margin:.6rem 0 0">{% if row.forms %}<a href="{% url 'forms' row.person.slug %}">{{ row.forms }} form{{ row.forms|pluralize }} to fill in</a>{% endif %}{% if row.forms and row.new_letters %} · {% endif %}{% if row.new_letters %}<a href="{% url 'person' row.person.slug %}#new-letters">{{ row.new_letters }} new letter{{ row.new_letters|pluralize }} wait{{ row.new_letters|pluralize:'s,' }} for your answer</a>{% endif %}</p>{% endif %}
 </div>
@@ -107,6 +92,27 @@
 </div>
 {% if relative_form %}<a class="button" href="{% url 'add_relative' %}">Add a relative</a>{% endif %}</section>
 
+<section class="how" id="how"><h2>How it works</h2>
+<input type="radio" name="how" id="how-1" checked><input type="radio" name="how" id="how-2"><input type="radio" name="how" id="how-3"><input type="radio" name="how" id="how-4">
+<div class="tabs">
+<label class="tab" for="how-1"><span class="num">1</span><b>Find</b><span>{{ explainer.found }} listing{{ explainer.found|pluralize }} found</span></label>
+<label class="tab" for="how-2"><span class="num">2</span><b>Ask</b><span>{{ explainer.sent }} letter{{ explainer.sent|pluralize }} sent</span></label>
+<label class="tab" for="how-3"><span class="num">3</span><b>Check</b><span>{{ explainer.gone }} listing{{ explainer.gone|pluralize }} gone</span></label>
+<label class="tab" for="how-4"><span class="num">4</span><b>Stop</b><span>{{ explainer.steps_done }} step{{ explainer.steps_done|pluralize }} done</span></label>
+</div>
+<div class="panel" id="panel-1"><p style="margin-top:0"><strong>Find.</strong> Each person's page has Search the brokers. A Chrome window on this Mac looks them up on {{ explainer.sites }} people-search sites, the way you would, and saves a picture and a copy of every page it sees.</p>
+<p>For your family: {{ explainer.searched }} of {{ explainer.people }} {% if explainer.people == 1 %}person{% else %}people{% endif %} searched so far, {{ explainer.found }} listing{{ explainer.found|pluralize }} found.</p>
+{% if explainer.find_next %}<p class="muted">Next to search: {% for item in explainer.find_next %}<a href="{{ item.url }}">{{ item.name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}.</p>{% endif %}</div>
+<div class="panel" id="panel-2"><p style="margin-top:0"><strong>Ask.</strong> The letters tool writes a real deletion and opt-out letter in each person's name, quoting the law where they live, and sends it from your own mailbox. When a broker answers, the site reads the reply and says what it means.</p>
+<p>For your family: {{ explainer.sent }} letter{{ explainer.sent|pluralize }} sent, {{ explainer.said_deleted }} broker{{ explainer.said_deleted|pluralize }} said they deleted.</p>
+{% if explainer.ask_next %}<p class="muted">Letters not started for: {% for item in explainer.ask_next %}<a href="{{ item.url }}">{{ item.name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}.</p>{% endif %}</div>
+<div class="panel" id="panel-3"><p style="margin-top:0"><strong>Check.</strong> A broker saying deleted is not proof. Thirty days after a removal goes out, the site searches that site again. Gone means a saved page shows the listing is no longer there. Still listed means the removal goes out again, up to two more times.</p>
+<p>For your family: {{ explainer.gone }} gone with proof, {{ explainer.waiting_check }} waiting for their recheck, {{ explainer.still }} still listed.</p>
+{% if explainer.check_next %}<p class="muted">Rechecks pending for: {% for item in explainer.check_next %}<a href="{{ item.url }}">{{ item.name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}.</p>{% endif %}</div>
+<div class="panel" id="panel-4"><p style="margin-top:0"><strong>Stop.</strong> Each person gets a checklist of about 28 steps: the Do Not Call list, their carrier's spam blocker, prescreened credit offers, catalogs and more. Each step says what it stops, what it costs and who does it.</p>
+<p>For your family: {{ explainer.steps_done }} step{{ explainer.steps_done|pluralize }} done.</p>
+{% if explainer.stop_next %}<p class="muted">Steps left for: {% for item in explainer.stop_next %}<a href="{{ item.url }}">{{ item.name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}.</p>{% endif %}</div>
+</section>
 {% if member_form %}
 <section><h2>Invite a member</h2>
 <form method="post" action="{% url 'invite_member' %}" class="card"><p class="muted" style="margin-top:0">A member can add relatives and invite them to view their own results.</p>{% csrf_token %}{{ member_form.as_p }}<button type="submit">Send invitation</button></form>

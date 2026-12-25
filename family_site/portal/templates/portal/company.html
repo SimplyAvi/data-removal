@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% load icons %}
+{% block title %}{{ item.name }} · Family removal{% endblock %}
+{% block hero_kicker %}Request for {{ person.name }}{% endblock %}
+{% block hero_title %}{{ item.name }}{% endblock %}
+{% block hero_text %}{{ item.sentence }}{% endblock %}
+{% block content %}
+<p class="back muted"><a href="{% url 'tracker' person.slug %}">‹ {{ first }}'s companies</a></p>
+<div class="cols">
+<div class="card"><div class="statusline"><span class="chip {{ item.chip.tone }}">{{ item.chip.words }}</span>{% if page.answer_by %}<b>{{ page.answer_by }}</b>{% elif item.when.when %}<b>{{ item.when.when }} {{ item.when.label }}</b>{% endif %}</div>
+<ol class="path {{ item.chip.tone }}" aria-label="Where this request stands">{% for name, day in page.steps %}<li class="{% if forloop.counter <= item.chip.steps %}on{% endif %}{% if forloop.counter == item.chip.steps %} here{% endif %}"><i></i><b>{{ name }}</b><small>{{ day }}</small></li>{% endfor %}</ol>
+<h2>What happened</h2>
+{% if page.events %}<ol class="history">{% for event in page.events %}<li class="{{ event.tone }}"><span class="day">{{ event.day }}</span><i aria-hidden="true"></i><div><b>{{ event.title }}</b>{% if event.text %}<p>{{ event.text }}{% if event.link %} <a href="{{ event.link.1 }}"{% if event.link.1|slice:":4" == 'http' %} target="_blank" rel="noopener noreferrer"{% endif %}>{{ event.link.0 }}</a>{% endif %}</p>{% elif event.link %}<p><a href="{{ event.link.1 }}">{{ event.link.0 }}</a></p>{% endif %}</div></li>{% endfor %}</ol>
+{% else %}<p class="muted">Nothing has happened yet.</p>{% endif %}
+{% if item.chip.key == 'needs' and item.kind == 'letter' %}<p><a class="button" href="{% url 'forms' person.slug %}">Open the forms page</a></p>{% endif %}
+</div>
+<div class="card about"><h2>About this company</h2>
+<p class="co-title">{{ company.name }}</p>
+{% if company.based %}<p class="muted">{{ company.based }}{% if company.registry %} · on California's data broker registry{% endif %}</p>{% endif %}
+{% if company.does %}<div class="co-does"><i>What they do</i>{{ company.does }}</div>{% endif %}
+{% if company.registry.asked %}<div class="facts"><div><b>{{ company.registry.asked }}</b><span>deletion requests in 2024</span></div><div><b>{% widthratio company.registry.whole company.registry.asked 100 %}%</b><span>done in full</span></div>{% if company.registry.median_days is not None %}<div><b>{{ company.registry.median_days }} day{{ company.registry.median_days|pluralize }}</b><span>typical answer</span></div>{% endif %}</div>{% endif %}
+{% if company.others %}<p class="muted small">Also called {{ company.others|join:", " }}.</p>{% endif %}
+{% if company.website or company.privacy %}<p class="co-links">{% if company.website %}<a href="{{ company.website }}" target="_blank" rel="noopener noreferrer">{{ company.host }} ↗</a>{% endif %}{% if company.privacy %}<a href="{{ company.privacy }}" target="_blank" rel="noopener noreferrer">Privacy choices ↗</a>{% endif %}</p>{% endif %}
+<p class="muted small">{% if company.registry %}From California's data broker registry and the company's own pages.{% else %}Not on California's data broker registry, so the state has nothing more on it.{% endif %}</p></div>
+</div>
+{% endblock %}

@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}{{ first }}'s tracker · Family removal{% endblock %}
+{% block hero_kicker %}{{ person.name }} · Tracker{% endblock %}
+{% block hero_title %}{% if counts.total %}{{ counts.total }} compan{{ counts.total|pluralize:"y,ies" }}, {{ counts.deleted }} deleted so far{% else %}No company has been asked yet{% endif %}{% endblock %}
+{% block hero_text %}Each row is one request, with its latest event and the date the company must answer by. Press a company's name to read its whole history.{% endblock %}
+{% block content %}
+{% for group in groups %}<section class="tgroup"><h2 class="ghead"><span class="dot {{ group.chip.tone }}"></span>{{ group.chip.words }} <span class="count">{{ group.items|length }}</span></h2>
+<div class="card flush"><ul class="cos">{% for item in group.items %}<li class="c-{{ group.chip.key }}"><span class="ini" aria-hidden="true">{{ item.name|slice:":1" }}</span><div class="who2"><a class="coname" href="{{ item.url }}"><strong>{{ item.name }}</strong></a>{% if item.company.does %}<small class="kind">{{ item.company.does }}</small>{% endif %}<p>{{ item.sentence }}</p></div>{% include "portal/_track.html" with chip=group.chip when=item.when %}</li>{% endfor %}</ul></div></section>
+{% empty %}<div class="card"><p>Nothing has been sent for {{ first }} yet. Once letters go out, every company appears here with where it stands.</p></div>{% endfor %}
+<p class="back muted"><a href="{% url 'person' person.slug %}">‹ {{ first }}'s steps</a> · <a href="{% url 'history' person.slug %}">What was sent</a> · <a href="{% url 'searches' person.slug %}">Every broker search</a></p>
+{% endblock %}
