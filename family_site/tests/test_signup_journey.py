@@ -54,7 +54,7 @@ class SignUpJourney(Journey):
         self.shot(page, '1-front-page')
         page.click('header.ptop a.button:has-text("Sign up")')
         self.assertIn('/sign-up/', page.url)
-        self.assertIn('Step 1 of 2', page.inner_text('form'))
+        self.assertIn('Your account\nnow', page.inner_text('.signup-steps'))  # the approved sign-up drawing: three steps, the first is now
 
         # The agreement is listed and its box starts unticked; without the tick the site makes no account.
         self.assertGreaterEqual(page.locator('ol.agree li').count(), 4)

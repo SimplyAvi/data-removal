@@ -26,7 +26,8 @@ class PublicPages(SiteCase):
         for path, heading in (('/about/', 'Take your family off the sites that sell them'), ('/plans/', 'Plans and prices'), ('/sign-in/', 'Welcome back')):
             page = self.client.get(path).content.decode()
             self.assertIn('<header class="ptop">', page, path)
-            self.assertIn('class="hero', page, path)
+            # The sign-in page carries its own heading inside its card, as the approved drawing shows.
+            self.assertIn('class="card auth"' if path == '/sign-in/' else 'class="hero', page, path)
             self.assertIn(heading, page, path)
             for link in ('What this is', 'How it works', 'Plans and prices', 'Privacy'):
                 self.assertIn(link, page, path)
