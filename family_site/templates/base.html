@@ -336,6 +336,9 @@
   ol.feed { list-style: none; margin: 0; padding: 0; } ol.feed li { display: grid; grid-template-columns: 2.4rem minmax(0, 1fr) auto; gap: .8rem; padding: .8rem 0; border-top: 1px solid var(--line); align-items: start; } ol.feed li:first-child { border-top: 0; }
   ol.feed .fi { width: 2.4rem; height: 2.4rem; border-radius: 50%; background: var(--accent-bg); color: var(--accent); display: flex; align-items: center; justify-content: center; } ol.feed .at { color: var(--muted); font-size: .85rem; } ol.feed p { margin: .1rem 0 0; }
 
+  /* A script-free tick: the field's own minlength or email type decides :valid, so the line under it turns green with no script. */
+  .rule { color: var(--muted); padding-left: 1.4rem; position: relative; } .rule::before { content: "\25CB"; position: absolute; left: 0; } input:valid + .rule { color: var(--ok); font-weight: 600; } input:valid + .rule::before { content: "\2713"; }
+
   @media (max-width: 62rem) { .signup-cols { grid-template-columns: minmax(0, 1fr); } .signup-steps { grid-template-columns: minmax(0, 1fr); } }
 
   @media (max-width: 62rem) { .stats, .grid4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cols, .pub .hero.big, .grid3 { grid-template-columns: minmax(0, 1fr); } .how .tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
