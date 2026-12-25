@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}Not found · Family removal{% endblock %}
+{% block hero_kicker %}Not found{% endblock %}
+{% block hero_title %}This page is not here{% endblock %}
+{% block hero_text %}The link may be old or mistyped, or the page may belong to a household your account cannot open.{% endblock %}
+{% block content %}
+<div class="card">{% if user.is_authenticated %}<p style="margin-top:0">Start again from your home page.</p><a class="button" href="{% url 'index' %}">Open my home</a>{% else %}<p style="margin-top:0">Start again from the front page, or sign in to reach your household.</p><a class="button" href="{% url 'welcome' %}">What this site is</a> <a class="button plain" href="{% url 'account_login' %}">Sign in</a>{% endif %}</div>
+{% endblock %}
