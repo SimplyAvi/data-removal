@@ -302,6 +302,30 @@ class SendingJourney(Journey):
         self.assertEqual(outsider.goto(self.sim.base + self.path('tracker/')).status, 404)
         self.assertEqual(outsider.goto(self.sim.base + sam.url.replace(self.sim.base, '')).status, 404)
 
+    def test_the_next_date_skips_a_missed_deadline_and_the_company_history_reads_in_plain_words_with_one_sent_day(self):
+        """Intent (review of the tracker: the banner must be true, no computer text, one day for one send): a request whose answer date
+        has passed is not the next date; a form recorded as submitted reads as a form, with no tool lines or ISO dates; the hero, the
+        path and the history give the same sent day."""
+        sam = self.sign_in('sam.rivera@example.com')
+        day = (date.today() - timedelta(days=2)).isoformat()
+        self.write_state(request('r1', 'b-zed', 'sent', 60), request('r2', 'ca-1001', 'sent', 3),
+                         request('r3', 'b-form', 'sent', 2, via='form', log=[day + '  Form submitted. They have until 2027-02-07.', day + '  Kept as no_record: a later reply read as deleted changes nothing.',
+                                                                               day + '  Answer written (use_form).']))
+        sam.goto(self.sim.base + '/')
+        banner = sam.inner_text('.datebar')
+        self.assertIn('Swarm Holdings', banner)
+        self.assertNotIn('Zed Records', banner, 'its answer date passed 15 days ago')
+        sam.goto(self.sim.base + self.path('company/letter/r3/'))
+        history = sam.inner_text('ol.history')
+        self.assertIn('Form submitted for Maria', history)
+        self.assertIn('The site answered for Maria', history)
+        for raw in ('Kept as', 'They have until', 'no_record', 'use_form', '2027-02-07'):
+            self.assertNotIn(raw, sam.inner_text('.body'))
+        self.assertIsNone(ISO_DATE.search(sam.inner_text('.body')))
+        sent_day = (date.today() - timedelta(days=2)).strftime('%b ') + str((date.today() - timedelta(days=2)).day)
+        self.assertEqual(sam.locator('ol.path li').first.locator('small').inner_text(), sent_day)
+        self.assertIn(sent_day, sam.locator('ol.history li.sent .day').inner_text())
+
     def test_activity_reads_as_days_and_forms_text_sits_on_paper(self):
         """Intent (the approved plan, piece 2, and the captain's complaint that the site reads like computer text): Activity is a
         day-by-day timeline with an icon per line, and the form text to paste is shown on paper, not in a code box."""

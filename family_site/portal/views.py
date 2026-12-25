@@ -142,7 +142,7 @@ def index(request):
         'weekly': _weekly_view(rows) if role == Profile.ADMINISTRATOR else None,
     }
     if context['weekly'] is not None:
-        context['weekly'] = dict(context['weekly'], people=len(rows))
+        context['weekly'] = dict(context['weekly'], **weekly.covered(household.load()[0], context['weekly'].get('last')))
     weekly_state = context['weekly']
     pending = homes.pending_helpers() if role == Profile.ADMINISTRATOR else 0
     context.update({
