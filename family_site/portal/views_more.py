@@ -10,7 +10,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 
 from family import household, schedule, upstream
 
-from . import accounts, activity, approvals, company_forms, forms, hh, history, tracker, jobs, mail, names, new_letters, policy, sending, setup, weekly
+from . import accounts, activity, approvals, company_forms, forms, hh, history, tracker, jobs, mail, names, new_letters, policy, search_board, sending, setup, weekly
 from .models import Contact, Job, Profile
 from .views import _person_or_404, _managed
 
@@ -66,6 +66,8 @@ def job_page(request, job_id):
     answered = job.kind == 'new_letters' and job.state == 'failed' and new_letters.answered(person)
     context = {'job': job, 'person': person, 'forms_waiting': forms_waiting, 'first': first, 'answered': answered,
                'steps': sending.steps(job), 'lines': sending.lines(job)}
+    if job.kind == 'broker_search':
+        context['board'] = search_board.board(job)
     if job.kind in sending.LETTER_KINDS:
         context['letters'] = sending.letters(person, job, first)
         if job.state == 'done':

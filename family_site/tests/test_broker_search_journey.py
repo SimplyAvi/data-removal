@@ -31,7 +31,9 @@ class BrokerSearchJourney(Journey):
         self.wait_for(sam, CHECK_NOTE)
         self.brokers.answer_check()
         self.wait_for(sam, 'Finished.')
-        self.assertIn('TruePeopleSearch: thank you, the check was answered.', sam.inner_text('body'))
+        # Each site is one tile; the one that asked for a person check says how the check ended.
+        self.assertIn('Thank you, the check was answered.', sam.inner_text('.board .site:has-text("TruePeopleSearch")'))
+        self.assertEqual(sam.locator('.board .site').count(), 8)
         # The notification is sent just after the page's line, so it is read once the search is over.
         self.assertIn(CHECK_NOTE, self.notes.read_text())
         sam.click('text=See what each site lists')
