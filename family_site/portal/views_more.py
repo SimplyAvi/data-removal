@@ -10,7 +10,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 
 from family import household, schedule, upstream
 
-from . import accounts, activity, approvals, company_forms, forms, hh, history, jobs, mail, names, new_letters, policy, sending, setup, weekly
+from . import accounts, activity, approvals, company_forms, forms, hh, history, tracker, jobs, mail, names, new_letters, policy, sending, setup, weekly
 from .models import Contact, Job, Profile
 from .views import _person_or_404, _managed
 
@@ -263,6 +263,22 @@ def history_page(request, slug):
     rows = history.rows(person)
     return render(request, 'portal/history.html', {'person': person, 'rows': rows, 'stops': stops, 'summary': history.summary(rows),
                                                    'first': hh.first_name(person['name'])})
+
+
+@policy.guard('person_read')
+def tracker_page(request, slug):
+    person, _agent = _person_or_404(request, slug)
+    found = tracker.items(person)
+    return render(request, 'portal/tracker.html', {'person': person, 'first': hh.first_name(person['name']), 'groups': tracker.groups(found), 'counts': tracker.counts(found)})
+
+
+@policy.guard('person_read')
+def company_page(request, slug, kind, key):
+    person, _agent = _person_or_404(request, slug)
+    page = tracker.company_page(person, kind, key) if kind in ('letter', 'listing') else None
+    if page is None:
+        raise Http404()
+    return render(request, 'portal/company.html', {'person': person, 'first': page['first'], 'page': page, 'item': page['item'], 'company': page['item']['company']})
 
 
 @policy.guard('mailbox')

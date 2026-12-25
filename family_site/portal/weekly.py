@@ -11,7 +11,7 @@ from pathlib import Path
 
 from django.utils import timezone
 
-from family import schedule
+from family import household, priority, report, schedule
 
 # Enough for the last run of a household of a few people; the log keeps every run, appended.
 PRINTED_LINES = 60
@@ -54,3 +54,32 @@ def status():
     last = datetime.datetime.fromtimestamp(max(written), datetime.timezone.utc) if written else None
     return {'state': state, 'next': upcoming, 'last': last,
             'printed': _tail(printed) if printed else '', 'problems': _tail(problems) if problems else ''}
+
+
+# A run takes minutes; its log is last written when it ends, so a send stamped within this long before then belongs to it.
+RUN_WINDOW = datetime.timedelta(hours=6)
+
+
+def covered(data, last):
+    """What the weekly run covers and what its last run did: the people household.eligible returns (the run's own list), the pace
+    it passes to the letters tool, and the letters and reminders stamped inside the last run's window, with the people they went for."""
+    people = household.eligible(data)
+    found = {'people': len(people), 'pace': priority.pace_limit(data), 'sent': None}
+    if last is None:
+        return found
+    start, end = (last - RUN_WINDOW).timestamp(), last.timestamp() + 60
+    letters = reminders = 0
+    served = set()
+    for person in people:
+        state = report.load_state(person)
+        waiting = {item.get('ref') for item in state.get('mail') or [] if isinstance(item, dict) and item.get('label') == 'reminder'}
+        for request in (state.get('requests') or {}).values():
+            if not isinstance(request, dict):
+                continue
+            # The tool stamps 'reminded' also when the reminder only waits on the forms page or in the unsent mail queue; neither went out.
+            went = request.get('state') != 'form' and request.get('ref') not in waiting
+            first, again = start <= (request.get('sent_at') or 0) <= end, went and start <= (request.get('reminded') or 0) <= end
+            letters, reminders = letters + first, reminders + again
+            if first or again:
+                served.add(person['slug'])
+    return dict(found, sent={'letters': letters, 'reminders': reminders, 'people': len(served)})

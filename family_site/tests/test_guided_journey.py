@@ -112,7 +112,7 @@ class GuidedJourney(Journey):
         self.assertIn('you, who run this site', text)
         self.assertNotIn('operator', text.lower())
         self.assertIn('Weekly run', text)
-        self.assertIn('The weekly run is off.', avery.inner_text('#weekly-run'))
+        self.assertRegex(avery.inner_text('#weekly-run'), r'The weekly run is off\. No new letters or reminders go out and no replies are read for the \d+ people it covers\. Once on, it runs every Monday at 9:00 AM\.')
         self.assertIsNone(ISO_DATE.search(text))
         self.assertGreaterEqual(avery.locator('.member').count(), 10)
 
@@ -277,6 +277,79 @@ class SendingJourney(Journey):
         self.assertIn('Please delete everything about Maria Rivera.', sam.inner_text('li.r:has-text("Old Ledger") .paper'))
         self.assertEqual(sam.evaluate("() => getComputedStyle(document.querySelector('.paper')).fontFamily.includes('Georgia')"), True)
         self.assertEqual(self.code_boxes_outside_technical_details(sam), 0)
+
+    def test_the_tracker_groups_companies_by_status_and_each_company_has_its_own_page(self):
+        """Intent (the approved Tracker direction, DAR-88): home shows a count card per person that opens a tracker grouped by
+        status, and each company opens a page with its chip, the date it must answer by, dated history and an About card. Another
+        household's member cannot open it."""
+        sam = self.sign_in('sam.rivera@example.com')
+        self.write_state(request('r1', 'ca-1001', 'sent', 3), request('r3', 'b-old', 'done', 30, log=['2026-12-03  Reply: deleted.']),
+                         request('r4', 'b-zed', 'acknowledged', 20, log=['2026-12-05  Reply: acknowledged.']), request('r5', 'b-form', 'form', via='form'))
+        sam.goto(self.sim.base + '/')
+        self.assertIn('Next date:', sam.inner_text('.datebar'))
+        card = sam.locator('.member:has-text("Maria Rivera")')
+        self.assertIn('1 of 4', card.inner_text())
+        card.locator('a:has-text("tracker")').click()
+        self.assertEqual(sam.locator('.ghead').all_inner_texts()[:4], ['Needs you\n1', 'In progress\n1', 'Requested\n1', 'Deleted\n1'])
+        sam.locator('a.coname:has-text("Old Ledger")').click()
+        body = sam.inner_text('.body')
+        self.assertIn('Deleted', sam.inner_text('.statusline'))
+        self.assertIn('They wrote on December 3 that Maria\'s details are deleted.', sam.inner_text('.hero'))
+        self.assertIn('wrote that Maria\'s details are deleted', sam.inner_text('ol.history'))
+        self.assertIn('About this company', body)
+        self.assertEqual(self.code_boxes_outside_technical_details(sam), 0)
+        outsider = self.sign_in('priya.nair@proton.example')
+        self.assertEqual(outsider.goto(self.sim.base + self.path('tracker/')).status, 404)
+        self.assertEqual(outsider.goto(self.sim.base + sam.url.replace(self.sim.base, '')).status, 404)
+
+    def test_the_next_date_skips_a_missed_deadline_and_the_company_history_reads_in_plain_words_with_one_sent_day(self):
+        """Intent (review of the tracker: the banner must be true, no computer text, one day for one send): a request whose answer date
+        has passed is not the next date; a form recorded as submitted reads as a form, with no tool lines or ISO dates; the hero, the
+        path and the history give the same sent day."""
+        sam = self.sign_in('sam.rivera@example.com')
+        day = (date.today() - timedelta(days=1)).isoformat()  # the tool stamps an evening send with the next UTC day
+        self.write_state(request('r1', 'b-zed', 'sent', 60), request('r2', 'ca-1001', 'sent', 3),
+                         request('r3', 'b-form', 'sent', 2, via='form', log=[day + '  Form submitted. They have until 2027-02-07.', day + '  Kept as no_record: a later reply read as deleted changes nothing.',
+                                                                               day + '  Answer written (use_form).']))
+        sam.goto(self.sim.base + '/')
+        banner = sam.inner_text('.datebar')
+        self.assertIn('Swarm Holdings', banner)
+        self.assertNotIn('Zed Records', banner, 'its answer date passed 15 days ago')
+        sam.goto(self.sim.base + self.path('company/letter/r3/'))
+        history = sam.inner_text('ol.history')
+        self.assertIn('Form submitted for Maria', history)
+        self.assertIn('The site answered for Maria', history)
+        for raw in ('Kept as', 'They have until', 'no_record', 'use_form', '2027-02-07'):
+            self.assertNotIn(raw, sam.inner_text('.body'))
+        self.assertIsNone(ISO_DATE.search(sam.inner_text('.body')))
+        sent_day = (date.today() - timedelta(days=2)).strftime('%b ') + str((date.today() - timedelta(days=2)).day)
+        self.assertEqual(sam.locator('ol.path li').first.locator('small').inner_text(), sent_day)
+        self.assertIn(sent_day, sam.locator('ol.history li.sent .day').inner_text())
+        log_day = (date.today() - timedelta(days=1)).strftime('%b ') + str((date.today() - timedelta(days=1)).day)
+        self.assertNotIn(log_day, sam.locator('ol.history li.sent .day').inner_text(), 'the sent day comes from sent_at, not the tool\'s UTC log line')
+        with self.database() as db:
+            db.execute('insert into portal_removal (person_slug, site_key, site_name, route, state, found_on, found_search, listing_url, sends, sent_on, recheck_on, '
+                       'tried_on, gone_on, gone_search, last_search, detail, created) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?, datetime(?))',
+                       (self.maria_slug, 'spokeo', 'Spokeo', 'letter', 'sent', date.today().isoformat(), '', '', 1, date.today().isoformat(),
+                        (date.today() + timedelta(days=9)).isoformat(), '', '', '', 'now'))
+        sam.goto(self.sim.base + self.path('company/listing/spokeo/'))
+        listing = sam.inner_text('ol.history')
+        self.assertIn('Next search', listing)
+        self.assertNotIn('The deadline', listing)
+
+    def test_activity_reads_as_days_and_forms_text_sits_on_paper(self):
+        """Intent (the approved plan, piece 2, and the captain's complaint that the site reads like computer text): Activity is a
+        day-by-day timeline with an icon per line, and the form text to paste is shown on paper, not in a code box."""
+        sam = self.sign_in('sam.rivera@example.com')
+        sam.goto(self.sim.base + '/activity/')
+        self.assertGreaterEqual(sam.locator('section.day').count(), 1)
+        self.assertGreaterEqual(sam.locator('ol.feed .fi svg').count(), 1)
+        self.assertRegex(sam.inner_text('section.day h2'), r'^(Today · |Yesterday · )?\w+day, \w+ \d+$')
+        self.write_state(request('r5', 'b-form', 'form', via='form'))
+        sam.goto(self.sim.base + self.path('forms/'))
+        self.assertEqual(sam.locator('pre').count(), 0)
+        self.assertEqual(sam.locator('details.paste .paper').count(), 1)
+        self.assertEqual(sam.evaluate("() => getComputedStyle(document.querySelector('details.paste .paper')).fontFamily.includes('Georgia')"), True)
 
     def test_a_company_name_opens_its_card_on_hover_and_on_keyboard_focus_on_every_page_that_names_one(self):
         sam = self.sign_in('sam.rivera@example.com')

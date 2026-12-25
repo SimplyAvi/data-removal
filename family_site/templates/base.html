@@ -288,6 +288,59 @@
   .co-reg { display: grid; gap: .25rem; border-top: 1px solid var(--line); padding-top: .5rem; } .co-reg em { font-style: normal; font-weight: 800; font-size: .78rem; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
   details.tech { margin-top: .4rem; } details.tech > summary { color: var(--muted); font-size: .9rem; } details.tech pre.log { font-size: .8rem; max-height: 24rem; }
 
+  /* Tracker rows grouped by status, and a company's own page: status line, three-dot path, dated history, About card. */
+  .ghead { display: flex; align-items: center; gap: .55rem; margin: .8rem 0 .55rem; font-size: 1.05rem; } .ghead .count { color: var(--muted); font-weight: 600; }
+  .dot { width: .8rem; height: .8rem; border-radius: 50%; background: var(--d-idle); } .dot.req { background: var(--d-req); } .dot.prog { background: var(--d-prog); } .dot.ok { background: var(--d-ok); } .dot.ask { background: var(--d-needs); }
+  .card.flush { padding: .2rem 1.3rem; } .card.flush ul.cos { margin: 0; }
+  a.coname { color: var(--ink); text-decoration: none; border-bottom: 2px dotted var(--ghost); } a.coname:hover, a.coname:focus-visible { border-bottom-color: var(--accent); color: var(--accent); }
+  .who2 small.kind { display: block; color: var(--muted); font-size: .85rem; }
+  .statusline { display: flex; align-items: center; gap: .9rem; flex-wrap: wrap; margin-bottom: 1.1rem; }
+  ol.path { list-style: none; margin: 0 0 1.4rem; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  ol.path li { position: relative; padding-top: 1.5rem; } ol.path li i { position: absolute; top: 0; left: 0; width: 1.25rem; height: 1.25rem; border-radius: 50%; background: var(--card); box-shadow: inset 0 0 0 3px var(--d-idle); z-index: 1; }
+  ol.path li::before { content: ""; position: absolute; top: .55rem; left: 0; right: 0; height: 4px; background: var(--d-idle); } ol.path li:last-child::before { right: auto; width: 0; }
+  ol.path b, ol.path small { display: block; } ol.path small { color: var(--muted); font-size: .85rem; }
+  ol.path li.on i { background: var(--d-req); box-shadow: none; } ol.path li.on::before { background: var(--d-req); } ol.path li.on:last-child::before { background: var(--d-idle); }
+  ol.path.prog li.on i, ol.path.prog li.on::before { background: var(--d-prog); } ol.path.ok li.on i, ol.path.ok li.on::before { background: var(--d-ok); } ol.path.ask li.on i, ol.path.ask li.on::before { background: var(--d-needs); }
+  ol.path li.here i { box-shadow: 0 0 0 5px var(--accent-bg); }
+  ol.history { list-style: none; margin: .6rem 0 0; padding: 0; } ol.history li { display: grid; grid-template-columns: 3.6rem 1.9rem minmax(0, 1fr); gap: .6rem; padding-bottom: 1.1rem; position: relative; }
+  ol.history li::after { content: ""; position: absolute; left: calc(3.6rem + .6rem + .95rem - 1px); top: 1.9rem; bottom: 0; width: 2px; background: var(--line); } ol.history li:last-child::after { display: none; }
+  ol.history .day { color: var(--muted); font-size: .85rem; text-align: right; padding-top: .15rem; }
+  ol.history i { width: 1.9rem; height: 1.9rem; border-radius: 50%; background: var(--d-req); position: relative; z-index: 1; } ol.history li.reply i { background: var(--d-prog); } ol.history li.done i { background: var(--d-ok); } ol.history li.found i { background: var(--d-needs); } ol.history li.site i { background: var(--ghost); } ol.history li.later i { background: var(--d-idle); }
+  ol.history li.later b, ol.history li.later p { color: var(--muted); } ol.history p { margin: .1rem 0 0; }
+  .about .co-title { margin: 0; } .about .facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; margin: .8rem 0; } .about .facts div { background: var(--soft); border-radius: 10px; padding: .55rem .7rem; } .about .facts b { display: block; font-size: 1.15rem; } .about .facts span { color: var(--muted); font-size: .78rem; line-height: 1.25; display: block; }
+  .about .co-links { display: flex; gap: 1rem; flex-wrap: wrap; }
+
+  /* Home: the next date, and a count card per person. */
+  .datebar { display: flex; gap: 1rem; align-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: .9rem 1.2rem; box-shadow: var(--shadow); } .datebar p { margin: 0; color: var(--muted); }
+  .datetile { width: 3.4rem; height: 3.4rem; border-radius: 12px; background: var(--brand); color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; flex: none; line-height: 1; } .datetile small { font-size: .7rem; font-weight: 800; letter-spacing: .06em; } .datetile b { font-size: 1.4rem; }
+  .tally3 { margin-top: .8rem; } .bigcount { margin: 0 0 .6rem; color: var(--muted); } .bigcount b { font: 800 2rem/1.1 var(--head); color: var(--ink); letter-spacing: -.02em; margin-right: .3rem; }
+  ol.path3 { list-style: none; margin: 0 0 .7rem; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); text-align: center; font-weight: 700; font-size: .9rem; position: relative; }
+  ol.path3::before { content: ""; position: absolute; top: 1.1rem; left: 16%; right: 16%; height: 4px; background: var(--track); } ol.path3 li { position: relative; }
+  ol.path3 i { display: flex; margin: 0 auto .3rem; width: 2.3rem; height: 2.3rem; border-radius: 50%; align-items: center; justify-content: center; font-style: normal; font-weight: 800; color: #fff; box-shadow: 0 0 0 4px var(--card); } ol.path3 i.req { background: var(--d-req); } ol.path3 i.prog { background: var(--d-prog); } ol.path3 i.ok { background: var(--d-ok); }
+  .needsline { margin: 0 0 .6rem; padding: .6rem .9rem; background: var(--warn-bg); border: 1px solid var(--d-needs); border-radius: 12px; } .more-link { font-weight: 700; }
+
+  /* Account pages: one centred card with its own heading, as drawn for Sign in; a second card of reassurance folds out below it. */
+  .authwrap { max-width: 27.5rem; margin: 1.5rem auto 0; width: 100%; display: grid; gap: 1rem; } .authwrap > * { min-width: 0; }
+  .card.auth { padding: 1.5rem 1.6rem; box-shadow: 0 14px 40px rgba(21,23,28,.1); } .card.auth h1 { font-size: 1.9rem; margin: 0 0 .3rem; } .card.auth .lead { margin: 0 0 .9rem; color: var(--muted); }
+  .auth .kicker { font-size: .78rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .auth .labelrow { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; margin-top: .8rem; } .auth .labelrow label { margin: 0; } .auth .labelrow a { font-weight: 700; font-size: .9rem; }
+  .auth button[type=submit] { width: 100%; padding: .75rem; margin-top: 1.1rem; font-size: 1.05rem; } .auth .foot { margin: .9rem 0 0; color: var(--muted); font-size: .9rem; } .auth .foot a { font-weight: 700; }
+  .auth .steps3 { display: flex; gap: .4rem; margin: .2rem 0 .9rem; padding: 0; list-style: none; } .auth .steps3 li { flex: 1; height: .35rem; border-radius: 999px; background: var(--track); } .auth .steps3 li.on { background: var(--brand); }
+  .authwrap details.safe { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: .6rem 1.1rem; } .authwrap details.safe .kv { display: block; }
+  .signup-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem; padding: 0; margin: 0 0 1.1rem; list-style: none; } .signup-steps li { display: flex; gap: .6rem; align-items: center; background: var(--card); border: 1.5px solid var(--line); border-radius: 14px; padding: .6rem .8rem; } .signup-steps li b { display: block; } .signup-steps li small { color: var(--muted); display: block; line-height: 1.3; }
+  .signup-steps li.now { border-color: var(--brand); background: var(--brand-bg); } .signup-steps .n { width: 2rem; height: 2rem; border-radius: 50%; background: var(--chip); display: flex; align-items: center; justify-content: center; font-weight: 800; flex: none; } .signup-steps li.now .n { background: var(--btn); color: #fff; }
+  .signup-cols { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 1.2rem; align-items: start; } .signup-cols > * { min-width: 0; }
+  .next-steps { list-style: none; margin: 0; padding: 0; } .next-steps li { display: grid; grid-template-columns: 4.2rem 1.9rem minmax(0, 1fr); gap: .6rem; padding-bottom: .9rem; } .next-steps .when { color: var(--muted); font-size: .85rem; text-align: right; } .next-steps i { width: 1.9rem; height: 1.9rem; border-radius: 50%; background: var(--d-req); color: #fff; font-style: normal; font-weight: 800; display: flex; align-items: center; justify-content: center; } .next-steps li:nth-child(1) i { background: var(--btn); } .next-steps li:nth-child(3) i { background: var(--d-prog); } .next-steps li:nth-child(4) i { background: var(--d-ok); } .next-steps b { display: block; } .next-steps span { color: var(--muted); font-size: .92rem; }
+  .noteblock { background: var(--soft); border-radius: 12px; padding: .7rem .9rem; margin-top: .4rem; } .noteblock b { display: block; }
+  /* Activity as days: an icon, what happened, and the time. */
+  ol.feed { list-style: none; margin: 0; padding: 0; } ol.feed li { display: grid; grid-template-columns: 2.4rem minmax(0, 1fr) auto; gap: .8rem; padding: .8rem 0; border-top: 1px solid var(--line); align-items: start; } ol.feed li:first-child { border-top: 0; }
+  ol.feed .fi { width: 2.4rem; height: 2.4rem; border-radius: 50%; background: var(--accent-bg); color: var(--accent); display: flex; align-items: center; justify-content: center; } ol.feed .at { color: var(--muted); font-size: .85rem; } ol.feed p { margin: .1rem 0 0; }
+
+  /* A script-free tick: the field's own minlength or email type decides :valid, so the line under it turns green with no script. */
+  .rule { color: var(--muted); padding-left: 1.4rem; position: relative; } .rule::before { content: "\25CB"; position: absolute; left: 0; } input:valid + .rule { color: var(--ok); font-weight: 600; } input:valid + .rule::before { content: "\2713"; }
+
+  @media (max-width: 62rem) { .signup-cols { grid-template-columns: minmax(0, 1fr); } .signup-steps { grid-template-columns: minmax(0, 1fr); } }
+
   @media (max-width: 62rem) { .stats, .grid4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cols, .pub .hero.big, .grid3 { grid-template-columns: minmax(0, 1fr); } .how .tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 46rem) {
     nav.side { padding: .4rem .8rem; } nav.side a.item { height: 2.6rem; padding: 0 .55rem; font-size: .9rem; } nav.side .brand { margin-right: auto; } nav.side .me { width: 100%; margin: 0 0 .4rem; }
@@ -314,10 +367,10 @@
 <div class="right">{% if user.is_authenticated %}<a class="button" href="{% url 'index' %}">Open my home</a>{% else %}<a class="button plain" href="{% url 'account_login' %}">Sign in</a><a class="button" href="{% url 'sign_up' %}">Sign up</a>{% endif %}</div></header>
 <main>
 {% endif %}
-<div class="hero{% block hero_class %}{% endblock %}"><div class="hl">
+{% block hero %}<div class="hero{% block hero_class %}{% endblock %}"><div class="hl">
 <span class="badge">{% block hero_kicker %}{% if shell and not public_shell %}{{ shell.badge }}{% else %}Family data removal{% endif %}{% endblock %}</span>
 <h1>{% block hero_title %}Family removal{% endblock %}</h1>
-<p>{% block hero_text %}{% endblock %}</p>{% block hero_ctas %}{% endblock %}</div>{% block hero_side %}{% endblock %}</div>
+<p>{% block hero_text %}{% endblock %}</p>{% block hero_ctas %}{% endblock %}</div>{% block hero_side %}{% endblock %}</div>{% endblock %}
 <div class="{% if shell and not public_shell %}body{% else %}pbody{% endif %}">
 {% if address_unconfirmed %}<div class="callout plainbox" role="note"><b>Confirm your address</b><br>Press the link we mailed to {{ user.email }}. One press, nothing to type. Until then, Forgot your password cannot reach you. <a href="{% url 'fix_address' %}">Mail it again or fix the address</a>.</div>{% endif %}
 {% if messages %}<ul class="messages">{% for message in messages %}<li class="{{ message.tags }}">{{ message }}</li>{% endfor %}</ul>{% endif %}

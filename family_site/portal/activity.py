@@ -15,6 +15,13 @@ KINDS = {
     'joined': 'Signed up', 'plan': 'Plan chosen', 'stopped': 'Stopped and deleted',
 }
 
+# One icon per kind of line, from portal/templatetags/icons.py.
+ICONS = {
+    'invited': 'mail', 'helper_asked': 'users', 'helper_approved': 'users', 'helper_declined': 'users', 'removed': 'stop', 'shared': 'eye',
+    'opened': 'eye', 'sent': 'mail', 'permission': 'pen', 'handover': 'key', 'price': 'gear', 'weekly': 'clock', 'mailbox': 'mail',
+    'signed': 'pen', 'edited': 'pen', 'joined': 'users', 'plan': 'list', 'stopped': 'stop',
+}
+
 
 def _record():
     from family import household

@@ -54,7 +54,15 @@ class SignUpJourney(Journey):
         self.shot(page, '1-front-page')
         page.click('header.ptop a.button:has-text("Sign up")')
         self.assertIn('/sign-up/', page.url)
-        self.assertIn('Step 1 of 2', page.inner_text('form'))
+        self.assertIn('Your account\nnow', page.inner_text('.signup-steps'))  # the approved sign-up drawing: three steps, the first is now
+
+        # Intent (the captain's choice on the sign-up password help): a green tick at 15 characters, with no script.
+        mark = "() => getComputedStyle(document.querySelector('#id_password1 + .rule'), '::before').content"
+        page.fill('#id_password1', 'short and swee')
+        self.assertEqual(page.evaluate(mark), '"\u25cb"', 'fourteen characters are not enough')
+        page.fill('#id_password1', 'sixteen chars ok')
+        self.assertEqual(page.evaluate(mark), '"\u2713"')
+        page.fill('#id_password1', '')
 
         # The agreement is listed and its box starts unticked; without the tick the site makes no account.
         self.assertGreaterEqual(page.locator('ol.agree li').count(), 4)

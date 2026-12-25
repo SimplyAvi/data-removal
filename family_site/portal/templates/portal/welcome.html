@@ -5,9 +5,11 @@
 {% block hero_title %}Take your family off the sites that sell them{% endblock %}
 {% block hero_text %}Data brokers collect your family's names, home addresses and phone numbers, then sell them to anyone who pays. That is where scam calls, junk mail and strangers at the door start. This site asks every one of them to delete your family, checks 30 days later that they did, and keeps the proof.{% endblock %}
 {% block hero_ctas %}<div class="ctas"><a class="button" href="{% url 'sign_up' %}">Sign up</a><a class="button plain" href="{% url 'plans' %}">See plans and prices</a><a class="button plain" href="#how">How it works</a></div>{% endblock %}
-{% block hero_side %}<div class="proof"><div class="lbl">What proof looks like</div>
-<div class="pair"><div class="mini"><div class="shot"></div><div class="meta"><b>A people-search site</b><span class="chip bad">Listed · the day it was found</span></div></div><div class="arrow" aria-hidden="true">→</div><div class="mini"><div class="shot gone"></div><div class="meta"><b>Same search, 30 days on</b><span class="chip ok">Gone · saved page</span></div></div></div>
-<div class="small" style="margin:.8rem 0 0;display:flex;gap:.5rem;align-items:center;color:var(--muted)">{% icon 'eye' %}Both pages are saved, so you can see the listing and see it gone.</div></div>{% endblock %}
+{% block hero_side %}<div class="proof sample"><div class="who"><span class="av h0" style="background:var(--btn)">SR</span><div><b>Sam Rivera</b><br><span class="muted small">Example household</span></div></div>
+<p class="bigcount" style="margin:.8rem 0 .4rem"><b>3 of 13</b> companies say deleted</p>
+<ol class="path3" aria-label="An example of the three stages"><li><i class="req">4</i>Requested</li><li><i class="prog">4</i>In progress</li><li><i class="ok">3</i>Deleted</li></ol>
+<ul class="cos" style="margin:.4rem 0 0"><li style="grid-template-columns:2.4rem minmax(0,1fr) auto"><span class="ini" style="background:var(--ok-bg);color:var(--ok)">A</span><strong>Acxiom</strong><span class="chip ok">Deleted Dec 12</span></li><li style="grid-template-columns:2.4rem minmax(0,1fr) auto"><span class="ini" style="background:var(--prog-bg);color:var(--prog-ink)">W</span><strong>Wiland</strong><span class="chip prog">Answer due Jan 21</span></li></ul>
+<p class="muted small" style="margin:.6rem 0 0">Made-up example. Your own people appear here once they sign.</p></div>{% endblock %}
 {% block content %}
 <section id="how"><h2>How it works</h2><p class="sub">Four steps for each person in your family. The site does the work; it tells you when it needs you, and how long that takes.</p>
 <div class="grid4">

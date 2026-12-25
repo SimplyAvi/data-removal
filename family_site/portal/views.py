@@ -10,7 +10,7 @@ from django.utils.safestring import mark_safe
 
 from family import checklist, form as family_form, household, paths, report, stop
 
-from . import accounts, activity, approvals, brokers, company_forms, forms, hh, homes, jobs, mail, new_letters, notify, overview, policy, removals, weekly
+from . import accounts, activity, approvals, brokers, company_forms, forms, hh, homes, jobs, mail, new_letters, notify, overview, policy, removals, tracker, weekly
 from .models import Profile, ViewAccess
 
 SCAN_TYPES = {
@@ -110,6 +110,12 @@ def index(request):
         row['known'] = overview.facts(row['person'])
         row['track'] = overview.stage_track(row['person'], row['known'])
         row['initials'] = overview.initials(row['person']['name'])
+    every = []
+    for row in rows:
+        row['company_items'] = tracker.items(row['person']) if row['detail'] else []
+        row['tally'] = tracker.counts(row['company_items'])
+        row['first'] = hh.first_name(row['person']['name'])
+        every.extend(row['company_items'])
     needs = _needs(rows)
     needing = {item['person']['slug'] for item in needs}
     for row in rows:
@@ -127,6 +133,7 @@ def index(request):
         item['first'] = hh.first_name(item['person']['name'])
     role = request.user.profile.role
     context = {
+        'next_date': tracker.next_due(every) if role != Profile.VIEWER else None,
         'rows': rows, 'groups': groups, 'needs': needs, 'explainer': _explainer(rows, shown), 'role': role,
         'again_count': sum(1 for row in rows if row['again'] and row['manage']), 'operator_missing': operator is None,
         'relative_form': forms.RelativeForm() if role != Profile.VIEWER else None,
@@ -134,6 +141,8 @@ def index(request):
         'members': Profile.objects.filter(role=Profile.MEMBER).select_related('user') if role == Profile.ADMINISTRATOR else [],
         'weekly': _weekly_view(rows) if role == Profile.ADMINISTRATOR else None,
     }
+    if context['weekly'] is not None:
+        context['weekly'] = dict(context['weekly'], **weekly.covered(household.load()[0], context['weekly'].get('last')))
     weekly_state = context['weekly']
     pending = homes.pending_helpers() if role == Profile.ADMINISTRATOR else 0
     context.update({

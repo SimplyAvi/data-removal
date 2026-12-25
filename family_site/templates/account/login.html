@@ -1,19 +1,16 @@
 {% extends "base.html" %}
 {% block title %}Sign in{% endblock %}
-{% block hero_kicker %}Sign in{% endblock %}
-{% block hero_title %}Welcome back{% endblock %}
-{% block hero_text %}Type your email and your password. If you forget your password, we mail you a code to choose a new one.{% endblock %}
+{% block hero %}{% endblock %}
 {% block content %}
-<div class="grid2"><div class="card"><h2>Sign in</h2>
+<div class="authwrap"><div class="card auth"><span class="kicker">Sign in</span><h1>Welcome back</h1><p class="lead">See where your family's requests stand.</p>
 <form method="post" action="{% url 'account_login' %}">{% csrf_token %}
 {% if form.non_field_errors %}<ul class="messages">{% for error in form.non_field_errors %}<li class="error">{{ error }}</li>{% endfor %}</ul>{% endif %}
 {% include "account/_field.html" with field=form.login %}
-<label for="{{ form.password.id_for_label }}">{{ form.password.label }}</label>
+<div class="labelrow"><label for="{{ form.password.id_for_label }}">{{ form.password.label }}</label><a href="{% url 'account_reset_password' %}">Forgot your password?</a></div>
 {{ form.password }}
 {% for error in form.password.errors %}<p class="small" style="color:var(--bad)">{{ error }}</p>{% endfor %}
 {{ redirect_field }}<button type="submit">Sign in</button></form>
-<p class="small"><a href="{% url 'account_reset_password' %}">Forgot your password?</a></p>
-<p class="muted small" style="margin-bottom:0">No account yet? <a href="{% url 'sign_up' %}">Sign up</a> or <a href="{% url 'plans' %}">see plans and prices</a></p>
-<p class="muted small">Signed in with a mailed code before? Press <a href="{% url 'account_reset_password' %}">Forgot your password?</a> once to choose a password.</p></div>
+<p class="foot">No account yet? <a href="{% url 'sign_up' %}">Sign up</a> or <a href="{% url 'plans' %}">see plans and prices</a>.</p>
+<p class="foot">Signed in with a mailed code before? Press Forgot your password once to choose a password.</p></div>
 {% include "account/_safe.html" %}</div>
 {% endblock %}

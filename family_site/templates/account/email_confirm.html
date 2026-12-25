@@ -1,14 +1,10 @@
 {% extends "base.html" %}
 {% block title %}Confirm your address{% endblock %}
-{% block hero_kicker %}Confirm{% endblock %}
-{% block hero_title %}Confirm your email address{% endblock %}
-{% block hero_text %}One press, nothing to type. After it, Forgot your password can reach you.{% endblock %}
+{% block hero %}{% endblock %}
 {% block content %}
-{% if confirmation %}
-<div class="card"><h2>Is {{ confirmation.email_address.email }} yours?</h2>
+<div class="authwrap">
+{% if confirmation %}<div class="card auth"><span class="kicker">Confirm</span><h1>Is {{ confirmation.email_address.email }} yours?</h1><p class="lead">One press, nothing to type. After it, Forgot your password can reach you.</p>
 <form method="post" action="{% url 'account_confirm_email' confirmation.key %}">{% csrf_token %}{{ redirect_field }}<button type="submit">Yes, confirm it</button></form></div>
-{% else %}
-<div class="card"><h2>This link no longer works</h2><p class="muted">It was used already or it is older than 3 days. Sign in and press Mail it again on the banner at the top of your pages.</p>
-<a class="button" href="{% url 'account_login' %}">Sign in</a></div>
-{% endif %}
+{% else %}<div class="card auth"><span class="kicker">Confirm</span><h1>This link no longer works</h1><p class="lead">It was used already or it is older than 3 days. Sign in and press Mail it again on the banner at the top of your pages.</p>
+<a class="button" href="{% url 'account_login' %}" style="display:block;text-align:center">Sign in</a></div>{% endif %}</div>
 {% endblock %}
