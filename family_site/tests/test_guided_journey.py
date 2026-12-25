@@ -112,7 +112,7 @@ class GuidedJourney(Journey):
         self.assertIn('you, who run this site', text)
         self.assertNotIn('operator', text.lower())
         self.assertIn('Weekly run', text)
-        self.assertRegex(avery.inner_text('#weekly-run'), r'The weekly run is off\. No new letters or reminders go out and no replies are read for the \d+ people\.')
+        self.assertRegex(avery.inner_text('#weekly-run'), r'The weekly run is off\. No new letters or reminders go out and no replies are read for the \d+ people it covers\. Once on, it runs every Monday at 9:00 AM\.')
         self.assertIsNone(ISO_DATE.search(text))
         self.assertGreaterEqual(avery.locator('.member').count(), 10)
 
