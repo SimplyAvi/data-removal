@@ -63,6 +63,8 @@
   .body { padding: 1.4rem 2.1rem 0; position: relative; display: grid; gap: 1.3rem; align-content: start; max-width: 84rem; }
   .body > .next:first-child, .body > .callout:not(.plainbox):first-child { margin-top: -4.2rem; }
   .body > * { min-width: 0; }
+  /* .body is a grid, so margins add to its gap instead of collapsing: a heading sits close above what it names. */
+  .body > h2 { margin: .4rem 0 -.6rem; } .body > p { margin: 0; }
   .body > h2:first-child { color: var(--ink); }
 
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 1.3rem 1.5rem; box-shadow: var(--shadow); }
@@ -402,7 +404,7 @@
 
   /* Forms, as on the password pages: a label with no colon, its hint under it, then the field. A tick box sits beside its
      words. portal/_fields.html draws every form this way; fields that belong together sit under a small group heading. */
-  .field { margin-top: .95rem; border: 0; padding: 0; min-width: 0; } .field > label, .field > legend { display: block; margin: 0; padding: 0; font-weight: 600; }
+  .field { margin-top: .95rem; border: 0; padding: 0; min-width: 0; } .card > .field:first-child, .card > input[type=hidden]:first-child + .field { margin-top: 0; } .field > label, .field > legend { display: block; margin: 0; padding: 0; font-weight: 600; }
   .field .opt { margin-left: .45rem; font-weight: 400; font-size: .85rem; color: var(--muted); }
   .field .hint { color: var(--muted); font-size: .88rem; margin: .1rem 0 .4rem; max-width: 60ch; } .field > label + input, .field > label + select, .field > label + textarea { margin-top: .4rem; }
   .field .errs { color: var(--bad); font-size: .9rem; font-weight: 600; margin: .35rem 0 0; } .formerror { color: var(--bad); background: var(--bad-bg); border-radius: 10px; padding: .55rem .8rem; margin: 0 0 .6rem; font-weight: 600; }
