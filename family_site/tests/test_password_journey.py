@@ -77,6 +77,13 @@ class PasswordJourney(Journey):
         page.click('button:has-text("Continue without paying")')
         page.wait_for_selector('text=Sign out')
         self.assertIn('Confirm your address', page.inner_text('body'))
+        ratio = page.evaluate('''() => {
+            const rgb = (value) => value.match(/[\\d.]+/g).slice(0, 3).map(Number);
+            const light = (value) => { const [r, g, b] = rgb(value).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * b; };
+            const box = document.querySelector('.callout.plainbox');
+            const [a, b] = [light(getComputedStyle(box.querySelector('a')).color), light(getComputedStyle(box).backgroundColor)].sort((x, y) => y - x);
+            return (a + .05) / (b + .05); }''')
+        self.assertGreaterEqual(ratio, 4.5, 'the Mail it again link is unreadable on the confirm-your-address banner: contrast %.1f to 1' % ratio)
         mails = self.sim.mail.mail_to(ROBIN_MAIL, before)
         self.assertEqual([m['subject'] for m in mails], ['Confirm your email address'])
         page.goto(self.sim.base + re.search(r'/confirm-email/[\w:-]+/', mails[0]['body']).group(0))

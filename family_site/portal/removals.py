@@ -15,11 +15,12 @@ history. A listing still shown is sent again, at most twice, and then flagged as
 import os
 import threading
 from datetime import date, datetime, timedelta
+from urllib.parse import urlparse
 
 from family import contacts, household, ps_config, ps_install, ps_run, ps_state, report
 from family.errors import HouseholdError
 
-from . import brokers, hh, jobs
+from . import brokers, chips, companies, hh, jobs
 from .plain import day_words
 from .models import Removal
 
@@ -390,13 +391,23 @@ def snapshot(row):
     return (row.gone_search, (result or {}).get('shot', ''), (result or {}).get('page', ''))
 
 
+def _origin(address):
+    parts = urlparse(address)
+    return parts.scheme + '://' + parts.netloc
+
+
 def rows(person):
-    """What the person's page shows for each listing: its route, state, and what happens next."""
+    """What the person's page shows for each listing: its chip, dated sentence and what happens next."""
     refresh(person)
+    first = hh.first_name(person['name'])
     shown = []
     for row in Removal.objects.filter(person_slug=person['slug']):
         site = SITES[row.site_key]
+        chip = chips.chip(chips.listing_chip(row.state))
         shown.append({'row': row, 'site': site, 'route': route_words(row), 'state': STATE_WORDS[row.state], 'snapshot': snapshot(row),
+                      'chip': chip, 'when': chips.listing_due(row, chip['key']), 'sentence': chips.listing_sentence(row, first),
+                      'company': companies.card(row.site_name, website=_origin(site.optout), optout=site.optout),
+                      'tries': str(row.sends) + ' of ' + str(MAX_RESENDS + 1) if row.sends and row.state in (Removal.SENT, Removal.STILL) else '',
                       'waiting_form': row.route == Removal.FORM and waiting(row),
                       'waiting_pass': row.route == Removal.PASS and waiting(row),
                       'due': row in due(person['slug'])})

@@ -1,4 +1,4 @@
-"""What the signed-in page frame needs: the side menu for the account's role, and who is signed in.
+"""What the signed-in page frame needs: the top bar for the account's role, and who is signed in.
 
 The menu is built from the role, so a role is never offered a page it cannot open; the policy still decides each request.
 """

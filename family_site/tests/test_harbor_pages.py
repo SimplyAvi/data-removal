@@ -1,9 +1,9 @@
-"""The Harbor look, read from the pages the site serves.
+"""The Tracker look, read from the pages the site serves.
 
-Intent (the family site redesign, new-look piece, approved plan look 1): every page uses the Harbor frame. A signed-in
-page has a side menu that changes per role, a welcome band that says what the page is for, and one orange next-step
+Intent (the family site redesign, new-look piece, approved plan look 1): every page uses the one frame. A signed-in
+page has a top bar that changes per role, a heading that says what the page is for, and one dark next-step
 box; a person's page shows the five-stage track Signed, Letters, Search, Removing, Watching. Before signing in, the
-What this is, Plans and prices and Sign in pages carry the top bar and the blue hero. The site stays script-free.
+What this is, Plans and prices and Sign in pages carry the top bar. The site stays script-free.
 The roles-access limits are unchanged: a menu offers a role only pages it can open.
 """
 
@@ -31,7 +31,7 @@ class PublicPages(SiteCase):
             for link in ('What this is', 'How it works', 'Plans and prices', 'Privacy'):
                 self.assertIn(link, page, path)
             self.assertIn('Sign in', page)
-            self.assertNotIn('<nav class="side"', page, 'a visitor has no side menu')
+            self.assertNotIn('<nav class="side"', page, 'a visitor has no signed-in role menu')
 
     def test_what_this_is_says_the_numbers_the_project_holds(self):
         page = self.client.get('/about/').content.decode()

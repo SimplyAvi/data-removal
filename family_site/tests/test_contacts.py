@@ -212,7 +212,7 @@ class BrokerLetterTests(ContactCase):
         self.assertIn('Sam Rivera', sent[0]['body'])
         history = self.sam.get('/people/%s/history/' % self.sam_slug).content.decode()
         self.assertIn('Wiland, Inc.', history)
-        self.assertIn('sent, waiting for an answer', history)
+        self.assertIn('Requested', history)
         self.assertEqual(self.last().follow_up_on, date.fromisoformat(household.today()) + timedelta(days=30))
 
     def test_a_broker_with_only_a_web_form_gets_a_form_sheet_and_no_mail(self):

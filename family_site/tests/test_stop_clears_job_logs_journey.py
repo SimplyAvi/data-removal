@@ -81,7 +81,7 @@ class PassJourney(Journey):
                 if (job_logs.folder() / name).exists()}
 
     def stop(self, page):
-        """The signed-in member stops their household from the side menu."""
+        """The signed-in member stops their household from the top bar."""
         page.click('nav.side >> text=Stop and delete')
         page.check('input[name=confirm]')
         page.click('button:has-text("Stop and delete everything")')

@@ -6,10 +6,22 @@ the family by household with a five-stage track; a person's page opens with the 
 the current one open, each step reachable and readable; recording a form as submitted still works and moves the page
 along. Words are plain: no ISO dates, and the operator reads "you, who run this site". The site stays script-free,
 so every press here is a fold-out, a tab, a filter or a link.
+
+Intent (the approved plan for the friendlier family site, piece 1, and the captain's words "it looks a lot like a computer
+text ... the box where stuff is being recorded that it's being deleted or requested ... needs to look better", and "hover over
+it and just get a link to the companies"): a member who sends a made-up person's letters reads a plain count that moves while
+letters go out, three named steps and one chip per company; a stopped send says why beside a fix button; a finished send says
+what happens next; What was sent filters by chip and shows each letter on paper; no code box shows outside Technical details;
+and every company name opens a script-free card on hover and on keyboard focus.
 """
 
+import contextlib
+import json
 import re
-from datetime import date
+import sqlite3
+import time as clock
+from datetime import date, datetime, timedelta
+from pathlib import Path
 
 from family_site.simulate import MAILBOX
 
@@ -103,3 +115,192 @@ class GuidedJourney(Journey):
         self.assertIn('The weekly run is off.', avery.inner_text('#weekly-run'))
         self.assertIsNone(ISO_DATE.search(text))
         self.assertGreaterEqual(avery.locator('.member').count(), 10)
+
+
+NOW = int(clock.time())
+BROKERS = {
+    'ca-1001': {'name': 'Swarm Holdings, Inc.', 'email': 'privacy@swarm.example', 'website': 'https://www.theswarm.com',
+                'rights_url': 'https://www.theswarm.com/privacy'},
+    'b-acme': {'name': 'Acme People Finder', 'email': 'optout@acme.example', 'website': 'https://acme.example', 'rights_url': 'https://acme.example/optout'},
+    'b-zed': {'name': 'Zed Records', 'email': 'zed@zed.example', 'website': 'https://zed.example', 'rights_url': ''},
+    'b-old': {'name': 'Old Ledger', 'email': 'old@ledger.example', 'website': 'https://ledger.example', 'rights_url': ''},
+    'b-form': {'name': 'FormOnly Data', 'email': '', 'website': 'https://formonly.example', 'rights_url': ''},
+}
+
+
+def request(ref, broker, state, sent_days_ago=None, **more):
+    sent = NOW - sent_days_ago * 86400 if sent_days_ago is not None else 0
+    return {'ref': ref, 'broker': broker, 'law': 'ccpa', 'state': state, 'subject': 'Deletion request', 'body': 'Please delete everything about Maria Rivera.',
+            'sent_at': sent, 'due_at': sent + 45 * 86400 if sent else 0, 'answers': [], **more}
+
+
+class SendingJourney(Journey):
+    """Maria's first letters, with the letters tool's state file written the way the tool saves it after each letter."""
+
+    def write_state(self, *requests):
+        file = Path(self.person()['home']) / 'state.json'
+        state = json.loads(file.read_text()) if file.exists() else {}
+        state['brokers'], state['requests'] = BROKERS, {item['ref']: item for item in requests}
+        file.write_text(json.dumps(state))
+
+    @contextlib.contextmanager
+    def database(self):
+        with contextlib.closing(sqlite3.connect(str(self.sim.home / 'site' / 'db.sqlite3'))) as connection, connection:
+            yield connection
+
+    def make_job(self, state, step, reason='', log='Step 3 of 3: Writing and sending the first letters\nSent 2 letters.\n', kind='first_letters'):
+        labels = json.dumps(['Saving the details in the letters tool', 'Saving the mailbox password in the Keychain', 'Writing and sending the first letters'])
+        started = (datetime.utcnow() - timedelta(minutes=10)).strftime('%Y-%m-%d %H:%M:%S')
+        with self.database() as db:
+            cursor = db.execute('insert into portal_job (kind, person_slug, state, log, step, step_count, step_labels, reason, created) '
+                                'values (?, ?, ?, ?, ?, ?, ?, ?, ?)', (kind, self.maria_slug, state, log, step, 3, labels, reason, started))
+            return cursor.lastrowid
+
+    def finish_job(self, job, state, reason=''):
+        with self.database() as db:
+            db.execute('update portal_job set state = ?, step = 3, reason = ?, finished = datetime(?, ?) where id = ?',
+                       (state, reason, 'now', 'utc', job))
+
+    def code_boxes_outside_technical_details(self, page):
+        return page.evaluate("() => [...document.querySelectorAll('pre, code')].filter(e => !e.closest('details.tech')).length")
+
+    def test_the_count_moves_while_letters_go_out_then_the_page_says_what_happens_next(self):
+        sam = self.sign_in('sam.rivera@example.com')
+        self.write_state(request('r1', 'ca-1001', 'sent', 0), request('r2', 'b-acme', 'sent', 0), request('r3', 'b-zed', 'draft'),
+                         request('r4', 'b-form', 'form', via='form'), request('r5', 'b-old', 'done', 30, log=['2026-12-03  Reply: deleted.']))
+        job = self.make_job('running', 3)
+        sam.goto(self.sim.base + '/jobs/%d/' % job)
+
+        # Mid-send: a count of letters out of letters, a meter, three named steps and one tile per company.
+        self.assertEqual(sam.inner_text('.progress .count b'), '2 of 3')
+        self.assertIn('letters sent', sam.inner_text('.progress .count'))
+        self.assertEqual(sam.locator('.meter span').get_attribute('style').replace(' ', ''), 'width:67%')
+        steps = sam.locator('ol.stages').first.locator('li')
+        self.assertEqual(steps.all_inner_texts()[0].split('\n')[1], 'Saved the details')
+        self.assertIn('Locked the mailbox password away', steps.all_inner_texts()[1])
+        self.assertIn('Writing and sending the letters', steps.all_inner_texts()[2])
+        self.assertEqual(sam.locator('ul.tiles > li').count(), 3, 'a letter sent before this send and a form sheet are not part of it')
+        self.assertIn('Sending now', sam.inner_text('ul.tiles'))
+        self.assertEqual(sam.locator('ul.tiles > li.sent').count(), 2)
+        self.assertIn('Working.', sam.inner_text('.stateline'))
+        self.assertEqual(sam.locator('meta[http-equiv=refresh]').count(), 1)
+        self.assertEqual(self.code_boxes_outside_technical_details(sam), 0)
+        self.assertEqual(sam.locator('details.tech[open]').count(), 0)
+        self.assertEqual(sam.locator('script').count(), 0)
+
+        # The tool saves its state after each accepted letter, so the third letter moves the count on the next refresh.
+        self.write_state(request('r1', 'ca-1001', 'sent', 0), request('r2', 'b-acme', 'sent', 0), request('r3', 'b-zed', 'sent', 0),
+                         request('r4', 'b-form', 'form', via='form'))
+        sam.reload()
+        self.assertEqual(sam.inner_text('.progress .count b'), '3 of 3')
+
+        # Finished: what happens next, from the law table's 45 days, and no printout in view.
+        self.finish_job(job, 'done')
+        sam.reload()
+        self.assertIn('Finished.', sam.inner_text('.stateline'))
+        self.assertIn("Maria's first letters are on their way", sam.inner_text('h1'))
+        self.assertIn('within 45 days, by about ' + (date.today() + timedelta(days=45)).strftime('%B ') + str((date.today() + timedelta(days=45)).day), sam.inner_text('body'))
+        self.assertIn('Replies are read every Monday', sam.inner_text('body'))
+        self.assertNotIn('the site is working', sam.inner_text('.hero').lower())
+        self.assertIn('1 company only takes their own form', sam.inner_text('.callout'))
+        self.assertEqual(sam.locator('meta[http-equiv=refresh]').count(), 0)
+        self.assertEqual(self.code_boxes_outside_technical_details(sam), 0)
+        sam.click('details.tech summary')
+        self.assertIn('Sent 2 letters.', sam.inner_text('details.tech pre'))
+
+    def test_a_finished_send_with_a_letter_still_waiting_does_not_say_all_sent(self):
+        sam = self.sign_in('sam.rivera@example.com')
+        self.write_state(request('r1', 'ca-1001', 'sent', 0), request('r2', 'b-zed', 'draft'))
+        job = self.make_job('done', 3)
+        self.finish_job(job, 'done')
+        sam.goto(self.sim.base + '/jobs/%d/' % job)
+        self.assertEqual(sam.inner_text('.progress .count b'), '1 of 2')
+        self.assertIn('Finished', sam.inner_text('.progress .count .chip'))
+        self.assertNotIn('All sent', sam.inner_text('body'))
+        self.assertIn('1 more letter waits for the weekly run', sam.inner_text('.progress'))
+        self.assertIn('1 company now has Maria\'s request in writing. 1 more waits', sam.inner_text('.hero'))
+        self.assertEqual(sam.locator('ul.tiles > li.stop').inner_text().splitlines()[-1], 'Not sent')
+
+    def test_a_send_that_stopped_before_writing_any_letter_says_no_letters_were_sent(self):
+        sam = self.sign_in('sam.rivera@example.com')
+        self.write_state()
+        job = self.make_job('failed', 1, reason='Could not start the letters tool: no such file', log='')
+        self.finish_job(job, 'failed', 'Could not start the letters tool: no such file')
+        sam.goto(self.sim.base + '/jobs/%d/' % job)
+        self.assertEqual(sam.inner_text('.progress .count b'), 'No letters sent')
+        self.assertNotIn('Getting ready', sam.inner_text('body'))
+
+    def test_a_search_that_stopped_points_at_the_reason_shown_below_it(self):
+        sam = self.sign_in('sam.rivera@example.com')
+        job = self.make_job('failed', 1, reason='Chrome would not start', log='', kind='broker_search')
+        self.finish_job(job, 'failed', 'Chrome would not start')
+        sam.goto(self.sim.base + '/jobs/%d/' % job)
+        self.assertIn('Fix what the reason below says, then search again.', sam.inner_text('.stateline'))
+        self.assertIn('Chrome would not start', sam.inner_text('.plainbox'))
+
+    def test_a_send_the_mailbox_refused_says_why_beside_the_fix_and_try_again(self):
+        sam = self.sign_in('sam.rivera@example.com')
+        self.write_state(request('r1', 'ca-1001', 'sent', 0), request('r2', 'b-acme', 'draft'), request('r3', 'b-zed', 'draft'))
+        refusal = 'Your email provider refused that password. It wants an app password, not your normal one.'
+        job = self.make_job('failed', 3, reason='The letters tool failed (send): Company list: 60 companies', log='Step 3 of 3: Writing and sending the first letters\nSent 1 letter.\n' + refusal + '\n')
+        sam.goto(self.sim.base + '/jobs/%d/' % job)
+        self.assertIn("Maria's letters paused part way", sam.inner_text('h1'))
+        self.assertEqual(sam.inner_text('.progress .count b'), '1 of 3')
+        self.assertIn('The mailbox turned the password down.', sam.inner_text('.plainbox'))
+        self.assertIn('Nothing will be sent twice', sam.inner_text('.plainbox'))
+        self.assertIn('Try again', sam.inner_text('.plainbox'))
+        self.assertEqual(sam.locator('ul.tiles > li.stop').count(), 2)
+        self.assertIn('Not sent', sam.inner_text('ul.tiles'))
+        self.assertEqual(self.code_boxes_outside_technical_details(sam), 0)
+
+    def test_what_was_sent_filters_by_chip_and_shows_the_letter_on_paper(self):
+        sam = self.sign_in('sam.rivera@example.com')
+        self.write_state(request('r1', 'ca-1001', 'sent', 3), request('r2', 'b-acme', 'sent', 3), request('r3', 'b-old', 'done', 30, log=['2026-12-03  Reply: deleted.']),
+                         request('r4', 'b-zed', 'acknowledged', 20, log=['2026-12-05  Reply: received.']), request('r5', 'b-form', 'form', via='form'))
+        sam.goto(self.sim.base + self.path('history/'))
+        self.assertEqual(sam.inner_text('.headline'), '1 of 5 say deleted')
+        self.assertEqual(sam.locator('li.r').count(), 5)
+        self.assertEqual(sam.locator('li.r .trk').count(), 5, 'every row has its Requested, In progress, Deleted path')
+        self.assertIn('answer due', sam.inner_text('ul.cos'))
+        sam.click('label[for=fc-requested]')
+        self.assertEqual(sam.locator('li.r:visible').count(), 2)
+        self.assertEqual(sam.locator('li.r:visible .chip').all_inner_texts(), ['Requested', 'Requested'])
+        sam.click('label[for=fc-needs]')
+        self.assertIn('FormOnly Data', sam.inner_text('li.r:visible'))
+        self.assertEqual(sam.locator('li.r:visible').count(), 1)
+        sam.click('label[for=fc-all]')
+        self.assertEqual(sam.locator('li.r:visible').count(), 5)
+        sam.locator('.co-name:has-text("Old Ledger")').hover()
+        self.assertIn("Not on California's data broker registry", sam.locator('.co:has-text("Old Ledger") .co-card').inner_text())
+        self.assertIn('They wrote on December 3 that Maria\'s details are deleted.', sam.inner_text('body'))
+        sam.locator('li.r:has-text("Old Ledger") summary').click()
+        self.assertIn('Please delete everything about Maria Rivera.', sam.inner_text('li.r:has-text("Old Ledger") .paper'))
+        self.assertEqual(sam.evaluate("() => getComputedStyle(document.querySelector('.paper')).fontFamily.includes('Georgia')"), True)
+        self.assertEqual(self.code_boxes_outside_technical_details(sam), 0)
+
+    def test_a_company_name_opens_its_card_on_hover_and_on_keyboard_focus_on_every_page_that_names_one(self):
+        sam = self.sign_in('sam.rivera@example.com')
+        self.write_state(request('r1', 'ca-1001', 'sent', 0), request('r2', 'b-form', 'form', via='form'))
+        job = self.make_job('done', 3)
+        self.finish_job(job, 'done')
+        pages = ['/jobs/%d/' % job, self.path('history/'), self.path('forms/')]
+        for address in pages:
+            sam.goto(self.sim.base + address)
+            self.assertGreater(sam.locator('.co-name').count(), 0, address + ' names no company: ' + sam.inner_text('.body')[:400])
+            card = sam.locator('.co-card').first
+            self.assertFalse(card.is_visible(), address + ': the card starts closed')
+            sam.locator('.co-name').first.hover()
+            self.assertTrue(card.is_visible(), address + ': hover opens the card')
+            sam.mouse.move(0, 0)
+            self.assertFalse(card.is_visible())
+            sam.locator('.co-name').first.focus()
+            self.assertTrue(card.is_visible(), address + ': keyboard focus opens the card')
+        sam.goto(self.sim.base + pages[0])
+        sam.locator('.co-name:has-text("Swarm Holdings")').hover()
+        card = sam.locator('.co:has-text("Swarm Holdings") .co-card')
+        text = card.inner_text()
+        self.assertIn('Based in San Francisco, California', text)
+        self.assertIn('Collects account logins.', text)
+        self.assertIn('Shared data in the past year with makers of generative AI.', text)
+        self.assertIn('In 2024 it got 18 deletion requests: 18 done in full, 0 in part, 0 denied. It took a median of 15 days.', text)
+        self.assertEqual(card.locator('a').evaluate_all('(links) => links.map(a => a.href)'), ['https://www.theswarm.com/', 'https://www.theswarm.com/privacy'])

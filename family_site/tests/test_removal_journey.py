@@ -69,15 +69,24 @@ class RemovalJourney(Journey):
         self.wait_for(sam, 'Finished.')
         sam.goto(self.sim.base + self.path())
 
-        # Every listing shows its route; a letter sent 40 days ago was still shown, so it went again at once.
+        # Every listing shows one chip and one dated sentence, never its route; a letter sent 40 days ago was still shown, so it went again at once.
         card = sam.locator('#removals')
         self.assertEqual(self.counts(sam), {'Found': 6, 'Removal sent': 1, 'Gone': 0, 'Still listed': 1})
-        self.assertIn('Route: A letter already sent. Removal sent', sam.locator(WHITEPAGES).inner_text())
-        self.assertIn('(2 times)', sam.locator(WHITEPAGES).inner_text())
+        self.assertIn('In progress', sam.locator(WHITEPAGES).inner_text())
+        self.assertIn('This is try 2 of 3.', sam.locator(WHITEPAGES).inner_text())
+        self.assertNotIn('Route:', card.inner_text())
         self.assertEqual(self.letters_sent(), 1)
-        self.assertIn("Route: The people-search pass's form.", sam.locator('#removal-spokeo').inner_text())
-        self.assertIn('Route: A form sheet, filled in by hand.', sam.locator(FBC).inner_text())
-        self.assertEqual(card.locator('.listing').count(), 6)
+        self.assertIn('Not sent yet', sam.locator('#removal-spokeo').inner_text())
+        self.assertIn('Not sent yet', sam.locator(FBC).inner_text())
+        self.assertEqual(card.locator('li[id^=removal-]').count(), 6)
+
+        # Step 4 names each company on a card that opens on hover with its website and its opt-out page.
+        sam.locator(WHITEPAGES + ' .co-name').hover()
+        co_card = sam.locator(WHITEPAGES + ' .co-card')
+        self.assertTrue(co_card.is_visible())
+        self.assertEqual(co_card.locator('a').evaluate_all('(links) => links.map(a => a.href)'),
+                         ['https://www.whitepages.com/', 'https://www.whitepages.com/suppression-requests'])
+        sam.mouse.move(0, 0)
 
         # The form sheet names the site's own opt-out link, and a member records the form as submitted.
         sam.click(FBC + ' summary')
@@ -85,7 +94,7 @@ class RemovalJourney(Journey):
         sam.click(FBC + ' button:has-text("I submitted it")')
         self.assertIn('Recorded the FastBackgroundCheck form as submitted for Maria.', sam.inner_text('body'))
         self.assertEqual(self.counts(sam), {'Found': 6, 'Removal sent': 2, 'Gone': 0, 'Still listed': 1})
-        self.assertEqual(sam.locator(FBC + ' button').count(), 0)
+        self.assertEqual(sam.locator(FBC + ' form button').count(), 0)
 
         # Thirty days on, the site stopped listing her; only the two sites whose time is up are searched again.
         self.brokers.hide('www.fastbackgroundcheck.com')
@@ -96,13 +105,13 @@ class RemovalJourney(Journey):
         self.assertEqual(searched, {'www.fastbackgroundcheck.com', 'www.411.com', 'www.whitepages.com'})
         today = date.today().strftime('%B ') + str(date.today().day)
         self.assertIn('Gone on ' + today + '.', sam.locator(FBC).inner_text())
-        self.assertIn('Still listed', sam.locator(WHITEPAGES).inner_text())
-        self.assertIn('(3 times)', sam.locator(WHITEPAGES).inner_text())
+        self.assertIn('In progress', sam.locator(WHITEPAGES).inner_text())
+        self.assertIn('This is try 3 of 3.', sam.locator(WHITEPAGES).inner_text())
         self.assertEqual(self.letters_sent(), 2)
         self.assertEqual(self.counts(sam), {'Found': 6, 'Removal sent': 2, 'Gone': 1, 'Still listed': 1})
 
         # The gone listing's proof is the search that found nothing, kept in the history with its saved page.
-        sam.click(FBC + ' a:has-text("The search that proved it")')
+        sam.click(FBC + ' a:has-text("See the proof")')
         self.assertIn('This search checked a removal: it visited only fastbackgroundcheck, whitepages.', sam.inner_text('body'))
         sam.goto(sam.url.rsplit('/', 2)[0] + '/')
         self.assertIn('Recheck · Finished', sam.inner_text('body'))
@@ -114,7 +123,7 @@ class RemovalJourney(Journey):
         # Still shown a third time: no third letter, and the listing now needs a person.
         self.thirty_days_pass('whitepages')
         self.search_again_due(sam, '1 listing')
-        self.assertIn('Needs a person', sam.locator(WHITEPAGES).inner_text())
+        self.assertIn('Needs you', sam.locator(WHITEPAGES).inner_text())
         self.assertEqual(self.letters_sent(), 2)
         self.assertEqual(self.counts(sam), {'Found': 6, 'Removal sent': 2, 'Gone': 1, 'Still listed': 1})
         self.assertIn('1 of the still listed needs a person.', sam.locator('#removals').inner_text())

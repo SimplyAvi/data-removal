@@ -372,7 +372,7 @@ class Simulation:
                 page = self.finished(members[owner], members[owner].post('/people/' + slug + '/letters/'))
                 self.check('  first letters sent for ' + name.split()[0] + ' with progress shown', 'Finished.' in page.text and 'Step 3 of 3' in page.text, page.text[-200:])
         history = members['Sam Rivera'].get('/people/' + self.person('Maria Rivera')['slug'] + '/history/').text
-        self.check('history lists each broker, date and the letter', all(w in history for w in ('Acme People Finder', 'Example Data Co', 'Sent ' + date.today().strftime('%B ') + str(date.today().day), 'Deletion request')))
+        self.check('history lists each broker, date and the letter', all(w in history for w in ('Acme People Finder', 'Example Data Co', 'Asked on ' + date.today().strftime('%B ') + str(date.today().day), 'Deletion request')))
         (self.out / 'history-maria.html').write_text(history)
 
     def real_tool(self, name):
@@ -428,7 +428,7 @@ class Simulation:
         self.check('  the broker\'s letter reached the stand-in mail server', len(sent) == 1 and 'Maria Rivera' in sent[0]['body'])
         self.check('  it names Sam as the sender with Maria\'s signed permission', bool(sent) and 'Sam Rivera is sending this request for me, with my signed permission' in sent[0]['body'])
         history = sam.get('/people/' + maria + '/history/').text
-        self.check('  history lists the broker and its status', 'Wiland, Inc.' in history and 'sent, waiting for an answer' in history)
+        self.check('  history lists the broker and its status', 'Wiland, Inc.' in history and 'Requested' in history)
 
         self.say('Anyone else gets a stop request in the person\'s name')
         before = len(self.mail.messages)

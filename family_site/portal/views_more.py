@@ -10,7 +10,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 
 from family import household, schedule, upstream
 
-from . import accounts, activity, approvals, company_forms, forms, hh, history, jobs, mail, names, new_letters, policy, setup, weekly
+from . import accounts, activity, approvals, company_forms, forms, hh, history, jobs, mail, names, new_letters, policy, sending, setup, weekly
 from .models import Contact, Job, Profile
 from .views import _person_or_404, _managed
 
@@ -61,10 +61,21 @@ def _clean(value, kind):
 def job_page(request, job_id):
     job = get_object_or_404(Job, pk=job_id)
     person, _agent = _person_or_404(request, job.person_slug, at=policy.MANAGE)
+    first = hh.first_name(person['name'])
     forms_waiting = company_forms.count(person) if job.kind == 'first_letters' and job.state != 'running' else 0
     answered = job.kind == 'new_letters' and job.state == 'failed' and new_letters.answered(person)
-    return render(request, 'portal/job.html', {'job': job, 'person': person, 'forms_waiting': forms_waiting,
-                                               'first': hh.first_name(person['name']), 'answered': answered})
+    context = {'job': job, 'person': person, 'forms_waiting': forms_waiting, 'first': first, 'answered': answered,
+               'steps': sending.steps(job), 'lines': sending.lines(job)}
+    if job.kind in sending.LETTER_KINDS:
+        context['letters'] = sending.letters(person, job, first)
+        if job.state == 'done':
+            context['deadline'] = sending.deadline(job, context['letters']['rows'])
+    if job.state == 'failed':
+        context['why'], context['password_fix'] = sending.stop_words(job)
+        with hh.session() as data:
+            sender = hh.sender_of(data, person)['slug']
+        context['own_mailbox'] = request.user.profile.person_slug == sender
+    return render(request, 'portal/job.html', context)
 
 
 @policy.guard('person_manage')
@@ -249,7 +260,9 @@ def add_variants(request, slug):
 def history_page(request, slug):
     person, _agent = _person_or_404(request, slug)
     stops = Contact.objects.filter(person_slug=slug, outcome__in=['email', 'letter']).order_by('-sent_on', '-id')
-    return render(request, 'portal/history.html', {'person': person, 'rows': history.rows(person), 'stops': stops})
+    rows = history.rows(person)
+    return render(request, 'portal/history.html', {'person': person, 'rows': rows, 'stops': stops, 'summary': history.summary(rows),
+                                                   'first': hh.first_name(person['name'])})
 
 
 @policy.guard('mailbox')
