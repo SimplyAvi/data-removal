@@ -3,8 +3,8 @@
 {% block title %}A household that does not share details · Family removal{% endblock %}
 {% block hero_title %}A household that does not share details{% endblock %}
 {% block hero_text %}You see progress and counts only. Names, places, addresses, signed forms, saved pages and the call log stay with this household unless they share them.{% endblock %}
+{% block hero_ctas %}<ol class="stepper" aria-label="Where this household stands">{% for name, state in track %}<li class="{{ state }}"><i>{% if state == 'done' %}✓{% else %}{{ forloop.counter }}{% endif %}</i>{{ name }}</li>{% endfor %}</ol>{% endblock %}
 {% block content %}
-<div class="card"><ol class="stepper" aria-label="Where this household stands">{% for name, state in track %}<li class="{{ state }}"><i>{% if state == 'done' %}✓{% else %}{{ forloop.counter }}{% endif %}</i>{{ name }}</li>{% endfor %}</ol></div>
 {% if paused %}<p class="callout plainbox">This household is paused. Its member's account was removed, so nothing runs for it.</p>{% endif %}
 <div class="card"><h2>Counts</h2><div class="stats">
 <div class="stat"><span class="bub amber">{% icon 'mail' %}</span><div><b>{{ sent }}</b><span>letter{{ sent|pluralize }} sent</span></div></div>

@@ -278,6 +278,7 @@ def person_page(request, slug):
         'viewers': ViewAccess.objects.filter(person_slug=slug).select_related('user') if manage else [],
         'next': next_one, 'steps': [{'n': n, 'name': name, 'state': state} for n, (name, state) in enumerate(zip(overview.STEP_NAMES, states), 1)],
         'track': overview.stage_track(person, known), 'segments': segments, 'answered': answered, 'sent': known['outcomes']['sent'],
+        'ring': homes.ring([{'tally': tracker.counts(tracker.items(person)), 'detail': True}]),
     }
     return render(request, 'portal/person.html', context)
 
